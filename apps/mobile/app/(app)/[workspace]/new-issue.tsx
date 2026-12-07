@@ -126,7 +126,7 @@ export default function NewIssueModal() {
             onChangeText={setTitle}
             placeholder={t("new.title_placeholder")}
             placeholderTextColor={THEME[colorScheme].textPlaceholder}
-            className="border-b border-border py-2 pb-3 text-headline font-semibold text-foreground"
+            className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-title font-semibold text-foreground"
             autoFocus
             returnKeyType="next"
             editable={!isSubmitting}

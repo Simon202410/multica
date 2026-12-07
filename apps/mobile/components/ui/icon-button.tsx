@@ -14,7 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "expo-router";
 import { Button, type ButtonProps } from "@/components/ui/button";
 
-interface Props extends Omit<ButtonProps, "children" | "size"> {
+export interface IconButtonProps extends Omit<ButtonProps, "children" | "size"> {
   name: ComponentProps<typeof Ionicons>["name"];
   /** Glyph size in points. Default 20 matches iOS toolbar icons. */
   iconSize?: number;
@@ -27,7 +27,7 @@ export function IconButton({
   iconSize = 20,
   color,
   ...buttonProps
-}: Props) {
+}: IconButtonProps) {
   const { colors } = useTheme();
   return (
     <Button

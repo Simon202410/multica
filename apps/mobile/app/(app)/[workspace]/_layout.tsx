@@ -132,7 +132,12 @@ export default function WorkspaceLayout() {
   return (
     <RealtimeProvider>
       <RealtimeSubscriptions />
-      <Stack>
+      <Stack
+        screenOptions={{
+          headerShadowVisible: false,
+          headerTitleStyle: { fontWeight: "600" },
+        }}
+      >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen
           name="issue/[id]"

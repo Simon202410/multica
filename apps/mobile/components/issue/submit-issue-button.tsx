@@ -32,7 +32,7 @@ export function SubmitIssueButton({ disabled, onPress, loading }: Props) {
     >
       <View
         className={cn(
-          "size-7 items-center justify-center rounded-full",
+          "size-10 items-center justify-center rounded-full",
           interactive ? "bg-brand" : "bg-secondary",
         )}
       >
