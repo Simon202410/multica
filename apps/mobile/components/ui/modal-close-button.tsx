@@ -22,6 +22,7 @@ export function ModalCloseButton() {
     <HeaderIconButton
       name="close"
       iconSize={18}
+      className="border-0 bg-secondary shadow-none"
       onPress={() => router.back()}
       accessibilityLabel={t("common:actions.close")}
     />

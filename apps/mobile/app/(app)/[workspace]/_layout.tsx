@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { ComponentProps } from "react";
 import { Redirect, Stack, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
+import { Platform } from "react-native";
 import { workspaceListOptions } from "@/data/queries/workspaces";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { RealtimeProvider } from "@/data/realtime/realtime-provider";
@@ -52,6 +53,25 @@ const SHEET_OPTIONS: ComponentProps<typeof Stack.Screen>["options"] = {
   contentStyle: { flex: 1 },
   headerShown: false,
 };
+
+/**
+ * iOS 26 wraps custom header items in a shared glass background by default.
+ * The modal close button already draws its own 40pt circle, so that native
+ * background reads as a second ring. Custom header items opt out of it;
+ * Android keeps the regular headerLeft fallback.
+ */
+const MODAL_CLOSE_HEADER_OPTIONS =
+  Platform.OS === "ios"
+    ? {
+        unstable_headerLeftItems: () => [
+          {
+            type: "custom" as const,
+            element: <ModalCloseButton />,
+            hidesSharedBackground: true,
+          },
+        ],
+      }
+    : {};
 
 /**
  * Cold-start deep-link anchor. Expo Router otherwise treats whatever
@@ -159,6 +179,7 @@ export default function WorkspaceLayout() {
             title: t("navigation:routes.edit_project"),
             presentation: "modal",
             headerLeft: () => <ModalCloseButton />,
+            ...MODAL_CLOSE_HEADER_OPTIONS,
           }}
         />
         <Stack.Screen
@@ -167,6 +188,7 @@ export default function WorkspaceLayout() {
             title: t("navigation:routes.edit_issue"),
             presentation: "modal",
             headerLeft: () => <ModalCloseButton />,
+            ...MODAL_CLOSE_HEADER_OPTIONS,
           }}
         />
         <Stack.Screen
@@ -175,6 +197,7 @@ export default function WorkspaceLayout() {
             title: t("navigation:routes.new_project"),
             presentation: "modal",
             headerLeft: () => <ModalCloseButton />,
+            ...MODAL_CLOSE_HEADER_OPTIONS,
           }}
         />
         <Stack.Screen name="inbox/[id]" options={SHEET_OPTIONS} />
@@ -361,6 +384,7 @@ export default function WorkspaceLayout() {
             title: t("navigation:routes.new_issue"),
             presentation: "modal",
             headerLeft: () => <ModalCloseButton />,
+            ...MODAL_CLOSE_HEADER_OPTIONS,
           }}
         />
         <Stack.Screen
@@ -369,6 +393,7 @@ export default function WorkspaceLayout() {
             title: t("navigation:routes.search"),
             presentation: "modal",
             headerLeft: () => <ModalCloseButton />,
+            ...MODAL_CLOSE_HEADER_OPTIONS,
           }}
         />
       </Stack>

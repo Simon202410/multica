@@ -108,10 +108,33 @@ export default function NewIssueModal() {
     ),
     [canSubmit, isSubmitting, onSubmit],
   );
+  const headerRightItems = useCallback(
+    () => [
+      {
+        type: "custom" as const,
+        element: (
+          <SubmitIssueButton
+            disabled={!canSubmit}
+            loading={isSubmitting}
+            onPress={onSubmit}
+          />
+        ),
+        hidesSharedBackground: true,
+      },
+    ],
+    [canSubmit, isSubmitting, onSubmit],
+  );
 
   return (
     <>
-      <Stack.Screen options={{ headerRight }} />
+      <Stack.Screen
+        options={{
+          headerRight,
+          ...(Platform.OS === "ios"
+            ? { unstable_headerRightItems: headerRightItems }
+            : {}),
+        }}
+      />
       <KeyboardAvoidingView
         className="flex-1 bg-background"
         behavior={Platform.OS === "ios" ? "padding" : undefined}
