@@ -130,16 +130,14 @@ material. Android keeps the theme background because it has no equivalent
 sheet material.
 
 Sheet chrome follows the native anatomy: `SheetHeader` is a 56pt row with
-the title left, an optional inline action, and a 36pt Liquid Glass close
-lens top right — no fill and no divider, so the panel still reads as one
-material. The lens draws its own hairline rim (white 70% light / 22% dark)
-because native glass sitting on a sheet's glass reads as a flat tint
-without an edge. The close button
-stays explicit on both platforms: the grabber and swipe-down are
-discoverable but not obvious, and a sheet opened above another sheet gives
-no back target otherwise. `SheetGroup` is the inset translucent `bg-card`
-card and `SheetRow` is a 60pt row with a hairline above every row after the
-first. Every sheet that renders its own title and list uses these
+the title left, an optional inline action, and `HeaderIconButton` as the
+close affordance top right — the same component behind the Inbox tab's
+overflow / search / create buttons, so the lens is the tab-root Liquid Glass
+on iOS 26+ and the shared translucent token surface elsewhere. Do not draw a
+rim, tint, or `clear`-style wrapper over it: glass over the sheet's own glass
+has no edge, and any added border turns the lens into a flat circle.
+`SheetGroup` is the inset translucent `bg-card` card and `SheetRow` is a
+60pt row with a hairline above every row after the first. Every sheet that renders its own title and list uses these
 primitives, which is what keeps the pickers from drifting back into custom
 modal chrome.
 
