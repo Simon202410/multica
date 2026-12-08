@@ -488,3 +488,42 @@ func TestBriefReuseBeforeRewriting(t *testing.T) {
 		t.Fatal("chat brief must not carry the issue-scoped section")
 	}
 }
+
+// TestBriefVerificationRules pins the two rules that keep a verification loop
+// cheaper than the change it verifies, plus the editing rule that keeps file
+// rewrites out of the transcript. Each one is measured: split check commands
+// cost a turn each, full-screen captures put megabytes in the transcript and
+// stay there, and a shell-script rewrite costs several times a replacement.
+func TestBriefVerificationRules(t *testing.T) {
+	for name, ctx := range map[string]TaskContextForEnv{
+		"issue": {IssueID: "issue-1"},
+		"chat":  {ChatSessionID: "chat-1"},
+	} {
+		out := buildMetaSkillContent("claude", ctx)
+		if !strings.Contains(out, "## Verification") {
+			t.Errorf("%s brief is missing the verification section", name)
+		}
+		if !strings.Contains(out, "multica look") {
+			t.Errorf("%s brief does not name the command that captures a region", name)
+		}
+		if !strings.Contains(out, "one command per iteration") {
+			t.Errorf("%s brief does not require the checks to run as one command", name)
+		}
+		if !strings.Contains(out, "Change files with the editing tool") {
+			t.Errorf("%s brief does not steer file changes to the editing tool", name)
+		}
+		if !strings.Contains(out, "Read a range with the read tool") {
+			t.Errorf("%s brief does not steer file reads to the read tool", name)
+		}
+	}
+
+	// A quick-create run only calls `issue create`: it edits no files and runs
+	// no checks, so both sections stay out.
+	quick := buildMetaSkillContent("claude", TaskContextForEnv{QuickCreatePrompt: "create an issue"})
+	if strings.Contains(quick, "## Verification") {
+		t.Error("quick-create brief must not carry the verification section")
+	}
+	if strings.Contains(quick, "Change files with the editing tool") {
+		t.Error("quick-create brief must not carry the editing rule")
+	}
+}
