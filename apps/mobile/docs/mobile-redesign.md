@@ -95,8 +95,8 @@ not yet a designed mobile system.
   threads, inline composer.
 - Project detail: header/progress, grouped properties, resources, related
   issues, empty/error states.
-- Overlays and modals: shared sheet title (centred label, optional inline
-  action, no close affordance on iOS), chat sessions, agent picker, issue
+- Overlays and modals: shared sheet header (left title, optional inline
+  action, glass close button top right), chat sessions, agent picker, issue
   filters, workspace switch, status/priority pickers, new-issue modal,
   issue/project edit forms, search fields.
 - Shared states and primitives: `Header`, `SectionHeader`, `EmptyState`,
@@ -129,13 +129,17 @@ every sheet into a flat opaque card. Sheet bodies draw directly on that
 material. Android keeps the theme background because it has no equivalent
 sheet material.
 
-Sheet chrome follows the native anatomy: `SheetHeader` is a 44pt centred
-13pt semibold label with no fill and no divider, `SheetGroup` is the inset
-translucent `bg-card` card, and `SheetRow` is a 60pt row with a hairline
-above every row after the first. iOS dismisses by grabber or swipe, so it
-gets no close button; Android keeps one because it has neither. Every sheet
-that renders its own title and list uses these three primitives, which is
-what keeps the pickers from drifting back into custom modal chrome.
+Sheet chrome follows the native anatomy: `SheetHeader` is a 56pt row with
+the title left, an optional inline action, and the shared
+`HeaderIconButton` glass circle as the close affordance top right — no fill
+and no divider, so the panel still reads as one material. The close button
+stays explicit on both platforms: the grabber and swipe-down are
+discoverable but not obvious, and a sheet opened above another sheet gives
+no back target otherwise. `SheetGroup` is the inset translucent `bg-card`
+card and `SheetRow` is a 60pt row with a hairline above every row after the
+first. Every sheet that renders its own title and list uses these
+primitives, which is what keeps the pickers from drifting back into custom
+modal chrome.
 
 ## Localization
 

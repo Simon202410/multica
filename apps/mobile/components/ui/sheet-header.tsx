@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import { Platform, View } from "react-native";
+import { View } from "react-native";
 import { router } from "expo-router";
 import { Text } from "@/components/ui/text";
-import { IconButton } from "@/components/ui/icon-button";
+import { HeaderIconButton } from "@/components/ui/header-icon-button";
 import { useT } from "@/lib/i18n";
 
 interface Props {
@@ -12,15 +12,14 @@ interface Props {
 }
 
 /**
- * Sheet heading.
+ * Sheet heading: title left, optional inline action and the glass close button
+ * right, on the sheet's own material — no fill and no divider band, so the
+ * panel still reads as one native sheet instead of a page with a toolbar
+ * bolted on top.
  *
- * A form sheet's own material is the panel, so the heading is a quiet centred
- * label with no fill and no divider — the title sits on the sheet the way it
- * does in a native iOS sheet. `right` is an inline action that floats over the
- * trailing edge so the title keeps its optical centre.
- *
- * iOS dismisses by grabber or swipe, so it gets no close button; Android has
- * neither the material nor the grabber, so it keeps the explicit close.
+ * The close affordance stays explicit on both platforms: the grabber and
+ * swipe-down are discoverable but not obvious, and a sheet opened from a
+ * sheet gives no back target otherwise.
  */
 export function SheetHeader({ title, right, onClose }: Props) {
   const { t } = useT();
@@ -28,29 +27,22 @@ export function SheetHeader({ title, right, onClose }: Props) {
   return (
     <View
       collapsable={false}
-      className="shrink-0 flex-row items-center justify-center px-4"
-      style={{ height: 44 }}
+      className="shrink-0 flex-row items-center gap-2 px-4"
+      style={{ height: 56 }}
     >
       <Text
-        className="text-footnote font-semibold text-muted-foreground"
+        className="min-w-0 flex-1 text-body-lg font-semibold text-foreground"
         numberOfLines={1}
       >
         {title}
       </Text>
-      <View className="absolute right-3 flex-row items-center gap-1">
-        {right}
-        {Platform.OS === "ios" ? null : (
-          <IconButton
-            name="close"
-            iconSize={16}
-            variant="ghost"
-            className="size-8 rounded-full"
-            hitSlop={8}
-            onPress={onClose ?? (() => router.back())}
-            accessibilityLabel={t("common:actions.close")}
-          />
-        )}
-      </View>
+      {right}
+      <HeaderIconButton
+        name="close"
+        iconSize={16}
+        onPress={onClose ?? (() => router.back())}
+        accessibilityLabel={t("common:actions.close")}
+      />
     </View>
   );
 }
