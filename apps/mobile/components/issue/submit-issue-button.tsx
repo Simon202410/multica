@@ -1,19 +1,17 @@
 /**
  * ↑ submit icon button rendered in the new-issue modal's Stack header
- * (headerRight slot). Reuses the app-wide translucent glass header
- * surface so it pairs with ModalCloseButton on the left instead of
- * introducing a second button style. The glyph carries the state: brand
- * when the draft can be submitted, muted while disabled. Shows a spinner
- * instead of the arrow while the mutation is in-flight, so the user
- * can't double-tap.
+ * (headerRight slot). Renders through the same `<HeaderIconButton>` as
+ * every other header action so both buttons share one glass surface
+ * implementation. The glyph carries the state: brand when the draft can
+ * be submitted, muted while disabled. Shows a spinner instead of the
+ * arrow while the mutation is in-flight, so the user can't double-tap.
  */
-import { ActivityIndicator, Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { ActivityIndicator } from "react-native";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
 import { useColorScheme } from "@/lib/use-color-scheme";
 import { THEME } from "@/lib/theme";
-import { HEADER_ICON_BUTTON_SURFACE } from "@/components/ui/header-icon-button";
+import { HeaderIconButton } from "@/components/ui/header-icon-button";
 
 interface Props {
   disabled: boolean;
@@ -26,36 +24,23 @@ export function SubmitIssueButton({ disabled, onPress, loading }: Props) {
   const { colorScheme } = useColorScheme();
   const interactive = !disabled && !loading;
   return (
-    <Pressable
-      onPress={interactive ? onPress : undefined}
+    <HeaderIconButton
+      name="arrow-up"
+      iconSize={18}
+      color={
+        interactive
+          ? THEME[colorScheme].brand
+          : THEME[colorScheme].textPlaceholder
+      }
       hitSlop={8}
+      onPress={interactive ? onPress : undefined}
       accessibilityLabel={t("new.create")}
       accessibilityState={{ disabled: !interactive, busy: loading }}
-      className={cn(interactive && "active:opacity-60")}
+      className={cn(!interactive && "active:bg-transparent")}
     >
-      <View
-        className={cn(
-          HEADER_ICON_BUTTON_SURFACE,
-          "items-center justify-center",
-        )}
-      >
-        {loading ? (
-          <ActivityIndicator
-            size="small"
-            color={THEME[colorScheme].brand}
-          />
-        ) : (
-          <Ionicons
-            name="arrow-up"
-            size={18}
-            color={
-              interactive
-                ? THEME[colorScheme].brand
-                : THEME[colorScheme].textPlaceholder
-            }
-          />
-        )}
-      </View>
-    </Pressable>
+      {loading ? (
+        <ActivityIndicator size="small" color={THEME[colorScheme].brand} />
+      ) : null}
+    </HeaderIconButton>
   );
 }
