@@ -32,6 +32,7 @@ import type { Workspace } from "@multica/core/types";
 import { Text } from "@/components/ui/text";
 import { WorkspaceAvatar } from "@/components/workspace/workspace-avatar";
 import { SheetHeader } from "@/components/ui/sheet-header";
+import { SheetGroup } from "@/components/ui/sheet-list";
 import { workspaceListOptions } from "@/data/queries/workspaces";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { useColorScheme } from "@/lib/use-color-scheme";
@@ -72,20 +73,26 @@ export default function SwitchWorkspaceRoute() {
           <ActivityIndicator />
         </View>
       ) : (
-        <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
-          {(data ?? []).map((ws, index) => (
-            <View key={ws.id}>
-              {index > 0 ? (
-                <View className="ml-[68px] h-px bg-border/60" />
-              ) : null}
-              <WorkspaceRow
-                workspace={ws}
-                active={ws.slug === activeSlug}
-                onPress={() => onSelect(ws)}
-                iconTint={theme.foreground}
-              />
-            </View>
-          ))}
+        <ScrollView
+          className="flex-1"
+          showsVerticalScrollIndicator={false}
+          contentContainerClassName="pb-6"
+        >
+          <SheetGroup className="mt-1">
+            {(data ?? []).map((ws, index) => (
+              <View key={ws.id}>
+                {index > 0 ? (
+                  <View className="ml-[56px] h-px bg-border/40" />
+                ) : null}
+                <WorkspaceRow
+                  workspace={ws}
+                  active={ws.slug === activeSlug}
+                  onPress={() => onSelect(ws)}
+                  iconTint={theme.foreground}
+                />
+              </View>
+            ))}
+          </SheetGroup>
         </ScrollView>
       )}
     </>
@@ -114,7 +121,7 @@ function WorkspaceRow({
           : t("switch.switch_a11y", { name: workspace.name })
       }
       className={cn(
-        "min-h-[60px] flex-row items-center gap-3.5 px-4 py-3 active:bg-secondary/60",
+        "min-h-[60px] flex-row items-center gap-3.5 px-3.5 py-3 active:bg-secondary/60",
         active && "opacity-100",
       )}
     >

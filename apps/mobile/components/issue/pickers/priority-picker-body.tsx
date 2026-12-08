@@ -1,12 +1,14 @@
 /**
  * Pure picker body for issue priority — single-select over the 5 priority
- * enum values. See status-picker-body.tsx for the split rationale.
+ * values. See status-picker-body.tsx for the "extract body, route owns shell"
+ * rationale.
  */
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "nativewind";
 import type { IssuePriority } from "@multica/core/types";
-import { Text } from "@/components/ui/text";
+import { SheetHeader } from "@/components/ui/sheet-header";
+import { SheetGroup, SheetRow } from "@/components/ui/sheet-list";
 import { PriorityIcon } from "@/components/ui/priority-icon";
 import { PRIORITY_LABEL } from "@/lib/issue-status";
 import { THEME } from "@/lib/theme";
@@ -33,32 +35,30 @@ export function PriorityPickerBody({ value, onChange }: Props) {
     colorScheme === "dark" ? THEME.dark.primary : THEME.light.primary;
 
   return (
-    <ScrollView showsVerticalScrollIndicator={false}>
-      <View className="px-4 pt-3 pb-2">
-        <Text className="text-lg font-semibold text-foreground">
-          {t("filters.priority")}
-        </Text>
-      </View>
-      <View className="px-2">
-        {PRIORITY_OPTIONS.map((v) => {
-          const selected = v === value;
-          return (
-            <Pressable
-              key={v}
-              onPress={() => onChange(v)}
-              className="flex-row items-center gap-3 rounded-lg px-3 py-3 active:bg-secondary"
-            >
-              <PriorityIcon priority={v} size={16} />
-              <Text className="flex-1 text-base text-foreground">
-                {t(PRIORITY_LABEL[v])}
-              </Text>
-              {selected ? (
-                <Ionicons name="checkmark" size={20} color={checkColor} />
-              ) : null}
-            </Pressable>
-          );
-        })}
-      </View>
-    </ScrollView>
+    <>
+      <SheetHeader title={t("filters.priority")} />
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <SheetGroup>
+          {PRIORITY_OPTIONS.map((v, index) => {
+            const selected = v === value;
+            return (
+              <SheetRow
+                key={v}
+                title={t(PRIORITY_LABEL[v])}
+                separator={index > 0}
+                selected={selected}
+                leading={<PriorityIcon priority={v} size={16} />}
+                trailing={
+                  selected ? (
+                    <Ionicons name="checkmark" size={18} color={checkColor} />
+                  ) : null
+                }
+                onPress={() => onChange(v)}
+              />
+            );
+          })}
+        </SheetGroup>
+      </ScrollView>
+    </>
   );
 }

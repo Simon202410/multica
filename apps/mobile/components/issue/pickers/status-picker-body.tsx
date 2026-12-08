@@ -14,11 +14,12 @@
  * backend that predates it, that list is exactly the 7 built-ins this picker
  * always offered. (MUL-6243)
  */
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "nativewind";
 import type { IssueStatus } from "@multica/core/types";
-import { Text } from "@/components/ui/text";
+import { SheetHeader } from "@/components/ui/sheet-header";
+import { SheetGroup, SheetRow } from "@/components/ui/sheet-list";
 import { StatusIcon } from "@/components/ui/status-icon";
 import { statusOptions } from "@/lib/issue-status";
 import { useIssueStatuses } from "@/lib/use-issue-statuses";
@@ -39,37 +40,38 @@ export function StatusPickerBody({ value, onChange }: Props) {
   const options = statusOptions(catalog);
 
   return (
-    <ScrollView showsVerticalScrollIndicator={false}>
-      <View className="px-4 pt-3 pb-2">
-        <Text className="text-lg font-semibold text-foreground">
-          {t("filters.status")}
-        </Text>
-      </View>
-      <View className="px-2">
-        {options.map((option) => {
-          const selected = option.key === value;
-          return (
-            <Pressable
-              key={option.key}
-              onPress={() => onChange(option.key)}
-              className="flex-row items-center gap-3 rounded-lg px-3 py-3 active:bg-secondary"
-            >
-              <StatusIcon
-                status={option.key}
-                category={option.category}
-                icon={option.icon} color={option.color}
-                size={18}
+    <>
+      <SheetHeader title={t("filters.status")} />
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <SheetGroup>
+          {options.map((option, index) => {
+            const selected = option.key === value;
+            return (
+              <SheetRow
+                key={option.key}
+                title={catalog.labelOf(option.key)}
+                separator={index > 0}
+                selected={selected}
+                leading={
+                  <StatusIcon
+                    status={option.key}
+                    category={option.category}
+                    icon={option.icon}
+                    color={option.color}
+                    size={18}
+                  />
+                }
+                trailing={
+                  selected ? (
+                    <Ionicons name="checkmark" size={18} color={checkColor} />
+                  ) : null
+                }
+                onPress={() => onChange(option.key)}
               />
-              <Text className="flex-1 text-base text-foreground">
-                {catalog.labelOf(option.key)}
-              </Text>
-              {selected ? (
-                <Ionicons name="checkmark" size={20} color={checkColor} />
-              ) : null}
-            </Pressable>
-          );
-        })}
-      </View>
-    </ScrollView>
+            );
+          })}
+        </SheetGroup>
+      </ScrollView>
+    </>
   );
 }

@@ -95,11 +95,10 @@ not yet a designed mobile system.
   threads, inline composer.
 - Project detail: header/progress, grouped properties, resources, related
   issues, empty/error states.
-- Overlays and modals: shared sheet header (title, optional action, explicit
-  close), chat sessions, issue filters, workspace switch, new-issue modal,
-  issue/project edit forms, search fields. The chat agent picker is a native
-  `formSheet` route with a native header (title + glass close) and only the
-  agent list in the body.
+- Overlays and modals: shared sheet title (centred label, optional inline
+  action, no close affordance on iOS), chat sessions, agent picker, issue
+  filters, workspace switch, status/priority pickers, new-issue modal,
+  issue/project edit forms, search fields.
 - Shared states and primitives: `Header`, `SectionHeader`, `EmptyState`,
   `ErrorState`, `ListSkeleton`, `IssueScopeTabs`, `Button`, `IconButton`,
   `TextField`, `AutosizeTextArea`, `Skeleton`.
@@ -127,9 +126,16 @@ On iOS, `SHEET_OPTIONS` clears the sheet content background so
 `UISheetPresentationController`'s own material shows through the panel.
 React Navigation otherwise paints the theme background over it, which turns
 every sheet into a flat opaque card. Sheet bodies draw directly on that
-material; the agent picker groups its rows in a translucent `bg-card`
-container so the list reads as one grouped section. Android keeps the theme
-background because it has no equivalent sheet material.
+material. Android keeps the theme background because it has no equivalent
+sheet material.
+
+Sheet chrome follows the native anatomy: `SheetHeader` is a 44pt centred
+13pt semibold label with no fill and no divider, `SheetGroup` is the inset
+translucent `bg-card` card, and `SheetRow` is a 60pt row with a hairline
+above every row after the first. iOS dismisses by grabber or swipe, so it
+gets no close button; Android keeps one because it has neither. Every sheet
+that renders its own title and list uses these three primitives, which is
+what keeps the pickers from drifting back into custom modal chrome.
 
 ## Localization
 

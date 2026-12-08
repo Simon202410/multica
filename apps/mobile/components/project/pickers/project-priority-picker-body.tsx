@@ -3,11 +3,12 @@
  * ProjectPriority enum values. See issue/pickers/status-picker-body.tsx for
  * the "extract body, route owns shell" rationale.
  */
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "nativewind";
 import type { ProjectPriority } from "@multica/core/types";
-import { Text } from "@/components/ui/text";
+import { SheetHeader } from "@/components/ui/sheet-header";
+import { SheetGroup, SheetRow } from "@/components/ui/sheet-list";
 import { ProjectPriorityIcon } from "@/components/ui/project-priority-icon";
 import {
   PROJECT_PRIORITIES,
@@ -28,32 +29,30 @@ export function ProjectPriorityPickerBody({ value, onChange }: Props) {
     colorScheme === "dark" ? THEME.dark.primary : THEME.light.primary;
 
   return (
-    <ScrollView showsVerticalScrollIndicator={false}>
-      <View className="px-4 pt-3 pb-2">
-        <Text className="text-lg font-semibold text-foreground">
-          {t("fields.priority")}
-        </Text>
-      </View>
-      <View className="px-2">
-        {PROJECT_PRIORITIES.map((priority) => {
-          const selected = priority === value;
-          return (
-            <Pressable
-              key={priority}
-              onPress={() => onChange(priority)}
-              className="flex-row items-center gap-3 rounded-lg px-3 py-3 active:bg-secondary"
-            >
-              <ProjectPriorityIcon priority={priority} size={18} />
-              <Text className="flex-1 text-base text-foreground">
-                {projectPriorityLabel(priority)}
-              </Text>
-              {selected ? (
-                <Ionicons name="checkmark" size={20} color={checkColor} />
-              ) : null}
-            </Pressable>
-          );
-        })}
-      </View>
-    </ScrollView>
+    <>
+      <SheetHeader title={t("fields.priority")} />
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <SheetGroup>
+          {PROJECT_PRIORITIES.map((priority, index) => {
+            const selected = priority === value;
+            return (
+              <SheetRow
+                key={priority}
+                title={projectPriorityLabel(priority)}
+                separator={index > 0}
+                selected={selected}
+                leading={<ProjectPriorityIcon priority={priority} size={18} />}
+                trailing={
+                  selected ? (
+                    <Ionicons name="checkmark" size={18} color={checkColor} />
+                  ) : null
+                }
+                onPress={() => onChange(priority)}
+              />
+            );
+          })}
+        </SheetGroup>
+      </ScrollView>
+    </>
   );
 }

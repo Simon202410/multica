@@ -19,6 +19,7 @@ import { ActorAvatar } from "@/components/ui/actor-avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListSkeleton } from "@/components/ui/state-view";
 import { SheetHeader } from "@/components/ui/sheet-header";
+import { SheetGroup } from "@/components/ui/sheet-list";
 import { chatSessionsOptions } from "@/data/queries/chat";
 import { useDeleteChatSession } from "@/data/mutations/chat";
 import { useChatSessionPickerStore } from "@/data/stores/chat-session-picker-store";
@@ -66,7 +67,11 @@ export default function ChatSessionsRoute() {
   return (
     <>
       <SheetHeader title={t("sessions.title")} />
-      <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
+      <ScrollView
+        className="flex-1"
+        showsVerticalScrollIndicator={false}
+        contentContainerClassName="pb-6"
+      >
         {isLoading ? (
           <ListSkeleton rows={5} avatarSize={36} />
         ) : sessions.length === 0 ? (
@@ -76,7 +81,8 @@ export default function ChatSessionsRoute() {
             compact
           />
         ) : (
-          sessions.map((session) => {
+          <SheetGroup className="mt-1">
+            {sessions.map((session, index) => {
             const selected = session.id === activeSessionId;
             const archived = session.status === "archived";
             const unread = session.unread_count ?? (session.has_unread ? 1 : 0);
@@ -91,7 +97,8 @@ export default function ChatSessionsRoute() {
                 }}
                 onLongPress={() => confirmDelete(session)}
                 className={cn(
-                  "min-h-[66px] flex-row items-center gap-3 border-b border-border/50 px-4 py-2.5 active:bg-secondary/60",
+                  "min-h-[66px] flex-row items-center gap-3 px-3.5 py-2.5 active:bg-secondary/60",
+                  index > 0 && "border-t border-border/40",
                   selected && "bg-secondary/45",
                 )}
               >
@@ -146,7 +153,8 @@ export default function ChatSessionsRoute() {
                 </View>
               </Pressable>
             );
-          })
+            })}
+          </SheetGroup>
         )}
       </ScrollView>
     </>
