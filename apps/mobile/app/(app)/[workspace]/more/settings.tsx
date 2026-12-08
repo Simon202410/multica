@@ -1,10 +1,7 @@
 /**
- * Settings page — account info, workspace switching, appearance, profile and
- * notifications subscreens, and sign out.
- *
- * Inherits the responsibilities the old More tab carried (account row,
- * workspace list, sign-out button) now that the More tab is gone and global
- * navigation lives in GlobalNavMenu.
+ * Settings page — reached from the More tab's account row. Account info,
+ * workspace switching, appearance, profile and notifications subscreens, and
+ * sign out.
  *
  * Subscreens push under more/settings/:
  *   - more/settings/profile        — edit name + avatar

@@ -19,6 +19,7 @@ import { ActorAvatar } from "@/components/ui/actor-avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListSkeleton } from "@/components/ui/state-view";
 import { SheetHeader } from "@/components/ui/sheet-header";
+import { HeaderIconButton } from "@/components/ui/header-icon-button";
 import { SheetGroup } from "@/components/ui/sheet-list";
 import { chatSessionsOptions } from "@/data/queries/chat";
 import { useDeleteChatSession } from "@/data/mutations/chat";
@@ -89,69 +90,81 @@ export default function ChatSessionsRoute() {
             const preview = session.last_message?.content;
             const timestamp = session.last_message?.created_at ?? session.updated_at;
             return (
-              <Pressable
+              <View
                 key={session.id}
-                onPress={() => {
-                  requestSelect(session.id);
-                  router.back();
-                }}
-                onLongPress={() => confirmDelete(session)}
                 className={cn(
-                  "min-h-[66px] flex-row items-center gap-3 px-3.5 py-2.5 active:bg-secondary/60",
+                  "min-h-[66px] flex-row items-center gap-2 px-3.5 py-2.5",
                   index > 0 && "border-t border-border/40",
                   selected && "bg-secondary/45",
                 )}
               >
-                <ActorAvatar
-                  type="agent"
-                  id={session.agent_id}
-                  size={36}
-                  showPresence
-                />
-                <View className="min-w-0 flex-1 gap-0.5">
-                  <View className="flex-row items-center gap-1.5">
-                    {session.pinned ? (
-                      <Ionicons
-                        name="pin"
-                        size={11}
-                        color={theme.textTertiary}
-                      />
-                    ) : null}
-                    <Text
-                      className={cn(
-                        "flex-1 text-body-sm text-foreground",
-                        session.has_unread ? "font-semibold" : "font-medium",
-                      )}
-                      numberOfLines={1}
-                    >
-                      {chatSessionDisplayTitle(session.title, t)}
-                    </Text>
-                  </View>
-                  <Text className="text-footnote text-tertiary" numberOfLines={1}>
-                    {archived
-                      ? t("sessions.archived")
-                      : (preview || t("sessions.empty"))}
-                  </Text>
-                </View>
-                <View className="items-end gap-1.5">
-                  <Text className="text-caption text-tertiary">
-                    {timeAgo(timestamp)}
-                  </Text>
-                  {unread > 0 ? (
-                    <View className="h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5">
-                      <Text className="text-micro font-semibold tabular-nums text-brand-foreground">
-                        {unread > 99 ? "99+" : unread}
+                <Pressable
+                  onPress={() => {
+                    requestSelect(session.id);
+                    router.back();
+                  }}
+                  onLongPress={() => confirmDelete(session)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  className="min-w-0 flex-1 flex-row items-center gap-3 active:bg-secondary/60"
+                >
+                  <ActorAvatar
+                    type="agent"
+                    id={session.agent_id}
+                    size={36}
+                    showPresence
+                  />
+                  <View className="min-w-0 flex-1 gap-0.5">
+                    <View className="flex-row items-center gap-1.5">
+                      {session.pinned ? (
+                        <Ionicons
+                          name="pin"
+                          size={11}
+                          color={theme.textTertiary}
+                        />
+                      ) : null}
+                      <Text
+                        className={cn(
+                          "flex-1 text-body-sm text-foreground",
+                          session.has_unread ? "font-semibold" : "font-medium",
+                        )}
+                        numberOfLines={1}
+                      >
+                        {chatSessionDisplayTitle(session.title, t)}
                       </Text>
                     </View>
-                  ) : selected ? (
-                    <Ionicons
-                      name="checkmark"
-                      size={16}
-                      color={theme.brand}
-                    />
-                  ) : null}
-                </View>
-              </Pressable>
+                    <Text className="text-footnote text-tertiary" numberOfLines={1}>
+                      {archived
+                        ? t("sessions.archived")
+                        : (preview || t("sessions.empty"))}
+                    </Text>
+                  </View>
+                  <View className="items-end gap-1.5">
+                    <Text className="text-caption text-tertiary">
+                      {timeAgo(timestamp)}
+                    </Text>
+                    {unread > 0 ? (
+                      <View className="h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5">
+                        <Text className="text-micro font-semibold tabular-nums text-brand-foreground">
+                          {unread > 99 ? "99+" : unread}
+                        </Text>
+                      </View>
+                    ) : selected ? (
+                      <Ionicons
+                        name="checkmark"
+                        size={16}
+                        color={theme.brand}
+                      />
+                    ) : null}
+                  </View>
+                </Pressable>
+                <HeaderIconButton
+                  name="ellipsis-horizontal"
+                  iconSize={19}
+                  onPress={() => confirmDelete(session)}
+                  accessibilityLabel={t("a11y.session_actions")}
+                />
+              </View>
             );
             })}
           </SheetGroup>
