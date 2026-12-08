@@ -1,9 +1,11 @@
 /**
  * ↑ submit icon button rendered in the new-issue modal's Stack header
- * (headerRight slot). Visually pairs with ModalCloseButton on the left:
- * same size/shape circle, brand accent when active vs dimmed disabled
- * state. Shows a spinner instead of the arrow while the mutation is
- * in-flight, so the user can't double-tap.
+ * (headerRight slot). Reuses the app-wide translucent glass header
+ * surface so it pairs with ModalCloseButton on the left instead of
+ * introducing a second button style. The glyph carries the state: brand
+ * when the draft can be submitted, muted while disabled. Shows a spinner
+ * instead of the arrow while the mutation is in-flight, so the user
+ * can't double-tap.
  */
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -11,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
 import { useColorScheme } from "@/lib/use-color-scheme";
 import { THEME } from "@/lib/theme";
+import { HEADER_ICON_BUTTON_SURFACE } from "@/components/ui/header-icon-button";
 
 interface Props {
   disabled: boolean;
@@ -32,14 +35,14 @@ export function SubmitIssueButton({ disabled, onPress, loading }: Props) {
     >
       <View
         className={cn(
-          "size-10 items-center justify-center rounded-full",
-          interactive ? "bg-brand" : "bg-secondary",
+          HEADER_ICON_BUTTON_SURFACE,
+          "items-center justify-center",
         )}
       >
         {loading ? (
           <ActivityIndicator
             size="small"
-            color={THEME[colorScheme].brandForeground}
+            color={THEME[colorScheme].brand}
           />
         ) : (
           <Ionicons
@@ -47,7 +50,7 @@ export function SubmitIssueButton({ disabled, onPress, loading }: Props) {
             size={18}
             color={
               interactive
-                ? THEME[colorScheme].brandForeground
+                ? THEME[colorScheme].brand
                 : THEME[colorScheme].textPlaceholder
             }
           />

@@ -56,9 +56,10 @@ const SHEET_OPTIONS: ComponentProps<typeof Stack.Screen>["options"] = {
 
 /**
  * iOS 26 wraps custom header items in a shared glass background by default.
- * The modal close button already draws its own 40pt circle, so that native
- * background reads as a second ring. Custom header items opt out of it;
- * Android keeps the regular headerLeft fallback.
+ * The modal header draws the same translucent glass circle as the tab roots
+ * and the chat title bar, so the native background would stack a second
+ * ring under it. Custom header items opt out of the native background and
+ * keep the app's own glass surface; Android keeps the headerLeft fallback.
  */
 const MODAL_CLOSE_HEADER_OPTIONS =
   Platform.OS === "ios"
