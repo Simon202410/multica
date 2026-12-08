@@ -96,8 +96,10 @@ not yet a designed mobile system.
 - Project detail: header/progress, grouped properties, resources, related
   issues, empty/error states.
 - Overlays and modals: shared sheet header (title, optional action, explicit
-  close), chat sessions, issue filters, workspace switch, agent picker,
-  new-issue modal, issue/project edit forms, search fields.
+  close), chat sessions, issue filters, workspace switch, new-issue modal,
+  issue/project edit forms, search fields. The chat agent picker is a native
+  `formSheet` route with a native header (title + glass close) and only the
+  agent list in the body.
 - Shared states and primitives: `Header`, `SectionHeader`, `EmptyState`,
   `ErrorState`, `ListSkeleton`, `IssueScopeTabs`, `Button`, `IconButton`,
   `TextField`, `AutosizeTextArea`, `Skeleton`.

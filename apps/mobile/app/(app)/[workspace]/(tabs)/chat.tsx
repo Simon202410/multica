@@ -94,7 +94,8 @@ import { ChatTitleButton } from "@/components/chat/chat-title-button";
 import { ChatSessionActions } from "@/components/chat/chat-session-actions";
 import { ChatMessageList } from "@/components/chat/chat-message-list";
 import { ChatComposer } from "@/components/chat/chat-composer";
-import { AgentPickerSheet } from "@/components/chat/agent-picker-sheet";
+import { useChatAgentPickerStore } from "@/data/stores/chat-agent-picker-store";
+import { useAssignableAgents } from "@/lib/assignable-agents";
 import { NoAgentBanner } from "@/components/chat/no-agent-banner";
 import { OfflineBanner } from "@/components/chat/offline-banner";
 import { RuntimeRequiredBanner } from "@/components/chat/runtime-required-banner";
@@ -110,7 +111,6 @@ export default function ChatTab() {
 
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
-  const [agentPickerOpen, setAgentPickerOpen] = useState(false);
 
   // Bridge to the chat-sessions formSheet route. Mirror local
   // activeSessionId into the store so the picker can render the current
@@ -168,16 +168,7 @@ export default function ChatTab() {
   // (`canInvokeAgent`), which has no admin bypass. Shared rule, not a mobile
   // copy: a local mirror drifted from it and let admins pick a teammate's
   // personal agent only to be 403'd on send (MUL-6380 / GH #7180).
-  const availableAgents = useMemo(
-    () =>
-      agents.filter(
-        (a) =>
-          !a.archived_at &&
-          canAssignAgentToIssue(a, { userId: userId ?? null, role: memberRole })
-            .allowed,
-      ),
-    [agents, userId, memberRole],
-  );
+  const { agents: availableAgents } = useAssignableAgents();
 
   const activeSession = useMemo(
     () => sessions.find((s) => s.id === activeSessionId) ?? null,
@@ -195,6 +186,15 @@ export default function ChatTab() {
     }
     return availableAgents[0] ?? null;
   }, [selectedAgentId, availableAgents, activeSession, agents]);
+
+  // Mirror the visible agent into the picker store so the sheet can mark the
+  // current choice, then apply its one-shot pick when the sheet dismisses.
+  const setStoreActiveAgentId = useChatAgentPickerStore(
+    (s) => s.setActiveAgentId,
+  );
+  useEffect(() => {
+    setStoreActiveAgentId(currentAgent?.id ?? null);
+  }, [currentAgent?.id, setStoreActiveAgentId]);
 
   // A session outlives the permission that created it: the agent can be flipped
   // to personal, change owner, or drop this member from its allow-list, and the
@@ -423,17 +423,32 @@ export default function ChatTab() {
   // ── Header / sheet actions ─────────────────────────────────────────────
   const handleNewChat = useCallback(() => {
     if (availableAgents.length > 1) {
-      setAgentPickerOpen(true);
+      if (!wsSlug) return;
+      router.push({
+        pathname: "/[workspace]/chat-agent-picker",
+        params: { workspace: wsSlug },
+      });
       return;
     }
     setSelectedAgentId(null);
     setActiveSessionId(null);
-  }, [availableAgents.length]);
+  }, [availableAgents.length, wsSlug]);
 
-  const handlePickAgent = useCallback((agent: Agent) => {
-    setSelectedAgentId(agent.id);
+  // Apply the user's pick from the chat-agent-picker route.
+  const agentSelectRequest = useChatAgentPickerStore((s) => s.selectRequest);
+  const consumeAgentSelect = useChatAgentPickerStore((s) => s.consumeSelect);
+  const [appliedAgentSelect, setAppliedAgentSelect] =
+    useState<typeof agentSelectRequest>(null);
+  if (agentSelectRequest && agentSelectRequest !== appliedAgentSelect) {
+    setAppliedAgentSelect(agentSelectRequest);
+    setSelectedAgentId(agentSelectRequest.id);
     setActiveSessionId(null);
-  }, []);
+  }
+  useEffect(() => {
+    if (agentSelectRequest && agentSelectRequest === appliedAgentSelect) {
+      consumeAgentSelect();
+    }
+  }, [agentSelectRequest, appliedAgentSelect, consumeAgentSelect]);
 
   // Apply the user's pick from the chat-sessions route (or "no session"
   // when they delete the active one in the sheet).
@@ -552,13 +567,6 @@ export default function ChatTab() {
         />
       </KeyboardAvoidingView>
 
-      <AgentPickerSheet
-        visible={agentPickerOpen}
-        agents={availableAgents}
-        currentAgentId={currentAgent?.id ?? null}
-        onPick={handlePickAgent}
-        onClose={() => setAgentPickerOpen(false)}
-      />
     </View>
   );
 }
