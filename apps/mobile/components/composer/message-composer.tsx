@@ -524,7 +524,7 @@ export function MessageComposer({
         radius={26}
         className="h-[52px]"
         style={floatingSurface}
-        fallbackClassName="border border-border/60 bg-card/95"
+        fallbackClassName="border border-border/35 bg-card/90"
       >
       <Pressable
         onPress={expand}
