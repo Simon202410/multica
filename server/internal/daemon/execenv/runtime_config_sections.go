@@ -330,6 +330,7 @@ func writeShellSafety(b *strings.Builder, kind taskKind) {
 	// every agent checkout of one repo pushes and pops the same list (MUL-8989:
 	// a `git stash pop` applied another agent's edits).
 	b.WriteString(sharedStashRule)
+	b.WriteString("Change files with the editing tool, not with the shell: a precise replacement, or a whole-file write when the file is new or entirely rewritten. Rewriting source through `python3 - <<EOF`, `sed -i` or `perl -pi` costs several times the tokens of a replacement, cannot be reviewed as a diff, and drifts silently when the surrounding code moves. Read a range with the read tool rather than `sed -n` / `cat` for the same reason: the bytes land in the transcript either way, and the read tool puts them there once, with line numbers.\n\n")
 }
 
 // sharedStashRule keeps agents off the stash list in managed checkouts and
@@ -612,6 +613,21 @@ func writeReuseBeforeRewriting(b *strings.Builder) {
 	b.WriteString("When a request names an existing surface or behaviour as the reference — \"make it like X\", \"look at how X does it\" — the deliverable is X's own implementation, reused: find the component that renders X and render that same component. A new implementation that imitates X's look is a rewrite, and it fails review in exactly the detail the reference was cited for.\n\n")
 	b.WriteString("Check it the way a reviewer will, not by re-reading your own code. `multica look` captures the booted simulator, crops one region of it (`--rect` takes fractions of the screen, `--region` takes capture pixels), and with `--ref <screenshot of X>` puts the reference on the left and your capture on the right; `--appearance`, `--launch` and `--url` drive the screen first, so \"dark mode, sheet open, header only\" is one command. ")
 	b.WriteString("If the two halves still differ in the way the user complained about, the change is not done — say what differs instead of describing the code path you share.\n\n")
+}
+
+// writeVerification states the two rules that keep a verification loop from
+// costing more than the change: one command per check cycle, and the smallest
+// capture that answers the question.
+//
+// Both are written from the same run: nine rounds of re-implementing a header
+// re-ran typecheck, lint and test 19/18/10 times and restarted Metro 9 times,
+// and read 42 full-screen screenshots back into a transcript that had already
+// grown to 7.7MB — 82% of it those images, re-sent on every turn until each step
+// cost 25s instead of 7s.
+func writeVerification(b *strings.Builder) {
+	b.WriteString("## Verification\n\n")
+	b.WriteString("Run the project's own checks, and run them as one command per iteration: `typecheck`, `lint` and `test` chained in a single shell line, and a dev server started once per run instead of restarted between attempts. Each separate command costs a full turn and re-sends the transcript, so the split between them is pure overhead.\n\n")
+	b.WriteString("When the result is visual, capture the smallest image that answers the question. `multica look` screenshots the booted simulator, crops the region you name (`--rect` in fractions of the screen, `--region` in capture pixels), can place a reference beside it with `--ref`, and sizes the output with `--width`; prefer it to a full-screen capture piped through the read tool, which puts a multi-megabyte image in the transcript and keeps it there for the rest of the session. Read a capture once: for a different region, capture that region instead of re-reading the same file.\n\n")
 }
 
 // SessionContinuityNotice variants describe missing provider working memory.
@@ -1234,6 +1250,9 @@ func buildMetaSkillSegments(provider string, ctx TaskContextForEnv) (string, []b
 	if taskKind == kindIssue {
 		writeInstructionPrecedence(&b)
 		writeReuseBeforeRewriting(&b)
+	}
+	if taskKind == kindIssue || taskKind == kindChat {
+		writeVerification(&b)
 	}
 
 	writeWorkflowHeader(&b)
