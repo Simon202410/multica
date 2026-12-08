@@ -130,9 +130,11 @@ material. Android keeps the theme background because it has no equivalent
 sheet material.
 
 Sheet chrome follows the native anatomy: `SheetHeader` is a 56pt row with
-the title left, an optional inline action, and the shared
-`HeaderIconButton` glass circle as the close affordance top right — no fill
-and no divider, so the panel still reads as one material. The close button
+the title left, an optional inline action, and a 36pt Liquid Glass close
+lens top right — no fill and no divider, so the panel still reads as one
+material. The lens draws its own hairline rim (white 70% light / 22% dark)
+because native glass sitting on a sheet's glass reads as a flat tint
+without an edge. The close button
 stays explicit on both platforms: the grabber and swipe-down are
 discoverable but not obvious, and a sheet opened above another sheet gives
 no back target otherwise. `SheetGroup` is the inset translucent `bg-card`
