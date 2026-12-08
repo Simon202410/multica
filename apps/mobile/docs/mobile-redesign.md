@@ -121,6 +121,16 @@ first subview. Metro logs `FormSheet with ScrollView expects at most 2
 subviews` when this regresses; recheck a formSheet in the simulator before
 moving the structure.
 
+## Sheet material
+
+On iOS, `SHEET_OPTIONS` clears the sheet content background so
+`UISheetPresentationController`'s own material shows through the panel.
+React Navigation otherwise paints the theme background over it, which turns
+every sheet into a flat opaque card. Sheet bodies draw directly on that
+material; the agent picker groups its rows in a translucent `bg-card`
+container so the list reads as one grouped section. Android keeps the theme
+background because it has no equivalent sheet material.
+
 ## Localization
 
 New copy is limited to `issues.empty.title` (“No tasks here” / “这里没有任务”

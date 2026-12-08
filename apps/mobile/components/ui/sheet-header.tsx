@@ -13,7 +13,9 @@ interface Props {
 
 /**
  * Shared form-sheet heading: title left, optional action and the explicit
- * close affordance right, with the divider outside the scroll content.
+ * close affordance right, with the divider outside the scroll content. The
+ * header stays transparent so the sheet's native material shows through
+ * instead of an opaque band across the top of the panel.
  */
 export function SheetHeader({ title, right, onClose }: Props) {
   const { t } = useT();
@@ -21,7 +23,7 @@ export function SheetHeader({ title, right, onClose }: Props) {
   return (
     <View
       collapsable={false}
-      className="shrink-0 flex-row items-center gap-2 border-b border-border/60 bg-card px-4 py-2.5"
+      className="shrink-0 flex-row items-center gap-2 border-b border-border/40 px-4 py-2.5"
       style={{ minHeight: 56 }}
     >
       <Text

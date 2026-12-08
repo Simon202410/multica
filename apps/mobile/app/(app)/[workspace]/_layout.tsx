@@ -40,9 +40,9 @@ import { useT } from "@/lib/i18n";
  *     to avoid the large blank area below their content.
  *   - `sheetGrabberVisible: true` — surfaces the iOS native drag handle
  *     so users discover the gesture.
- *   - `contentStyle.height: "100%"` — safety net against the same
- *     zero-size class of bugs above; ensures the sheet body fills the
- *     allotted detent.
+ *   - `contentStyle` — `flex: 1` keeps the body filling the allotted
+ *     detent; the background is transparent on iOS so the native sheet
+ *     material is visible instead of an opaque theme panel.
  *   - `headerShown: false` — every sheet body draws its own header (title
  *     + optional right action). The native Stack header would double up.
  */
@@ -51,7 +51,16 @@ const SHEET_OPTIONS: ComponentProps<typeof Stack.Screen>["options"] = {
   sheetGrabberVisible: true,
   sheetAllowedDetents: [0.6, 0.95],
   sheetCornerRadius: 20,
-  contentStyle: { flex: 1 },
+  // iOS sheets are translucent: UISheetPresentationController draws a
+  // material that blurs whatever is behind the panel. React Navigation
+  // paints the opaque theme background over that material unless the content
+  // view is explicitly clear, which is what made every sheet look like a flat
+  // white card. Android has no equivalent material, so it keeps the theme
+  // background.
+  contentStyle:
+    Platform.OS === "ios"
+      ? { flex: 1, backgroundColor: "transparent" }
+      : { flex: 1 },
   headerShown: false,
 };
 
