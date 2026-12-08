@@ -95,9 +95,10 @@ not yet a designed mobile system.
   threads, inline composer.
 - Project detail: header/progress, grouped properties, resources, related
   issues, empty/error states.
-- Overlays and modals: shared sheet header (title, optional action, explicit
-  close), chat sessions, issue filters, workspace switch, agent picker,
-  new-issue modal, issue/project edit forms, search fields.
+- Overlays and modals: shared sheet header (left title, optional inline
+  action, glass close button top right), chat sessions, agent picker, issue
+  filters, workspace switch, status/priority pickers, new-issue modal,
+  issue/project edit forms, search fields.
 - Shared states and primitives: `Header`, `SectionHeader`, `EmptyState`,
   `ErrorState`, `ListSkeleton`, `IssueScopeTabs`, `Button`, `IconButton`,
   `TextField`, `AutosizeTextArea`, `Skeleton`.
@@ -119,36 +120,26 @@ first subview. Metro logs `FormSheet with ScrollView expects at most 2
 subviews` when this regresses; recheck a formSheet in the simulator before
 moving the structure.
 
-## Floating composer
+## Sheet material
 
-The chat composer is an overlay, not a bottom bar. `chat.tsx` gives the
-transcript the whole content box and positions the composer (plus the
-offline / runtime banners) with `absolute inset-x-0 bottom-0` inside the
-`KeyboardAvoidingView`, so rows scroll behind it instead of stopping on its
-top edge.
+On iOS, `SHEET_OPTIONS` clears the sheet content background so
+`UISheetPresentationController`'s own material shows through the panel.
+React Navigation otherwise paints the theme background over it, which turns
+every sheet into a flat opaque card. Sheet bodies draw directly on that
+material. Android keeps the theme background because it has no equivalent
+sheet material.
 
-- The composer reports its height through `onLayout`; `ChatMessageList`
-  pads its last row by that height plus the wash, which keeps the newest
-  message fully scrollable above the glass.
-- `MessageComposer` takes `surface="floating"`, which drops the page-coloured
-  band behind the pill and the expanded card. On iOS 26+ the pill and the
-  expanded card are the glass itself (`GlassView` fills the rounded shape
-  behind the content, with a white hairline rim); elsewhere they keep the
-  translucent `bg-card/95` token surface, border and shadow. Chat and the
-  issue detail composer share it, so a comment and a chat message look like
-  the same surface.
-- `ComposerFade` stacks `bg-background` bands (almost clear at the top to
-  solid at the bottom) over the composer's height plus 40pt. It fades the
-  transcript out before the composer's gutters without pulling in a gradient
-  dependency, and it is `pointerEvents="none"` so scrolling and taps pass
-  through.
-- Keyboard: `KeyboardAvoidingView` keeps `behavior="padding"`, so the
-  overlay rides up with the keyboard while the list shrinks with the same
-  container. The issue detail also drops the home-indicator inset while the
-  keyboard is up, so the composer does not float above a gap.
-- Issue detail uses the same overlay: `TimelineList` owns the content box and
-  pads its last row by the measured composer height plus the wash, and both
-  `ChatMessageList` and `TimelineList` take a `bottomInset` prop for it.
+Sheet chrome follows the native anatomy: `SheetHeader` is a 56pt row with
+the title left, an optional inline action, and `HeaderIconButton` as the
+close affordance top right — the same component behind the Inbox tab's
+overflow / search / create buttons, so the lens is the tab-root Liquid Glass
+on iOS 26+ and the shared translucent token surface elsewhere. Do not draw a
+rim, tint, or `clear`-style wrapper over it: glass over the sheet's own glass
+has no edge, and any added border turns the lens into a flat circle.
+`SheetGroup` is the inset translucent `bg-card` card and `SheetRow` is a
+60pt row with a hairline above every row after the first. Every sheet that renders its own title and list uses these
+primitives, which is what keeps the pickers from drifting back into custom
+modal chrome.
 
 ## Localization
 

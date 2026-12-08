@@ -16,12 +16,12 @@ import { Text } from "@/components/ui/text";
 import { StatusIcon } from "@/components/ui/status-icon";
 import { PriorityIcon } from "@/components/ui/priority-icon";
 import { SheetHeader } from "@/components/ui/sheet-header";
+import { SheetGroup, SheetRow } from "@/components/ui/sheet-list";
 import { useIssuesViewStore } from "@/data/stores/issues-view-store";
 import { useMyIssuesViewStore } from "@/data/stores/my-issues-view-store";
 import { statusOptions } from "@/lib/issue-status";
 import { useIssueStatuses } from "@/lib/use-issue-statuses";
 import { useT } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 
 // Mirrors PRIORITY_ORDER in packages/core/issues/config/priority.ts.
 const PRIORITY_ORDER: IssuePriority[] = [
@@ -98,51 +98,48 @@ export default function IssuesFilterRoute() {
       />
       <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
         <SectionLabel>{t("filters.status")}</SectionLabel>
-        {statusChoices.map((option) => {
-          const checked = statusFilters.includes(option.key);
-          return (
-            <Pressable
-              key={option.key}
-              onPress={() => onToggleStatus(option.key)}
-              className={cn(
-                "min-h-11 flex-row items-center gap-3 border-b border-border/40 px-4 py-2.5 active:bg-secondary",
-                checked && "bg-secondary/60",
-              )}
-            >
-              <StatusIcon
-                status={option.key}
-                category={option.category}
-                icon={option.icon} color={option.color}
-                size={16}
+        <SheetGroup>
+          {statusChoices.map((option, index) => {
+            const checked = statusFilters.includes(option.key);
+            return (
+              <SheetRow
+                key={option.key}
+                title={catalog.labelOf(option.key)}
+                separator={index > 0}
+                selected={checked}
+                leading={
+                  <StatusIcon
+                    status={option.key}
+                    category={option.category}
+                    icon={option.icon}
+                    color={option.color}
+                    size={16}
+                  />
+                }
+                trailing={checked ? <CheckMark /> : null}
+                onPress={() => onToggleStatus(option.key)}
               />
-              <Text className="flex-1 text-body-sm text-foreground">
-                {catalog.labelOf(option.key)}
-              </Text>
-              <CheckMark checked={checked} />
-            </Pressable>
-          );
-        })}
+            );
+          })}
+        </SheetGroup>
 
         <SectionLabel>{t("filters.priority")}</SectionLabel>
-        {PRIORITY_ORDER.map((priority) => {
-          const checked = priorityFilters.includes(priority);
-          return (
-            <Pressable
-              key={priority}
-              onPress={() => onTogglePriority(priority)}
-              className={cn(
-                "min-h-11 flex-row items-center gap-3 border-b border-border/40 px-4 py-2.5 active:bg-secondary",
-                checked && "bg-secondary/60",
-              )}
-            >
-              <PriorityIcon priority={priority} />
-              <Text className="flex-1 text-body-sm text-foreground">
-                {t(PRIORITY_LABEL[priority])}
-              </Text>
-              <CheckMark checked={checked} />
-            </Pressable>
-          );
-        })}
+        <SheetGroup>
+          {PRIORITY_ORDER.map((priority, index) => {
+            const checked = priorityFilters.includes(priority);
+            return (
+              <SheetRow
+                key={priority}
+                title={t(PRIORITY_LABEL[priority])}
+                separator={index > 0}
+                selected={checked}
+                leading={<PriorityIcon priority={priority} />}
+                trailing={checked ? <CheckMark /> : null}
+                onPress={() => onTogglePriority(priority)}
+              />
+            );
+          })}
+        </SheetGroup>
       </ScrollView>
     </>
   );
@@ -180,7 +177,6 @@ function SectionLabel({ children }: { children: string }) {
   );
 }
 
-function CheckMark({ checked }: { checked: boolean }) {
-  if (!checked) return null;
+function CheckMark() {
   return <Text className="text-body-sm font-semibold text-brand-text">✓</Text>;
 }
