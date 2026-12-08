@@ -16,7 +16,7 @@ export function HeaderIconButton({
     <GlassSurface
       radius={20}
       className={cn("size-10", className)}
-      fallbackClassName="rounded-full border border-border/60 bg-card/95 shadow-sm shadow-black/5"
+      fallbackClassName="rounded-full border border-border/35 bg-card/90 shadow-sm shadow-black/5"
     >
       <IconButton
         hitSlop={hitSlop}

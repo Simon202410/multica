@@ -25,6 +25,7 @@ import { THEME } from "@/lib/theme";
 import { useColorScheme } from "@/lib/use-color-scheme";
 import { taskMessagesOptions } from "@/data/queries/chat";
 import { Text } from "@/components/ui/text";
+import { GlassSurface } from "@/components/ui/glass-surface";
 import { Markdown } from "@/lib/markdown";
 import { ImageSequenceProvider } from "@/lib/markdown/image-sequence";
 import { failureReasonKey } from "@/lib/failure-reason-label";
@@ -505,33 +506,40 @@ function QuickActions({
       accessibilityLabel={t("a11y.suggested_followups")}
     >
       {actions.slice(0, 3).map((action, index) => (
-        <Pressable
+        <GlassSurface
           key={`${action.label}-${index}`}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: blocked }}
-          disabled={blocked}
-          onPress={() => void handleSelect(action)}
+          radius={20}
           className={cn(
-            "min-h-10 max-w-full flex-row items-center gap-1 rounded-full border px-3 active:opacity-70",
-            action.primary
-              ? "border-primary/30 bg-primary/10"
-              : "border-border bg-background",
+            "min-h-10 max-w-full",
+            action.primary && "border-primary/30",
             blocked && "opacity-50",
           )}
+          fallbackClassName={cn(
+            "min-h-10 max-w-full rounded-full border bg-card/95",
+            action.primary ? "border-primary/30" : "border-border",
+          )}
         >
-          <Text
-            numberOfLines={1}
-            className={cn(
-              "shrink text-sm font-medium",
-              action.primary ? "text-primary" : "text-foreground",
-            )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: blocked }}
+            disabled={blocked}
+            onPress={() => void handleSelect(action)}
+            className="min-h-10 max-w-full flex-row items-center gap-1 rounded-full px-3 active:bg-secondary/40"
           >
-            {action.label}
-          </Text>
-          {action.primary ? (
-            <Text className="text-sm font-medium text-primary">↗</Text>
-          ) : null}
-        </Pressable>
+            <Text
+              numberOfLines={1}
+              className={cn(
+                "shrink text-sm font-medium",
+                action.primary ? "text-primary" : "text-foreground",
+              )}
+            >
+              {action.label}
+            </Text>
+            {action.primary ? (
+              <Text className="text-sm font-medium text-primary">↗</Text>
+            ) : null}
+          </Pressable>
+        </GlassSurface>
       ))}
     </View>
   );

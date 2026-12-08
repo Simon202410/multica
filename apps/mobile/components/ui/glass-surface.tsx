@@ -10,9 +10,9 @@ import { cn } from "@/lib/utils";
 export const LIQUID_GLASS =
   process.env.EXPO_OS === "ios" && isLiquidGlassAvailable();
 
-/** Hairline rim drawn over the native material. Glass on a flat page has no
- *  edge of its own, so the rim is what makes it read as a surface. */
-const GLASS_RIM = "border border-white/50";
+/** Hairline rim drawn over the native material. Keep it subtle so the
+ *  surface reads through its translucency rather than a bright outline. */
+const GLASS_RIM = "border border-white/25 dark:border-white/10";
 
 interface Props {
   /** Corner radius of the surface; pass half the size for a circle. */
@@ -39,7 +39,7 @@ export function GlassSurface({
   children,
   className,
   style,
-  fallbackClassName = "border border-border/60 bg-card/95",
+  fallbackClassName = "border border-border/35 bg-card/90",
 }: Props) {
   if (!LIQUID_GLASS) {
     return (
