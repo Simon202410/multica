@@ -255,3 +255,117 @@ func TestMergeRefusesWithoutABranchOrACurrentBranch(t *testing.T) {
 		}
 	})
 }
+
+// The common case behind a refused merge is the run's own leftovers: the folder
+// already holds, untracked, exactly the files the branch brings. Removing a byte
+// for byte identical copy loses nothing — the content becomes tracked — and the
+// merge lands instead of dead-ending.
+func TestMergeClearsUntrackedCopiesItBringsIn(t *testing.T) {
+	dir := newTestRepo(t)
+	commitOn(t, dir, "agent/x/assets", "assets/icon.txt", "icon\n")
+	// Same content, untracked, exactly where the branch puts it.
+	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "assets", "icon.txt"), []byte("icon\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	result := Merge(context.Background(), dir, "agent/x/assets")
+
+	if !result.OK || result.Reason != ReasonMergedCleanedUntracked {
+		t.Fatalf("result = %+v, want a merge that cleared the identical copy", result)
+	}
+	if !strings.Contains(result.Message, "assets/icon.txt") {
+		t.Fatalf("message = %q, want the cleared path", result.Message)
+	}
+	if status := testGit(t, dir, "status", "--porcelain"); strings.TrimSpace(status) != "" {
+		t.Fatalf("working copy is not clean after the merge: %q", status)
+	}
+	if content, err := os.ReadFile(filepath.Join(dir, "assets", "icon.txt")); err != nil || string(content) != "icon\n" {
+		t.Fatalf("the file's content changed: %q (%v)", content, err)
+	}
+	if tracked := testGit(t, dir, "ls-files", "--error-unmatch", "assets/icon.txt"); strings.TrimSpace(tracked) == "" {
+		t.Fatal("the file is not tracked after the merge")
+	}
+}
+
+// A different file in the way is the member's, not a leftover: it stays, and the
+// report names it instead of merging over it.
+func TestMergeKeepsUntrackedFilesThatDiffer(t *testing.T) {
+	dir := newTestRepo(t)
+	commitOn(t, dir, "agent/x/pricing", "pricing.txt", "pricing\n")
+	before := headSHA(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, "pricing.txt"), []byte("my own draft\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	result := Merge(context.Background(), dir, "agent/x/pricing")
+
+	if result.OK || result.Reason != ReasonUntrackedConflict {
+		t.Fatalf("result = %+v, want untracked_conflict", result)
+	}
+	if !strings.Contains(result.Message, "pricing.txt") {
+		t.Fatalf("message = %q, want the path in the way", result.Message)
+	}
+	if got := headSHA(t, dir); got != before {
+		t.Fatalf("HEAD moved from %s to %s despite the refusal", before, got)
+	}
+	content, err := os.ReadFile(filepath.Join(dir, "pricing.txt"))
+	if err != nil || string(content) != "my own draft\n" {
+		t.Fatalf("the member's draft was touched: %q (%v)", content, err)
+	}
+}
+
+// One file the member owns is enough to stop the whole merge: cleaning the
+// identical copies first and refusing after would leave the folder quietly
+// missing files the merge never replaced.
+func TestMergeDoesNotClearCopiesWhenSomethingElseBlocks(t *testing.T) {
+	dir := newTestRepo(t)
+	testGit(t, dir, "checkout", "-q", "-b", "agent/x/mixed")
+	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "assets", "icon.txt"), []byte("icon\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "notes.md"), []byte("agent notes\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testGit(t, dir, "add", "-A")
+	testGit(t, dir, "commit", "-q", "-m", "work")
+	testGit(t, dir, "checkout", "-q", "main")
+	// The folder holds an identical leftover AND a draft of its own.
+	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "assets", "icon.txt"), []byte("icon\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "notes.md"), []byte("my own draft\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := headSHA(t, dir)
+
+	result := Merge(context.Background(), dir, "agent/x/mixed")
+
+	if result.OK || result.Reason != ReasonUntrackedConflict {
+		t.Fatalf("result = %+v, want untracked_conflict", result)
+	}
+	if strings.Contains(result.Message, "assets/icon.txt") {
+		t.Fatalf("message = %q, want only the file that differs", result.Message)
+	}
+	if !strings.Contains(result.Message, "notes.md") {
+		t.Fatalf("message = %q, want the member's own file named", result.Message)
+	}
+	if got := headSHA(t, dir); got != before {
+		t.Fatalf("HEAD moved from %s to %s", before, got)
+	}
+	// Nothing was removed: the refusal must not leave a half-cleaned folder.
+	if content, err := os.ReadFile(filepath.Join(dir, "assets", "icon.txt")); err != nil || string(content) != "icon\n" {
+		t.Fatalf("the identical copy was removed despite the refusal: %q (%v)", content, err)
+	}
+	if draft, err := os.ReadFile(filepath.Join(dir, "notes.md")); err != nil || string(draft) != "my own draft\n" {
+		t.Fatalf("the member's draft was touched: %q (%v)", draft, err)
+	}
+}

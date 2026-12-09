@@ -104,6 +104,13 @@ export function LocalBranchRow({
           toast.warning(t(($) => $.resources.branches_merged_edits_conflict), {
             description: result.message,
           });
+        } else if (result.reason === "merged_cleaned_untracked") {
+          // The folder already held these files untracked, byte for byte what the
+          // branch brings; they were removed so the merge could land, and the
+          // content is now tracked. Say so rather than reporting a plain merge.
+          toast.info(t(($) => $.resources.branches_merged_cleaned), {
+            description: result.message,
+          });
         } else if (result.reason === "already_merged") {
           toast.success(t(($) => $.resources.branches_merged_already));
         } else {

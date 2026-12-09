@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   copyText: vi.fn(),
   toastWarning: vi.fn(),
   toastSuccess: vi.fn(),
+  toastInfo: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-query", () => ({
@@ -47,7 +48,12 @@ vi.mock("../../platform/local-branches", () => ({
   mergeLocalBranch: state.mergeBranch,
 }));
 vi.mock("sonner", () => ({
-  toast: { success: state.toastSuccess, error: vi.fn(), warning: state.toastWarning },
+  toast: {
+    success: state.toastSuccess,
+    error: vi.fn(),
+    warning: state.toastWarning,
+    info: state.toastInfo,
+  },
 }));
 vi.mock("@multica/ui/lib/clipboard", () => ({ copyText: state.copyText }));
 
@@ -77,6 +83,7 @@ beforeEach(() => {
   state.copyText.mockReset().mockResolvedValue(true);
   state.toastWarning.mockReset();
   state.toastSuccess.mockReset();
+  state.toastInfo.mockReset();
 });
 
 describe("deliveredBranches", () => {
@@ -226,6 +233,31 @@ describe("IssueBranchesSection", () => {
       expect(state.toastWarning).toHaveBeenCalledWith(
         projectStrings.resources.branches_merged_edits_conflict,
         { description: "src/pricing.ts" },
+      ),
+    );
+  });
+
+  // The run's own leftovers are often the only thing in the way; clearing the
+  // byte-identical copies unblocks the merge, and the row says it happened.
+  it("reports clearing untracked copies of the branch's own files", async () => {
+    state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
+    state.branches = {
+      ok: true,
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+    };
+    state.mergeBranch.mockResolvedValueOnce({
+      ok: true,
+      reason: "merged_cleaned_untracked",
+      message: "assets/icon.txt",
+    });
+    renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge }));
+
+    await waitFor(() =>
+      expect(state.toastInfo).toHaveBeenCalledWith(
+        projectStrings.resources.branches_merged_cleaned,
+        { description: "assets/icon.txt" },
       ),
     );
   });

@@ -48,6 +48,10 @@ func newTestRepo(t *testing.T) string {
 func commitOn(t *testing.T, dir, branch, file, content string) {
 	t.Helper()
 	testGit(t, dir, "checkout", "-q", "-b", branch)
+	// The file may name a directory that does not exist yet ("assets/icon.txt").
+	if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, file)), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -35,6 +35,10 @@ import (
 const (
 	ReasonMerged        = "merged"
 	ReasonAlreadyMerged = "already_merged"
+	// ReasonMergedCleanedUntracked: the merge needed files the folder already had
+	// untracked, byte for byte. They were removed and the merge landed; the content
+	// is now tracked, so nothing was lost.
+	ReasonMergedCleanedUntracked = "merged_cleaned_untracked"
 	// ReasonMergedStashConflict: the branch is in, but the member's uncommitted
 	// edits could not be replayed on top of it. The merge must not be reported as
 	// a clean success, and it must not be undone either.
@@ -122,12 +126,39 @@ func mergeIntoHead(ctx context.Context, repoPath, branch string) Result {
 	// explain); a real merge otherwise, so the result is one reviewable commit
 	// instead of an interleaved history. Both carry the member's uncommitted work
 	// across instead of asking them to file it away first.
-	if _, err := gitQuery(ctx, repoPath, mergeArgs("--ff-only", ref)...); err != nil {
-		// The usual cause here is diverged history; anything else fails again
-		// below and is reported with git's own words.
-		if _, mergeErr := gitQuery(ctx, repoPath, mergeArgs("--no-ff", ref)...); mergeErr != nil {
-			return rollBack(ctx, repoPath, before, mergeErr)
+	if mergeErr := runMerge(ctx, repoPath, ref); mergeErr != nil {
+		// git refuses to write over untracked files. Two different situations hide
+		// behind that refusal, and only one of them is ours to settle:
+		//
+		//   - the folder holds, untracked, byte for byte what the branch brings
+		//     (the run's own leftovers). Removing the copy loses nothing — the
+		//     merge recreates it as a tracked file — so the merge can go ahead.
+		//   - the folder holds something else at that path. That is the member's
+		//     work, and no amount of automated merging should overwrite it.
+		paths := untrackedOverwritePaths(mergeErr.Error())
+		copies, different, known := classifyUntrackedCollisions(ctx, repoPath, ref, paths)
+		if len(different) > 0 || (known && len(copies) == 0 && len(paths) > 0) {
+			// Refuse before touching anything: a partial cleanup followed by a
+			// refusal would leave the folder quietly missing files.
+			return failure(ReasonUntrackedConflict, strings.Join(different, ", "))
 		}
+		if len(copies) > 0 && known {
+			removed := removeCopies(repoPath, copies)
+			if err := runMerge(ctx, repoPath, ref); err == nil {
+				return Result{
+					OK:      true,
+					Reason:  ReasonMergedCleanedUntracked,
+					Commit:  headOrEmpty(ctx, repoPath),
+					Message: strings.Join(removed, ", "),
+				}
+			} else {
+				// Put the copies back: the merge did not happen, so the folder has
+				// to look exactly as it did before this call.
+				restoreCopies(ctx, repoPath, copies)
+				mergeErr = err
+			}
+		}
+		return rollBack(ctx, repoPath, before, mergeErr)
 	}
 
 	after, err := gitQuery(ctx, repoPath, "rev-parse", "HEAD")
@@ -149,6 +180,141 @@ func mergeIntoHead(ctx context.Context, repoPath, branch string) Result {
 		}
 	}
 	return Result{OK: true, Reason: ReasonMerged, Commit: after}
+}
+
+// runMerge attempts the merge the way this package always does — a
+// fast-forward where history allows, one reviewable commit otherwise — and
+// returns the error git gave.
+func runMerge(ctx context.Context, repoPath, ref string) error {
+	if _, err := gitQuery(ctx, repoPath, mergeArgs("--ff-only", ref)...); err == nil {
+		return nil
+	}
+	_, err := gitQuery(ctx, repoPath, mergeArgs("--no-ff", ref)...)
+	return err
+}
+
+func headOrEmpty(ctx context.Context, repoPath string) string {
+	out, err := gitQuery(ctx, repoPath, "rev-parse", "HEAD")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
+}
+
+// untrackedCopy is one untracked file that is byte for byte what the branch
+// carries at that path.
+type untrackedCopy struct {
+	Path string
+	Blob string
+	Mode os.FileMode
+}
+
+// classifyUntrackedCollisions splits the paths git refused to write over into
+// the ones identical to the branch's version and the ones that differ.
+//
+// The third return value is false when the question could not be asked (git
+// failed, or the list is implausibly long): callers must then leave everything
+// alone rather than guess which files are safe to remove.
+func classifyUntrackedCollisions(ctx context.Context, repoPath, ref string, paths []string) ([]untrackedCopy, []string, bool) {
+	if len(paths) == 0 {
+		return nil, nil, true
+	}
+	if len(paths) > 200 {
+		return nil, paths, true
+	}
+	args := append([]string{"ls-tree", "-r", ref, "--"}, paths...)
+	tree, err := gitQuery(ctx, repoPath, args...)
+	if err != nil {
+		return nil, paths, false
+	}
+	incoming := make(map[string]untrackedCopy, len(paths))
+	for _, line := range strings.Split(tree, "\n") {
+		// "<mode> <type> <object>\t<path>"
+		meta, path, ok := strings.Cut(strings.TrimRight(line, "\r"), "\t")
+		if !ok {
+			continue
+		}
+		fields := strings.Fields(meta)
+		if len(fields) < 3 || fields[1] != "blob" {
+			continue
+		}
+		incoming[path] = untrackedCopy{Path: path, Blob: fields[2], Mode: fileMode(fields[0])}
+	}
+	if len(incoming) == 0 {
+		return nil, paths, true
+	}
+
+	candidates := make([]string, 0, len(incoming))
+	for _, path := range paths {
+		if _, ok := incoming[path]; ok {
+			candidates = append(candidates, path)
+		}
+	}
+	if len(candidates) == 0 {
+		return nil, paths, true
+	}
+	hashArgs := append([]string{"hash-object", "--"}, candidates...)
+	hashes, err := gitQuery(ctx, repoPath, hashArgs...)
+	if err != nil {
+		return nil, paths, false
+	}
+	local := strings.Split(strings.TrimRight(hashes, "\n"), "\n")
+
+	identical := make([]untrackedCopy, 0, len(candidates))
+	same := make(map[string]bool, len(candidates))
+	for i, path := range candidates {
+		copy := incoming[path]
+		if i < len(local) && strings.TrimSpace(local[i]) == copy.Blob {
+			// Only a regular file: a directory or a symlink in the way is not ours
+			// to remove, whatever its content looks like.
+			if info, statErr := os.Lstat(filepath.Join(repoPath, filepath.FromSlash(path))); statErr == nil && info.Mode().IsRegular() {
+				same[path] = true
+				identical = append(identical, copy)
+			}
+		}
+	}
+	var different []string
+	for _, path := range paths {
+		if !same[path] {
+			different = append(different, path)
+		}
+	}
+	return identical, different, true
+}
+
+// removeCopies deletes the files and returns the paths it actually removed.
+func removeCopies(repoPath string, copies []untrackedCopy) []string {
+	var removed []string
+	for _, copy := range copies {
+		if err := os.Remove(filepath.Join(repoPath, filepath.FromSlash(copy.Path))); err == nil {
+			removed = append(removed, copy.Path)
+		}
+	}
+	return removed
+}
+
+// restoreCopies puts the removed files back from the branch's blobs, which are
+// the exact bytes that were there a moment ago.
+func restoreCopies(ctx context.Context, repoPath string, copies []untrackedCopy) {
+	for _, copy := range copies {
+		content, err := gitQuery(ctx, repoPath, "cat-file", "blob", copy.Blob)
+		if err != nil {
+			continue
+		}
+		target := filepath.Join(repoPath, filepath.FromSlash(copy.Path))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			continue
+		}
+		_ = os.WriteFile(target, []byte(content), copy.Mode)
+	}
+}
+
+// fileMode maps git's tree mode onto a permission for a restored file.
+func fileMode(mode string) os.FileMode {
+	if mode == "100755" {
+		return 0o755
+	}
+	return 0o644
 }
 
 // mergeArgs is the shape every merge call takes: autostash so uncommitted edits

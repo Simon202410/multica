@@ -621,7 +621,7 @@ multica branch list --path ~/Projects/site
 multica branch merge --path ~/Projects/site --branch agent/eng-21/fix-pricing
 ```
 
-`list` 会为每条分支给出 `merged`、`pending`、`missing` 或「已应用」，比较对象是文件夹当前所在的分支和远端默认分支；用 squash 或 rebase 合并过的会显示为已应用，而不是停留在未合入。 `list` 还会列出每条分支会带进哪些文件（按它要落到的分支比较）。`merge` 会用 git 的 autostash 把你未提交的改动带到合并之后，只有未跟踪文件挡路、或文件夹不在某个分支上时才会拒绝；能快进就快进、否则生成一个合并提交；合并失败会把文件夹退回它开始时的那个提交。全程不 push。
+`list` 会为每条分支给出 `merged`、`pending`、`missing` 或「已应用」，比较对象是文件夹当前所在的分支和远端默认分支；用 squash 或 rebase 合并过的会显示为已应用，而不是停留在未合入。 `list` 还会列出每条分支会带进哪些文件（按它要落到的分支比较）。`merge` 会用 git 的 autostash 把你未提交的改动带到合并之后，只有未跟踪文件挡路、或文件夹不在某个分支上时才会拒绝；能快进就快进、否则生成一个合并提交；合并失败会把文件夹退回它开始时的那个提交。分支要写入、而文件夹里已有同名未跟踪文件时，内容完全相同会被清掉（合并本来也会重建它），只有内容不同的才挡住合并。全程不 push。
 
 ## 接下来
 

@@ -638,7 +638,7 @@ multica branch list --path ~/Projects/site
 multica branch merge --path ~/Projects/site --branch agent/eng-21/fix-pricing
 ```
 
-`list` reports `merged`, `pending`, `missing`, or already applied for each branch, comparing against the branch the folder is checked out on and the remote's default branch; a squash or rebase merge shows as already applied rather than outstanding. `list` also reports what each branch would bring in, file by file, against the branch it would land in. `merge` carries your uncommitted edits across the merge with git's autostash and refuses only when an untracked file is in the way or the folder is not on a branch, uses a fast-forward where history allows and a merge commit otherwise, and rolls the folder back to the commit it started from if the merge fails. Nothing is pushed.
+`list` reports `merged`, `pending`, `missing`, or already applied for each branch, comparing against the branch the folder is checked out on and the remote's default branch; a squash or rebase merge shows as already applied rather than outstanding. `list` also reports what each branch would bring in, file by file, against the branch it would land in. `merge` carries your uncommitted edits across the merge with git's autostash and refuses only when an untracked file is in the way or the folder is not on a branch, uses a fast-forward where history allows and a merge commit otherwise, and rolls the folder back to the commit it started from if the merge fails. An untracked file the branch also writes is cleared when its content is byte-identical — the merge would only recreate it — and only a different file blocks the merge. Nothing is pushed.
 
 ## Next steps
 

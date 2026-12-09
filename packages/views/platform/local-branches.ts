@@ -37,6 +37,8 @@ export type LocalBranchMergeReason =
   | "already_merged"
   /** The branch is in, but the member's uncommitted edits were left conflicted. */
   | "merged_stash_conflict"
+  /** The branch is in after clearing untracked copies identical to its own. */
+  | "merged_cleaned_untracked"
   | "detached_head"
   | "conflict"
   /** Untracked files in the folder would be overwritten; nothing was touched. */
