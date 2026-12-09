@@ -42,6 +42,14 @@ build`. Keep that file: without it wrangler runs Next.js auto-configuration,
 which installs with npm and fails on this workspace's `catalog:` versions. Its
 `name` must stay equal to the Worker the Cloudflare project deploys to.
 
+Cloudflare build settings for the site:
+
+| Setting | Value |
+| --- | --- |
+| Build command | `pnpm run build` (run in `apps/website`) |
+| Deploy command | `npx wrangler deploy` |
+| Output | `out/` — uploaded by `wrangler.jsonc`, not by the build's output directory setting |
+
 ## Brand assets and screenshots
 
 - `components/brand/wordmark.tsx`, `app/icon.svg`, and `public/app-icon.svg` are
