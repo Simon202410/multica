@@ -24,7 +24,7 @@ import {
   useDeleteProjectResource,
   useUpdateProjectResource,
 } from "@multica/core/projects";
-import { splitGithubUrlRef } from "@multica/core/github";
+import { mergedPullRequestBranchesOptions, splitGithubUrlRef } from "@multica/core/github";
 import {
   canInspectLocalBranches,
   listLocalBranches,
@@ -38,6 +38,7 @@ import type {
   GithubRepoResourceRef,
   LocalDirectoryExecutionMode,
   LocalDirectoryResourceRef,
+  MergedPullRequestBranch,
   ProjectResource,
 } from "@multica/core/types";
 import {
@@ -1261,6 +1262,9 @@ function ExecutionModeChip({
 
 /** More than this and the popover becomes a scrollable wall; the rest is a count. */
 const BRANCH_CHIP_MAX_ROWS = 12;
+// One lookup carries the folder's outstanding branch names; the server refuses
+// more, and a folder with a hundred unmerged branches has a different problem.
+const BRANCH_UPSTREAM_LOOKUP_MAX = 100;
 
 /**
  * "Some runs delivered branches and nobody merged them" — shown on the folder
@@ -1294,6 +1298,17 @@ function BranchStatusChip({
   const refresh = () => qc.invalidateQueries({ queryKey: ["local-branches", path] });
 
   const unmerged = branches.filter((b) => b.state === "pending");
+  const wsId = useWorkspaceId();
+  // Work that already landed upstream still sits unmerged in this folder until
+  // someone pulls, and nothing about the repository says so: the merged PR does.
+  // Asking is a name lookup against what the workspace already mirrors, so the
+  // label costs no new state and no push.
+  const { data: upstreamMerged } = useQuery(
+    mergedPullRequestBranchesOptions(
+      wsId,
+      unmerged.slice(0, BRANCH_UPSTREAM_LOOKUP_MAX).map((b) => b.branch),
+    ),
+  );
   // Not outstanding, but not provably merged either: a squash merge, or a branch
   // this folder no longer has. They ride along only when the popover is already
   // open for a real one.
@@ -1330,7 +1345,13 @@ function BranchStatusChip({
         </p>
         <ul className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
           {visible.map((branch) => (
-            <BranchRow key={branch.branch} path={path} branch={branch} onMerged={refresh} />
+            <BranchRow
+              key={branch.branch}
+              path={path}
+              branch={branch}
+              upstream={upstreamMerged?.[branch.branch]}
+              onMerged={refresh}
+            />
           ))}
         </ul>
         {hidden > 0 && (
@@ -1346,10 +1367,13 @@ function BranchStatusChip({
 function BranchRow({
   path,
   branch,
+  upstream,
   onMerged,
 }: {
   path: string;
   branch: LocalBranch;
+  /** The merged PR that already carried this branch upstream, when one exists. */
+  upstream?: MergedPullRequestBranch;
   onMerged: () => void;
 }) {
   const { t } = useT("projects");
@@ -1410,6 +1434,24 @@ function BranchRow({
           </span>
         )}
       </div>
+      {upstream &&
+        (upstream.html_url ? (
+          <a
+            href={upstream.html_url}
+            target="_blank"
+            rel="noreferrer noopener"
+            title={upstream.title}
+            className="truncate text-micro text-muted-foreground underline-offset-2 hover:underline"
+          >
+            {t(($) => $.resources.branches_upstream_merged, { number: upstream.number })}
+          </a>
+        ) : (
+          // A mirrored PR without a URL still says the work landed upstream; a
+          // link to nowhere would look broken instead.
+          <span className="truncate text-micro text-muted-foreground">
+            {t(($) => $.resources.branches_upstream_merged, { number: upstream.number })}
+          </span>
+        ))}
       {failure && <BranchMergeFailure failure={failure} />}
     </li>
   );

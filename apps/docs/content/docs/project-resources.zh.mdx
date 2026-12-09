@@ -139,6 +139,8 @@ import { LocalDirModeDemo } from "@/components/demos/local-dir-mode-demo";
 
 每条未合入分支都带一个 **合并** 按钮：把分支合到这个文件夹当前所在的分支。工作副本不干净时它不会动手，只提示你先提交或 stash；合并遇到冲突会直接撤回，文件夹保持原样。它不会 push 到远端，也不会开 pull request。
 
+工作区接入了代码托管之后，如果这条分支的 pull request 已经在上游合并，那一行会标出来并链到那个 PR。在有人 pull 之前，它在本机仍然显示为未合入；这时再合一次，等于把已经合过的内容重复合进来。
+
 </Accordion>
 
 <Accordion title="后续对话接着上一轮继续" id="follow-ups-continue-the-branch">

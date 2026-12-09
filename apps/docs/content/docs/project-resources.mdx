@@ -138,6 +138,8 @@ The branches a folder received, and whether each one is merged, are read straigh
 
 Each unmerged branch has a **Merge** button: it merges the branch into the branch that folder is checked out on. It refuses to start unless the working copy is clean — commit or stash first, and the message says so — and a merge that hits a conflict is undone, leaving the folder exactly as it was. Nothing is pushed to a remote and no pull request is opened.
 
+When the workspace is connected to its code host, a branch whose pull request was already merged upstream says so, with a link to that pull request. Until someone pulls, the branch still looks unmerged here, and merging it again would bring in work that already landed.
+
 </Accordion>
 
 <Accordion title="A follow-up continues where the last run stopped" id="follow-ups-continue-the-branch">

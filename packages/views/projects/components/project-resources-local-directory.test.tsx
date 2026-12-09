@@ -8,6 +8,7 @@ import en from "../../locales/en/projects.json";
 const state = vi.hoisted(() => ({
   resources: [] as unknown[],
   branches: [] as unknown[],
+  mergedBranches: {} as Record<string, unknown>,
   runtimes: [] as unknown[],
   desktop: true,
   daemon: { daemonId: "daemon-1" as string | null, deviceName: "MacBook" as string | null, running: true },
@@ -85,6 +86,7 @@ vi.mock("@tanstack/react-query", () => ({
     const key = options?.queryKey?.[0];
     if (key === "project-resources") return { data: state.resources };
     if (key === "local-branches") return { data: state.branches };
+    if (key === "github") return { data: state.mergedBranches };
     if (key === "runtimes") return { data: state.runtimes };
     return { data: [] };
   },
@@ -159,6 +161,7 @@ async function openRowMenu(name: string) {
 beforeEach(() => {
   state.resources = [];
   state.branches = [];
+  state.mergedBranches = {};
   state.runtimes = [];
   state.desktop = true;
   state.daemon = { daemonId: "daemon-1", deviceName: "MacBook", running: true };
@@ -455,6 +458,34 @@ describe("ProjectResourcesSection — local folders", () => {
         "agent/x/fix-pricing",
       ),
     );
+  });
+
+  // Work that already landed upstream still sits unmerged here until someone
+  // pulls, and nothing in the repository says so — the merged PR does. The row
+  // names it and links to it instead of repeating "Not merged" alone.
+  it("labels a branch whose pull request already merged upstream", () => {
+    state.resources = [folder("game-client", "daemon-1")];
+    state.branches = [deliveredBranch("game-client", "agent/x/fix-pricing", "pending")];
+    state.mergedBranches = {
+      "agent/x/fix-pricing": {
+        branch: "agent/x/fix-pricing",
+        provider: "github",
+        repo_owner: "acme",
+        repo_name: "widget",
+        number: 42,
+        title: "Fix pricing",
+        html_url: "https://github.com/acme/widget/pull/42",
+        merged_at: "2026-08-01T10:00:00Z",
+      },
+    };
+    renderWithI18n(<ProjectResourcesSection projectId="p1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: /1 unmerged/ }));
+
+    const link = screen.getByRole("link", {
+      name: strings.branches_upstream_merged.replace("{{number}}", "42"),
+    });
+    expect(link).toHaveAttribute("href", "https://github.com/acme/widget/pull/42");
   });
 
   // A failed merge explains itself: a spinner that never stops, or a silent

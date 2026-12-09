@@ -219,6 +219,7 @@
     "branches_state_pending": "Not merged",
     "branches_state_unknown": "Already applied",
     "branches_state_missing": "Not on this computer",
+    "branches_upstream_merged": "Merged upstream as #{{number}} — pull before merging here",
     "branches_copy_merge": "Copy merge command for {{branch}}",
     "branches_merge_copied": "Merge command copied",
     "branches_more": "+{{count}} more",

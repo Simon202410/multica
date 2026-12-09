@@ -215,6 +215,7 @@
     "branches_state_pending": "未合併",
     "branches_state_unknown": "已合併（歷史被改寫）",
     "branches_state_missing": "本機沒有此分支",
+    "branches_upstream_merged": "已在遠端以 #{{number}} 合併，先 pull 再決定要不要合",
     "branches_copy_merge": "複製 {{branch}} 的合併指令",
     "branches_merge_copied": "合併指令已複製",
     "branches_more": "還有 {{count}} 個",

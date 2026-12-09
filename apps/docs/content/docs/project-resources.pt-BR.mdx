@@ -138,6 +138,8 @@ As branches que uma pasta recebeu e o estado de mesclagem de cada uma são lidos
 
 Cada branch não mesclada tem um botão **Mesclar**: ele mescla a branch na branch em que a pasta está. Ele recusa começar se a cópia de trabalho não estiver limpa — faça commit ou stash antes, e a mensagem diz isso — e uma mesclagem com conflito é desfeita, deixando a pasta exatamente como estava. Nada é enviado para um remoto e nenhum pull request é aberto.
 
+Quando o workspace está conectado ao seu host de código, uma branch cuja pull request já foi mesclada no remoto indica isso, com um link para essa pull request. Até alguém fazer pull, a branch continua parecendo não mesclada aqui, e mesclá-la de novo traria trabalho que já entrou.
+
 </Accordion>
 
 <Accordion title="Uma continuação retoma de onde a última execução parou" id="follow-ups-continue-the-branch">

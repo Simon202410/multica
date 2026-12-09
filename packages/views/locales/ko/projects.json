@@ -215,6 +215,7 @@
     "branches_state_pending": "병합 안 됨",
     "branches_state_unknown": "병합됨(기록 재작성)",
     "branches_state_missing": "이 컴퓨터에 없음",
+    "branches_upstream_merged": "원격에서 #{{number}}(으)로 병합됨. 여기서 병합하기 전에 pull 하세요",
     "branches_copy_merge": "{{branch}} 병합 명령 복사",
     "branches_merge_copied": "병합 명령을 복사했습니다",
     "branches_more": "{{count}}개 더",
