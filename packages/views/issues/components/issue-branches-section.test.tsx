@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
   createComment: vi.fn(),
+  invalidateQueries: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-query", () => ({
@@ -35,7 +36,7 @@ vi.mock("@tanstack/react-query", () => ({
     return { data: options?.select ? options.select(data) : data };
   },
   queryOptions: (options: unknown) => options,
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries: state.invalidateQueries }),
 }));
 
 vi.mock("@multica/core/issues/queries", async (importOriginal) => ({
@@ -92,6 +93,7 @@ beforeEach(() => {
   state.toastSuccess.mockReset();
   state.toastInfo.mockReset();
   state.createComment.mockReset();
+  state.invalidateQueries.mockReset().mockResolvedValue(undefined);
 });
 
 describe("deliveredBranches", () => {
@@ -383,6 +385,45 @@ describe("IssueBranchesSection", () => {
         name: projectStrings.resources.branches_ask_agent.replace("{{name}}", "Someone"),
       }),
     ).not.toBeInTheDocument();
+  });
+
+  // Nothing here polls: every answer is a git process. A run that just finished
+  // is the one event that moves a branch, so its state is asked for again.
+  it("asks git again when a run changes", () => {
+    state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
+    state.branches = {
+      ok: true,
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+    };
+    const { rerender } = renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
+    state.invalidateQueries.mockClear();
+
+    state.tasks = [
+      task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site", status: "running" }),
+    ];
+    rerender(<IssueBranchesSection issueId="issue-1" />);
+
+    expect(state.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["local-branches"] });
+  });
+
+  // A merge done in a terminal announces itself to nobody; the header asks.
+  it("refreshes the branch state on request", async () => {
+    state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
+    state.branches = {
+      ok: true,
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+    };
+    renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
+    state.invalidateQueries.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: detail.branches_refresh }));
+
+    await waitFor(() =>
+      expect(state.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["local-branches"] }),
+    );
+    expect(state.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ["github", "pull-requests", "merged-branches"],
+    });
   });
 
   it("stays out of the sidebar when no run delivered a branch", () => {

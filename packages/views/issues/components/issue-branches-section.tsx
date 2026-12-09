@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { MERGED_BRANCH_LOOKUP_MAX, mergedPullRequestBranchesOptions } from "@multica/core/github";
@@ -13,6 +13,9 @@ import { canInspectLocalBranches, listLocalBranches } from "../../platform/local
 import { LocalBranchRow, type LocalBranchRowBranch } from "../../common/local-branch-row";
 import { escapeMarkdownLabel } from "../../editor/utils/escape-markdown-label";
 import { useActorName } from "@multica/core/workspace/hooks";
+import { RefreshCw } from "@multica/ui/icons";
+import { IconButton } from "@multica/ui/components/common/icon-button";
+import { cn } from "@multica/ui/lib/utils";
 import { IssueSidebarCollapsible, IssueSidebarSectionHeader } from "./issue-sidebar-section";
 
 /** One branch this issue's runs left in a folder, waiting to be merged. */
@@ -75,6 +78,7 @@ export function IssueBranchesSection({
   const createComment = useCreateComment(issueId);
   const [open, setOpen] = useState(true);
   const [asking, setAsking] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const { data: tasks } = useQuery(issueTasksOptions(issueId));
   const rows = useMemo(() => deliveredBranches(tasks), [tasks]);
   // Work can land upstream before anyone merges locally; the merged PR is the
@@ -85,6 +89,21 @@ export function IssueBranchesSection({
       rows.slice(0, MERGED_BRANCH_LOOKUP_MAX).map((row) => row.branch),
     ),
   );
+  // A run that just finished may have moved a branch, and a merge done in a
+  // terminal never announces itself. Ask git again when the runs change, and on
+  // request: nothing here polls, because every answer is a git process.
+  const deliverySignature = useMemo(
+    () => (tasks ?? []).map((task) => `${task.branch_name ?? ""}:${task.status}`).join("|"),
+    [tasks],
+  );
+  const lastSignature = useRef(deliverySignature);
+  useEffect(() => {
+    if (lastSignature.current === deliverySignature) return;
+    lastSignature.current = deliverySignature;
+    if (!canInspectLocalBranches()) return;
+    void qc.invalidateQueries({ queryKey: ["local-branches"] });
+  }, [deliverySignature, qc]);
+
   if (rows.length === 0) return null;
 
   // One folder needs no label; several do, or the branches blur together.
@@ -96,6 +115,18 @@ export function IssueBranchesSection({
     assigneeId && (assigneeType === "agent" || assigneeType === "squad")
       ? { type: assigneeType, id: assigneeId, name: getActorName(assigneeType, assigneeId) }
       : null;
+
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["local-branches"] }),
+        qc.invalidateQueries({ queryKey: ["github", "pull-requests", "merged-branches"] }),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const askAgent = (branch: string) => {
     if (!agent || asking) return;
@@ -128,6 +159,21 @@ ${t(($) => $.detail.branches_agent_instruction, { branch })}`,
         onOpenChange={setOpen}
         count={rows.length}
         countWhenOpen
+        actions={
+          <IconButton
+            label={t(($) => $.detail.branches_refresh)}
+            size="icon-xs"
+            className="text-muted-foreground"
+            disabled={refreshing}
+            aria-busy={refreshing || undefined}
+            onClick={() => void refresh()}
+          >
+            <RefreshCw
+              aria-hidden="true"
+              className={cn(refreshing && "animate-spin motion-reduce:animate-none")}
+            />
+          </IconButton>
+        }
       />
       <IssueSidebarCollapsible open={open}>
         <ul className="flex flex-col gap-0.5 pb-1">
