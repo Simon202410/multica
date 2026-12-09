@@ -36,6 +36,12 @@ to emit canonical and `hreflang` links; without it those tags are skipped rather
 than point at a guessed domain. Serve `out/` with trailing slashes enabled
 (`/privacy/` resolves to `out/privacy/index.html`).
 
+`wrangler.jsonc` publishes `out/` as static assets, so the Cloudflare deploy
+command is the plain `npx wrangler deploy` after `pnpm --filter @multica/site
+build`. Keep that file: without it wrangler runs Next.js auto-configuration,
+which installs with npm and fails on this workspace's `catalog:` versions. Its
+`name` must stay equal to the Worker the Cloudflare project deploys to.
+
 ## Brand assets and screenshots
 
 - `components/brand/wordmark.tsx`, `app/icon.svg`, and `public/app-icon.svg` are

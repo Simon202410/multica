@@ -1,0 +1,19 @@
+{
+  // Static export host: `next build` writes plain files to `out/`, so the
+  // Worker is nothing but an assets binding.
+  //
+  // This file must exist. Without it `wrangler deploy` runs Next.js
+  // auto-configuration (`@opennextjs/cloudflare migrate`), which installs
+  // packages with npm; npm cannot read this workspace's `catalog:` versions and
+  // the deploy dies with EUNSUPPORTEDPROTOCOL. There is also nothing to
+  // configure: OpenNext serves a server build, and this site is fully static.
+  //
+  // `name` must match the Worker the Cloudflare project deploys to.
+  "name": "multica",
+  "compatibility_date": "2026-12-09",
+  "assets": {
+    "directory": "./out",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}
