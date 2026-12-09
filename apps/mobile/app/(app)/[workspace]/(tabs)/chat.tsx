@@ -2,7 +2,7 @@
  * Chat tab — single-screen IA.
  *
  * Layout:
- *   View ─ Header(center: ChatTitleButton, right: ChatSessionActions)
+ *   View ─ Header(leading: ChatTitleButton, right: ChatSessionActions)
  *        ─ (NoAgentBanner?)
  *        ─ KeyboardAvoidingView ─ ChatMessageList (includes live status
  *                                                  + timeline in its
@@ -497,7 +497,7 @@ export default function ChatTab() {
   return (
     <View className="flex-1 bg-background">
       <Header
-        center={
+        leading={
           <ChatTitleButton
             currentSession={activeSession}
             currentAgent={currentAgent}

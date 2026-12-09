@@ -4,15 +4,17 @@
  * plain props instead of `navigation.setOptions` closures.
  *
  *   <Header title="Inbox" right={<HeaderActions />} />
- *   <Header center={<ChatTitleButton ... />} right={<ChatSessionActions ... />} />
+ *   <Header leading={<ChatTitleButton ... />} right={<ChatSessionActions ... />} />
  *
  * Self-handles the top safe area. Colors live on RNR tokens
  * (`bg-background`, `text-foreground`, `border-border`) so dark mode flips
  * via NativeWind without any logic here.
  *
- * Tab roots use a single 56pt control row: title left, actions right.
- * Screens with a custom `center` (chat's session picker) keep the same row
- * height and centre the switch control between the leading and trailing slots.
+ * Tab roots use a single 56pt control row: the title block takes the space
+ * between the slots, left-aligned, actions at the trailing edge. A screen
+ * whose title is itself a control (chat's session picker) passes it as
+ * `leading`, which replaces the `title`/`subtitle` pair in that slot and
+ * truncates instead of crowding the actions.
  *
  * For push screens (issue/[id], more/issues, etc.) keep using the native
  * Stack header — that's where the iOS back button + swipe-to-dismiss come
@@ -24,43 +26,33 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Text } from "@/components/ui/text";
 
 interface Props {
-  /** Title text (fallback when `center` is not provided). */
+  /** Title text (fallback when `leading` is not provided). */
   title?: string;
-  /** Optional subtitle below the title. Ignored when `center` is provided. */
+  /** Optional subtitle below the title. Ignored when `leading` is provided. */
   subtitle?: string;
-  /** Centered custom node — wins over `title`. Use for tappable titles, agent pickers, etc. */
-  center?: ReactNode;
-  /** Leading slot (left of title). Use sparingly — most screens just leave it null. */
+  /**
+   * Custom title control filling the title slot — wins over `title`. Use for
+   * tappable titles, agent pickers, etc.
+   */
+  leading?: ReactNode;
+  /** Fixed-width slot left of the title. Use sparingly — most screens just leave it null. */
   left?: ReactNode;
   /** Trailing slot — action buttons, menus, search/add toolbar. */
   right?: ReactNode;
 }
 
-export function Header({ title, subtitle, center, left, right }: Props) {
-  if (center) {
-    return (
-      <SafeAreaView edges={["top"]} className="bg-background">
-        <View className="h-14 justify-center px-3">
-          <View
-            pointerEvents="box-none"
-            className="absolute left-0 right-0 items-center"
-          >
-            <View className="max-w-[48%]">{center}</View>
-          </View>
-          <View className="flex-row items-center justify-between">
-            <View className="flex-row items-center gap-1">{left}</View>
-            <View className="ml-auto flex-row items-center gap-1">{right}</View>
-          </View>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
+export function Header({ title, subtitle, leading, left, right }: Props) {
   return (
     <SafeAreaView edges={["top"]} className="bg-background">
       <View className="h-14 flex-row items-center gap-2 px-4">
-        <View className="flex-row items-center gap-1">{left}</View>
-        {title ? (
+        {left ? (
+          <View className="flex-row items-center gap-1">{left}</View>
+        ) : null}
+        {leading ? (
+          <View className="min-w-0 flex-1 flex-row items-center">
+            {leading}
+          </View>
+        ) : title ? (
           <View className="min-w-0 flex-1 gap-0.5">
             <Text
               className="text-title font-semibold tracking-[-0.02em] text-foreground"
@@ -77,7 +69,9 @@ export function Header({ title, subtitle, center, left, right }: Props) {
               </Text>
             ) : null}
           </View>
-        ) : null}
+        ) : (
+          <View className="flex-1" />
+        )}
         <View className="flex-row items-center gap-1">{right}</View>
       </View>
     </SafeAreaView>
