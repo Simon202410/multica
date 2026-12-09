@@ -1,0 +1,171 @@
+@import "tailwindcss";
+
+/*
+ * The site borrows the app's own theme: warm ivory paper, ink text, hairline
+ * borders instead of shadows, and the brand blue used only for links and
+ * focus. Values mirror apps/mobile/global.css (HSL triplets, light first).
+ */
+:root {
+  color-scheme: light;
+  --paper: hsl(40 22% 97.5%);
+  --card: hsl(45 40% 99.5%);
+  --sunken: hsl(40 14% 94.5%);
+  --ink: hsl(30 6% 7%);
+  --ink-soft: hsl(40 4% 35%);
+  --ink-faint: hsl(40 4% 41%);
+  --hairline: hsl(40 8% 87.5%);
+  --brand: hsl(225 71% 58%);
+  --brand-ink: hsl(225 71% 44%);
+  --brand-soft: hsl(225 70% 96.5%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: hsl(30 5% 7%);
+    --card: hsl(30 5% 11%);
+    --sunken: hsl(30 5% 5.5%);
+    --ink: hsl(40 8% 94%);
+    --ink-soft: hsl(40 5% 68%);
+    --ink-faint: hsl(40 4% 57%);
+    --hairline: hsl(30 4% 22%);
+    --brand: hsl(225 71% 66%);
+    --brand-ink: hsl(225 80% 74%);
+    --brand-soft: hsl(225 45% 16%);
+  }
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-hairline: var(--hairline);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+
+  /* SF on Apple hardware, PingFang for Chinese, system stack elsewhere. The
+     product is an iOS app, so the site reads in the same type face. */
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+
+  --text-display: clamp(2.5rem, 5.2vw, 3.75rem);
+  --text-display--line-height: 1.1;
+  --text-display--letter-spacing: -0.026em;
+  --text-heading: clamp(1.65rem, 2.8vw, 2.25rem);
+  --text-heading--line-height: 1.2;
+  --text-heading--letter-spacing: -0.018em;
+  --text-lead: clamp(1.05rem, 1.5vw, 1.2rem);
+  --text-lead--line-height: 1.65;
+  --text-body: 1rem;
+  --text-body--line-height: 1.75;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.65;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.5;
+  --text-caption--letter-spacing: 0.04em;
+
+  /* One radius ladder, app-aligned: sheets 24, panels 16, controls 12. */
+  --radius-sheet: 1.5rem;
+  --radius-panel: 1rem;
+  --radius-control: 0.75rem;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+
+  ::selection {
+    background-color: var(--brand-soft);
+    color: var(--ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+}
+
+/* One entrance, used on the hero only. Everything else is still until the
+   reader does something, which is the whole point of a quiet page. */
+@keyframes site-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0.75rem, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.site-rise {
+  animation: site-rise 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.site-rise-late {
+  animation-delay: 0.12s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-rise,
+  .site-rise-late {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Long-form pages (privacy, support). */
+.site-prose p {
+  margin-block: 0.9rem;
+  color: var(--ink-soft);
+  max-width: 68ch;
+}
+
+.site-prose p:first-child {
+  margin-top: 0;
+}
+
+.site-prose ul {
+  margin-block: 0.75rem 1.1rem;
+  padding-left: 1.15rem;
+  list-style: disc;
+}
+
+.site-prose li {
+  margin-block: 0.35rem;
+  color: var(--ink-soft);
+  max-width: 68ch;
+}
+
+.site-prose a {
+  color: var(--brand-ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--brand) 40%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+.site-prose a:hover {
+  text-decoration-color: var(--brand);
+}
