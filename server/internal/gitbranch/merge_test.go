@@ -63,29 +63,85 @@ func TestMergeCreatesOneCommitWhenHistoryDiverged(t *testing.T) {
 	}
 }
 
-// A merge on top of someone's edits can produce a tree nobody wrote. Anything in
-// the working copy — untracked files included — blocks it.
-func TestMergeRefusesADirtyWorkingCopy(t *testing.T) {
+// Uncommitted work is not a reason to refuse: git carries it across the merge
+// and puts it back, so the member never has to file away unfinished edits to
+// merge someone else's finished work.
+func TestMergeCarriesUncommittedEditsAcross(t *testing.T) {
 	dir := newTestRepo(t)
 	commitOn(t, dir, "agent/x/pricing", "pricing.txt", "pricing\n")
 	before := headSHA(t, dir)
-	if err := os.WriteFile(filepath.Join(dir, "scratch.txt"), []byte("draft\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("base\nlocal edit\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	result := Merge(context.Background(), dir, "agent/x/pricing")
 
-	if result.OK || result.Reason != ReasonDirtyTree {
-		t.Fatalf("result = %+v, want a dirty_tree failure", result)
+	if !result.OK || result.Reason != ReasonMerged {
+		t.Fatalf("result = %+v, want a merge that kept the edits", result)
 	}
-	if !strings.Contains(result.Message, "scratch.txt") {
-		t.Fatalf("message = %q, want it to name the offending path", result.Message)
+	if got := headSHA(t, dir); got == before {
+		t.Fatal("HEAD did not move; nothing was merged")
+	}
+	content, err := os.ReadFile(filepath.Join(dir, "README.md"))
+	if err != nil || !strings.Contains(string(content), "local edit") {
+		t.Fatalf("the member's uncommitted edit was lost: %q (%v)", content, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "pricing.txt")); err != nil {
+		t.Fatalf("the branch's work did not arrive: %v", err)
+	}
+}
+
+// A merge can succeed and still leave the member's own edits conflicted, because
+// git replays them on top of the result. The branch is in, so this is not a
+// failure — but it cannot be reported as a clean success either.
+func TestMergeReportsEditsItCouldNotReapply(t *testing.T) {
+	dir := newTestRepo(t)
+	commitOn(t, dir, "agent/x/shared", "README.md", "agent version\n")
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("base\nlocal edit\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	result := Merge(context.Background(), dir, "agent/x/shared")
+
+	if !result.OK || result.Reason != ReasonMergedStashConflict {
+		t.Fatalf("result = %+v, want merged_stash_conflict", result)
+	}
+	if !strings.Contains(result.Message, "README.md") {
+		t.Fatalf("message = %q, want it to name the conflicted path", result.Message)
+	}
+	// The merge itself landed; the stash keeps the member's side of the conflict.
+	if _, err := gitQuery(context.Background(), dir, "rev-parse", "--verify", "--quiet", "HEAD^2"); err == nil {
+		t.Fatal("expected a fast-forward, got a merge commit")
+	}
+	if stash := testGit(t, dir, "stash", "list"); !strings.Contains(stash, "autostash") {
+		t.Fatalf("stash list = %q, want the member's edits kept", stash)
+	}
+}
+
+// Untracked files are the one thing autostash cannot carry: git refuses before it
+// starts, and the folder is untouched — the report has to say which files.
+func TestMergeRefusesUntrackedFilesTheBranchWouldWrite(t *testing.T) {
+	dir := newTestRepo(t)
+	commitOn(t, dir, "agent/x/pricing", "pricing.txt", "pricing\n")
+	before := headSHA(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, "pricing.txt"), []byte("my own draft\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	result := Merge(context.Background(), dir, "agent/x/pricing")
+
+	if result.OK || result.Reason != ReasonUntrackedConflict {
+		t.Fatalf("result = %+v, want untracked_conflict", result)
+	}
+	if !strings.Contains(result.Message, "pricing.txt") {
+		t.Fatalf("message = %q, want it to name the file in the way", result.Message)
 	}
 	if got := headSHA(t, dir); got != before {
 		t.Fatalf("HEAD moved from %s to %s despite the refusal", before, got)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "scratch.txt")); err != nil {
-		t.Fatalf("the member's file was touched: %v", err)
+	content, err := os.ReadFile(filepath.Join(dir, "pricing.txt"))
+	if err != nil || string(content) != "my own draft\n" {
+		t.Fatalf("the member's file was touched: %q (%v)", content, err)
 	}
 }
 
@@ -123,6 +179,9 @@ func TestMergeRollsBackAConflict(t *testing.T) {
 	}
 	if content, err := os.ReadFile(filepath.Join(dir, "shared.txt")); err != nil || string(content) != "member version\n" {
 		t.Fatalf("the member's file was not restored: %q (%v)", content, err)
+	}
+	if stash := testGit(t, dir, "stash", "list"); strings.TrimSpace(stash) != "" {
+		t.Fatalf("stash list = %q, want nothing left behind", stash)
 	}
 }
 

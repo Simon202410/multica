@@ -96,9 +96,13 @@ func runBranchList(cmd *cobra.Command, _ []string) error {
 		if b.MergedInto != "" {
 			state = fmt.Sprintf("%s (%s)", b.State, b.MergedInto)
 		}
-		rows = append(rows, []string{b.Name, state, b.DeliveredAt})
+		changes := ""
+		if b.FilesTotal > 0 {
+			changes = fmt.Sprintf("%d files, +%d -%d", b.FilesTotal, b.Additions, b.Deletions)
+		}
+		rows = append(rows, []string{b.Name, state, changes, b.DeliveredAt})
 	}
-	cli.PrintTable(os.Stdout, []string{"BRANCH", "STATE", "DELIVERED"}, rows)
+	cli.PrintTable(os.Stdout, []string{"BRANCH", "STATE", "CHANGES", "DELIVERED"}, rows)
 	return nil
 }
 

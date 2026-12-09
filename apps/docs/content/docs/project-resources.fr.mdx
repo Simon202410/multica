@@ -136,7 +136,9 @@ Une exécution qui a échoué en cours de route indique tout de même sa branche
 
 Les branches qu'un dossier a reçues et l'état de fusion de chacune sont lus directement dans le dépôt de ce dossier par l'application de bureau — aucun serveur n'intervient, donc le compteur n'apparaît que pour le dossier de cet ordinateur. Un dossier rattaché à une autre machine n'affiche rien ici, et l'application web, sans système de fichiers, n'affiche rien non plus.
 
-Chaque branche non fusionnée a un bouton **Fusionner** : il fusionne la branche dans celle sur laquelle le dossier est positionné. Il refuse de commencer si la copie de travail n'est pas propre — validez ou stashez d'abord, le message le dit — et une fusion en conflit est annulée, laissant le dossier exactement tel qu'il était. Rien n'est poussé vers un dépôt distant et aucune pull request n'est ouverte.
+Chaque ligne indique aussi ce que la fusion apporterait — combien de fichiers, combien de lignes — et liste ces fichiers, avec les lettres A/M/D de git, en un clic.
+
+Chaque branche non fusionnée a un bouton **Fusionner** : il fusionne la branche dans celle sur laquelle le dossier est positionné. Vos modifications non validées sont transportées au-delà de la fusion au lieu de la bloquer : rien n'est à valider d'abord. Il ne s'arrête que pour un fichier non suivi qui serait écrasé, et une fusion en conflit est annulée, laissant le dossier tel qu'il était. Rien n'est poussé vers un dépôt distant et aucune pull request n'est ouverte.
 
 Quand l'espace de travail est connecté à son hébergeur de code, une branche dont la pull request a déjà été fusionnée en amont l'indique, avec un lien vers cette pull request. Tant que personne n'a fait de pull, la branche apparaît encore non fusionnée ici, et la fusionner de nouveau ramènerait du travail déjà intégré.
 

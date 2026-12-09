@@ -233,3 +233,68 @@ func TestListIsEmptyForAFolderWithNoDeliveries(t *testing.T) {
 		t.Fatalf("listed %+v, want none", branches)
 	}
 }
+
+// The file list is what makes an outstanding branch reviewable from the sidebar:
+// it says what merging would actually bring in.
+func TestListReportsWhatAPendingBranchChanges(t *testing.T) {
+	dir := newTestRepo(t)
+	testGit(t, dir, "checkout", "-q", "-b", "agent/x/files")
+	if err := os.WriteFile(filepath.Join(dir, "added.txt"), []byte("one\ntwo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("base\nmore\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testGit(t, dir, "add", ".")
+	testGit(t, dir, "commit", "-q", "-m", "work")
+	testGit(t, dir, "checkout", "-q", "main")
+	testGit(t, dir, "rm", "-q", "README.md")
+	testGit(t, dir, "commit", "-q", "-m", "member removes the readme on main")
+	// Measured from the merge base, so the member's own later removal of the
+	// readme stays theirs: the branch modified it, it did not add it.
+	recordDelivery(t, dir, "agent/x/files")
+
+	branches, err := List(context.Background(), dir)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(branches) != 1 {
+		t.Fatalf("branches = %+v, want one", branches)
+	}
+	got := branches[0]
+	if got.State != StatePending {
+		t.Fatalf("state = %q, want pending", got.State)
+	}
+	if got.FilesTotal != 2 || len(got.Files) != 2 {
+		t.Fatalf("files = %+v (total %d), want both changed files", got.Files, got.FilesTotal)
+	}
+	statuses := map[string]string{}
+	for _, file := range got.Files {
+		statuses[file.Path] = file.Status
+	}
+	if statuses["added.txt"] != FileAdded || statuses["README.md"] != FileModified {
+		t.Fatalf("statuses = %v, want added.txt added and README.md modified", statuses)
+	}
+	if got.Additions != 3 || got.Deletions != 0 {
+		t.Fatalf("additions/deletions = %d/%d, want 3/0", got.Additions, got.Deletions)
+	}
+}
+
+// A merged branch has nothing left to review, so the diff is not even asked for.
+func TestListSkipsFileListsForMergedBranches(t *testing.T) {
+	dir := newTestRepo(t)
+	commitOn(t, dir, "agent/x/shipped", "shipped.txt", "shipped\n")
+	testGit(t, dir, "merge", "-q", "--ff-only", "agent/x/shipped")
+	recordDelivery(t, dir, "agent/x/shipped")
+
+	branches, err := List(context.Background(), dir)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(branches) != 1 || branches[0].State != StateMerged {
+		t.Fatalf("branches = %+v, want one merged", branches)
+	}
+	if len(branches[0].Files) != 0 || branches[0].FilesTotal != 0 {
+		t.Fatalf("files = %+v, want none for a merged branch", branches[0].Files)
+	}
+}

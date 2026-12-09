@@ -22,6 +22,10 @@ export interface LocalBranch {
   merged_into?: string;
   commit?: string;
   delivered_at?: string;
+  files?: { path: string; status: string }[];
+  files_total?: number;
+  additions?: number;
+  deletions?: number;
 }
 
 export interface LocalBranchListResult {

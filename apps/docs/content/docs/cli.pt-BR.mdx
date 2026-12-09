@@ -629,7 +629,7 @@ multica branch list --path ~/Projects/site
 multica branch merge --path ~/Projects/site --branch agent/eng-21/fix-pricing
 ```
 
-`list` informa para cada branch `merged`, `pending`, `missing` ou já aplicada, comparando com a branch em que a pasta está e com a branch padrão do remoto; uma mesclagem por squash ou rebase aparece como já aplicada em vez de não mesclada. `merge` recusa enquanto a cópia de trabalho não estiver limpa (incluindo arquivos não rastreados) ou enquanto a pasta não estiver em uma branch, faz fast-forward quando o histórico permite e um commit de mesclagem caso contrário, e devolve a pasta ao commit inicial se a mesclagem falhar. Nada é enviado para o remoto.
+`list` informa para cada branch `merged`, `pending`, `missing` ou já aplicada, comparando com a branch em que a pasta está e com a branch padrão do remoto; uma mesclagem por squash ou rebase aparece como já aplicada em vez de não mesclada. `list` também mostra o que cada branch traria, arquivo por arquivo, em relação à branch onde ela cairia. `merge` leva suas alterações não commitadas para depois da mesclagem com o autostash do git e só recusa quando um arquivo não rastreado atrapalha ou a pasta não está em uma branch, faz fast-forward quando o histórico permite e um commit de mesclagem caso contrário, e devolve a pasta ao commit inicial se a mesclagem falhar. Nada é enviado para o remoto.
 
 ## Próximos passos
 

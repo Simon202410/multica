@@ -13,15 +13,20 @@ import (
 // place this package writes to their repository. What "safe" means here, in
 // order:
 //
-//  1. Nothing runs unless the working copy is clean — no staged, unstaged or
-//     untracked changes. A merge that starts on top of someone's edits can
-//     produce a tree neither they nor git wrote.
-//  2. Nothing runs on a detached HEAD: there is no branch to merge into and no
+//  1. Nothing runs on a detached HEAD: there is no branch to merge into and no
 //     way to describe what happened afterwards.
-//  3. Nothing runs while git itself is mid-operation (a lock file is present),
+//  2. Nothing runs while git itself is mid-operation (a lock file is present),
 //     which is the honest local signal that another process — the daemon running
 //     a task, or the member's own git — is working in that folder.
-//  4. A failed merge is rolled back to the commit it started from, and the
+//  3. The member's uncommitted edits are not a reason to refuse: the merge runs
+//     with git's autostash, which carries them across the merge and puts them
+//     back afterwards. Asking someone to commit work they did not finish, just to
+//     merge something else, is a worse answer than never asking.
+//  4. What genuinely cannot be carried across is reported as such: untracked
+//     files the branch would overwrite, and edits the autostash could not put
+//     back on top of the merge result. Neither loses anything — the second keeps
+//     the changes in the stash — and both say where the work went.
+//  5. A failed merge is rolled back to the commit it started from, and the
 //     result says so if that rollback did not work. Reporting "failed" while the
 //     tree is half-merged would be worse than not merging at all.
 
@@ -30,14 +35,20 @@ import (
 const (
 	ReasonMerged        = "merged"
 	ReasonAlreadyMerged = "already_merged"
-	ReasonDirtyTree     = "dirty_tree"
-	ReasonDetachedHead  = "detached_head"
-	ReasonConflict      = "conflict"
-	ReasonBranchMissing = "branch_missing"
-	ReasonBusy          = "busy"
-	ReasonRollbackFail  = "rollback_failed"
-	ReasonGitError      = "git_error"
-	ReasonPathMissing   = "path_unavailable"
+	// ReasonMergedStashConflict: the branch is in, but the member's uncommitted
+	// edits could not be replayed on top of it. The merge must not be reported as
+	// a clean success, and it must not be undone either.
+	ReasonMergedStashConflict = "merged_stash_conflict"
+	ReasonDetachedHead        = "detached_head"
+	ReasonConflict            = "conflict"
+	// ReasonUntrackedConflict: the folder holds untracked files the branch would
+	// write. Nothing was touched; those files have to move first.
+	ReasonUntrackedConflict = "untracked_conflict"
+	ReasonBranchMissing     = "branch_missing"
+	ReasonBusy              = "busy"
+	ReasonRollbackFail      = "rollback_failed"
+	ReasonGitError          = "git_error"
+	ReasonPathMissing       = "path_unavailable"
 )
 
 // Result reports what a merge did.
@@ -95,15 +106,6 @@ func mergeIntoHead(ctx context.Context, repoPath, branch string) Result {
 		return failure(ReasonBusy, detail)
 	}
 
-	// Clean working copy, untracked files included: the merge may have to write
-	// them, and a half-merged tree is the one outcome nobody can recover from by
-	// reading the message.
-	if dirty, err := gitQuery(ctx, repoPath, "status", "--porcelain"); err != nil {
-		return failure(ReasonGitError, err.Error())
-	} else if paths := dirtyPaths(dirty); len(paths) > 0 {
-		return failure(ReasonDirtyTree, dirtyPathsMessage(len(paths), paths))
-	}
-
 	before, err := gitQuery(ctx, repoPath, "rev-parse", "HEAD")
 	if err != nil {
 		return failure(ReasonGitError, err.Error())
@@ -118,9 +120,12 @@ func mergeIntoHead(ctx context.Context, repoPath, branch string) Result {
 
 	// Fast-forward when history allows (the common case, and no merge commit to
 	// explain); a real merge otherwise, so the result is one reviewable commit
-	// instead of an interleaved history.
-	if _, err := gitQuery(ctx, repoPath, "merge", "--ff-only", "--no-edit", ref); err != nil {
-		if _, mergeErr := gitQuery(ctx, repoPath, "merge", "--no-ff", "--no-edit", ref); mergeErr != nil {
+	// instead of an interleaved history. Both carry the member's uncommitted work
+	// across instead of asking them to file it away first.
+	if _, err := gitQuery(ctx, repoPath, mergeArgs("--ff-only", ref)...); err != nil {
+		// The usual cause here is diverged history; anything else fails again
+		// below and is reported with git's own words.
+		if _, mergeErr := gitQuery(ctx, repoPath, mergeArgs("--no-ff", ref)...); mergeErr != nil {
 			return rollBack(ctx, repoPath, before, mergeErr)
 		}
 	}
@@ -129,7 +134,27 @@ func mergeIntoHead(ctx context.Context, repoPath, branch string) Result {
 	if err != nil {
 		return Result{OK: true, Reason: ReasonMerged}
 	}
-	return Result{OK: true, Reason: ReasonMerged, Commit: strings.TrimSpace(after)}
+	after = strings.TrimSpace(after)
+
+	// A merge that succeeded can still have left the member's own edits
+	// conflicted, because git replays the autostash on top of the result. The
+	// branch is in, so this is not a failure — but calling it a clean success
+	// would leave someone staring at conflict markers they never asked for.
+	if files, err := unmergedPaths(ctx, repoPath); err == nil && len(files) > 0 {
+		return Result{
+			OK:      true,
+			Reason:  ReasonMergedStashConflict,
+			Commit:  after,
+			Message: strings.Join(files, ", "),
+		}
+	}
+	return Result{OK: true, Reason: ReasonMerged, Commit: after}
+}
+
+// mergeArgs is the shape every merge call takes: autostash so uncommitted edits
+// travel across it, and no editor, because nothing here is interactive.
+func mergeArgs(mode, ref string) []string {
+	return []string{"-c", "merge.autoStash=true", "merge", mode, "--no-edit", ref}
 }
 
 // gitBusy reports whether another git process is working in the repository.
@@ -184,7 +209,13 @@ func rollBack(ctx context.Context, repoPath, before string, mergeErr error) Resu
 	if conflicts, err := gitQuery(ctx, repoPath, "ls-files", "-u"); err == nil {
 		conflicted = strings.TrimSpace(conflicts) != ""
 	}
-	_, _ = gitQuery(ctx, repoPath, "merge", "--abort")
+	// Only a merge git actually started has something to abort. When it refused
+	// up front (untracked files standing in the way), the folder is untouched and
+	// --abort would just add noise to the report.
+	started, _ := mergeInProgress(ctx, repoPath)
+	if started {
+		_, _ = gitQuery(ctx, repoPath, "merge", "--abort")
+	}
 
 	after, err := gitQuery(ctx, repoPath, "rev-parse", "HEAD")
 	if err != nil {
@@ -195,43 +226,75 @@ func rollBack(ctx context.Context, repoPath, before string, mergeErr error) Resu
 		return failure(ReasonRollbackFail, "the merge failed and the folder is now at "+shortSHA(after)+" instead of "+shortSHA(before))
 	}
 
-	if conflicted {
-		return failure(ReasonConflict, firstLines(mergeErr.Error(), 3))
+	note := stashNote(ctx, repoPath)
+	if paths := untrackedOverwritePaths(mergeErr.Error()); len(paths) > 0 {
+		return failure(ReasonUntrackedConflict, strings.Join(paths, ", "))
 	}
-	return failure(ReasonGitError, firstLines(mergeErr.Error(), 3))
+	if conflicted {
+		return failure(ReasonConflict, firstLines(mergeErr.Error(), 3)+note)
+	}
+	return failure(ReasonGitError, firstLines(mergeErr.Error(), 3)+note)
 }
 
-// dirtyPaths splits `git status --porcelain` output into paths, dropping the
-// status prefix. One entry per reported path.
-func dirtyPaths(status string) []string {
+// mergeInProgress reports whether git has a merge to finish or abort.
+func mergeInProgress(ctx context.Context, repoPath string) (bool, error) {
+	_, err := gitQuery(ctx, repoPath, "rev-parse", "--verify", "--quiet", "MERGE_HEAD")
+	if err == nil {
+		return true, nil
+	}
+	if exitCode(err) == 1 {
+		return false, nil
+	}
+	return false, err
+}
+
+// unmergedPaths lists the paths left with conflicts in the working copy.
+func unmergedPaths(ctx context.Context, repoPath string) ([]string, error) {
+	out, err := gitQuery(ctx, repoPath, "diff", "--name-only", "--diff-filter=U")
+	if err != nil {
+		return nil, err
+	}
 	var paths []string
-	for _, line := range strings.Split(status, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if strings.TrimSpace(line) == "" {
+	for _, line := range strings.Split(out, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			paths = append(paths, line)
+		}
+	}
+	return paths, nil
+}
+
+// stashNote says where the member's uncommitted changes went when git could not
+// put them back. On older git the abort leaves the autostash entry behind
+// instead of restoring it, and silence there would look like lost work.
+func stashNote(ctx context.Context, repoPath string) string {
+	out, err := gitQuery(ctx, repoPath, "stash", "list")
+	if err != nil || !strings.Contains(out, "autostash") {
+		return ""
+	}
+	return "\nYour uncommitted changes are still in the stash (git stash pop)."
+}
+
+// untrackedOverwritePaths pulls the file list out of git's refusal to overwrite
+// untracked files, so the report can name them instead of quoting git.
+func untrackedOverwritePaths(output string) []string {
+	const header = "would be overwritten by merge"
+	lines := strings.Split(output, "\n")
+	for i, line := range lines {
+		if !strings.Contains(line, header) {
 			continue
 		}
-		// "XY path" or "XY old -> new" — the path starts at column 3.
-		path := line
-		if len(line) > 3 {
-			path = strings.TrimSpace(line[3:])
+		var paths []string
+		for _, next := range lines[i+1:] {
+			if !strings.HasPrefix(next, "\t") {
+				break
+			}
+			if path := strings.TrimSpace(next); path != "" {
+				paths = append(paths, path)
+			}
 		}
-		paths = append(paths, path)
+		return paths
 	}
-	return paths
-}
-
-// dirtyPathsMessage names the first few offending paths so the failure is
-// actionable without opening a terminal.
-func dirtyPathsMessage(count int, paths []string) string {
-	shown := paths
-	if len(shown) > 3 {
-		shown = shown[:3]
-	}
-	message := "the folder has uncommitted changes: " + strings.Join(shown, ", ")
-	if count > len(shown) {
-		message += ", …"
-	}
-	return message
+	return nil
 }
 
 func shortSHA(sha string) string {

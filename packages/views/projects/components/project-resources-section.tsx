@@ -1341,10 +1341,7 @@ function BranchStatusChip({
         </p>
         <ul className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
           {visible.map((branch) => (
-            <li
-              key={branch.branch}
-              className="flex flex-col gap-0.5 rounded-sm px-1 py-1 hover:bg-surface-selected"
-            >
+            <li key={branch.branch}>
               <LocalBranchRow
                 path={path}
                 branch={branch}

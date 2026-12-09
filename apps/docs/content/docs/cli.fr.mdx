@@ -629,7 +629,7 @@ multica branch list --path ~/Projects/site
 multica branch merge --path ~/Projects/site --branch agent/eng-21/fix-pricing
 ```
 
-`list` indique pour chaque branche `merged`, `pending`, `missing` ou déjà appliquée, en comparant avec la branche sur laquelle le dossier est positionné et avec la branche par défaut du dépôt distant ; une fusion par squash ou rebase apparaît comme déjà appliquée plutôt que non fusionnée. `merge` refuse tant que la copie de travail n'est pas propre (fichiers non suivis compris) ou que le dossier n'est pas sur une branche, fait un fast-forward quand l'historique le permet et un commit de fusion sinon, et ramène le dossier au commit de départ si la fusion échoue. Rien n'est poussé.
+`list` indique pour chaque branche `merged`, `pending`, `missing` ou déjà appliquée, en comparant avec la branche sur laquelle le dossier est positionné et avec la branche par défaut du dépôt distant ; une fusion par squash ou rebase apparaît comme déjà appliquée plutôt que non fusionnée. `list` indique aussi ce que chaque branche apporterait, fichier par fichier, par rapport à la branche où elle atterrirait. `merge` transporte vos modifications non validées au-delà de la fusion via l'autostash de git et ne refuse que si un fichier non suivi gêne ou si le dossier n'est pas sur une branche, fait un fast-forward quand l'historique le permet et un commit de fusion sinon, et ramène le dossier au commit de départ si la fusion échoue. Rien n'est poussé.
 
 ## Étapes suivantes
 

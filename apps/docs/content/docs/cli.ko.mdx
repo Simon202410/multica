@@ -621,7 +621,7 @@ multica branch list --path ~/Projects/site
 multica branch merge --path ~/Projects/site --branch agent/eng-21/fix-pricing
 ```
 
-`list`는 각 브랜치를 `merged`, `pending`, `missing` 또는 이미 적용됨으로 알려 주며, 폴더가 체크아웃한 브랜치와 원격 기본 브랜치를 기준으로 비교합니다. squash나 rebase로 병합한 브랜치는 미병합이 아니라 이미 적용됨으로 표시됩니다. `merge`는 작업 트리가 깨끗하고(추적하지 않는 파일 포함) 폴더가 브랜치 위에 있을 때만 실행하며, 가능하면 fast-forward, 아니면 병합 커밋을 만듭니다. 실패하면 시작한 커밋으로 되돌립니다. push는 하지 않습니다.
+`list`는 각 브랜치를 `merged`, `pending`, `missing` 또는 이미 적용됨으로 알려 주며, 폴더가 체크아웃한 브랜치와 원격 기본 브랜치를 기준으로 비교합니다. squash나 rebase로 병합한 브랜치는 미병합이 아니라 이미 적용됨으로 표시됩니다. `list`는 각 브랜치가 어떤 파일을 가져오는지도 (도착할 브랜치와 비교해) 보여 줍니다. `merge`는 git autostash로 커밋하지 않은 변경을 병합 너머로 옮기고, 추적하지 않는 파일이 막거나 폴더가 브랜치 위에 있지 않을 때만 중단합니다. 가능하면 fast-forward, 아니면 병합 커밋을 만듭니다. 실패하면 시작한 커밋으로 되돌립니다. push는 하지 않습니다.
 
 ## 다음 단계
 

@@ -7,12 +7,24 @@
 
 export type LocalBranchState = "pending" | "merged" | "missing" | "unknown";
 
+/** One file the branch touches, as git names it. */
+export interface LocalBranchFile {
+  path: string;
+  /** "added" | "modified" | "deleted" | "renamed" | "other". */
+  status: string;
+}
+
 export interface LocalBranch {
   branch: string;
   state: LocalBranchState;
   merged_into?: string;
   commit?: string;
   delivered_at?: string;
+  /** What merging would bring in, against the branch it would land in. */
+  files?: LocalBranchFile[];
+  files_total?: number;
+  additions?: number;
+  deletions?: number;
 }
 
 export type LocalBranchesResult =
@@ -23,9 +35,12 @@ export type LocalBranchesResult =
 export type LocalBranchMergeReason =
   | "merged"
   | "already_merged"
-  | "dirty_tree"
+  /** The branch is in, but the member's uncommitted edits were left conflicted. */
+  | "merged_stash_conflict"
   | "detached_head"
   | "conflict"
+  /** Untracked files in the folder would be overwritten; nothing was touched. */
+  | "untracked_conflict"
   | "branch_missing"
   | "busy"
   | "rollback_failed"
@@ -34,7 +49,8 @@ export type LocalBranchMergeReason =
   | "invalid_request";
 
 export type LocalBranchMergeResult =
-  | { ok: true; reason: string; commit?: string }
+  /** `message` names the files whose uncommitted edits the merge could not reapply. */
+  | { ok: true; reason: string; commit?: string; message?: string }
   | { ok: false; reason: LocalBranchMergeReason | string; message?: string; error?: string };
 
 interface DesktopLocalBranchesAPI {

@@ -491,7 +491,7 @@ describe("ProjectResourcesSection — local folders", () => {
   // A failed merge explains itself: a spinner that never stops, or a silent
   // no-op, is the failure mode this exists to avoid.
   it("explains why a merge did not happen", async () => {
-    state.mergeBranch.mockResolvedValueOnce({ ok: false, reason: "dirty_tree" });
+    state.mergeBranch.mockResolvedValueOnce({ ok: false, reason: "conflict" });
     state.resources = [folder("game-client", "daemon-1")];
     state.branches = [deliveredBranch("game-client", "agent/x/fix-pricing", "pending")];
     renderWithI18n(<ProjectResourcesSection projectId="p1" />);
@@ -499,7 +499,7 @@ describe("ProjectResourcesSection — local folders", () => {
     fireEvent.click(screen.getByRole("button", { name: /1 unmerged/ }));
     fireEvent.click(await screen.findByRole("button", { name: strings.branches_merge }));
 
-    expect(await screen.findByText(strings.branches_merge_failed_dirty)).toBeInTheDocument();
+    expect(await screen.findByText(strings.branches_merge_failed_conflict)).toBeInTheDocument();
   });
 
   // Web has no filesystem and no git: showing the count there would be a number

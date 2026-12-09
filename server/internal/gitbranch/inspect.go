@@ -34,6 +34,26 @@ const (
 	StateUnknown = "unknown"
 )
 
+// FileChange is one file a branch touches relative to where it would land.
+type FileChange struct {
+	Path string `json:"path"`
+	// Status is added, modified, deleted, renamed, or other.
+	Status string `json:"status"`
+}
+
+// File statuses, spelled the way the UI labels them.
+const (
+	FileAdded    = "added"
+	FileModified = "modified"
+	FileDeleted  = "deleted"
+	FileRenamed  = "renamed"
+	FileOther    = "other"
+)
+
+// maxListedFiles caps the file list one branch carries. A branch touching more
+// than this is a rewrite, and the count says so without shipping the list.
+const maxListedFiles = 50
+
 // Branch is one branch Multica delivered into a folder.
 type Branch struct {
 	// Name is the ref name as it appears in `git branch`, e.g. agent/x/eng-21.
@@ -47,12 +67,25 @@ type Branch struct {
 	// DeliveredAt is when the branch tip was committed, i.e. the last time a run
 	// delivered work onto it.
 	DeliveredAt string `json:"delivered_at,omitempty"`
+	// Files is what merging this branch would bring in, against the branch it
+	// would land in. Capped at maxListedFiles; FilesTotal is the real count.
+	Files []FileChange `json:"files,omitempty"`
+	// FilesTotal counts every changed file, listed or not.
+	FilesTotal int `json:"files_total,omitempty"`
+	// Additions and Deletions are the line totals across those files.
+	Additions int `json:"additions,omitempty"`
+	Deletions int `json:"deletions,omitempty"`
 }
 
 // Observation is what Inspect established about one branch.
 type Observation struct {
 	State      string
 	MergedInto string
+	// Target is the branch this one would land in, by short name, and TargetRef
+	// its full ref. Set whenever a comparison was possible, so a file list is
+	// measured against the same place the state was.
+	Target    string
+	TargetRef string
 }
 
 // List enumerates the branches Multica delivered into repoPath with where each
@@ -109,6 +142,17 @@ func List(ctx context.Context, repoPath string) ([]Branch, error) {
 		if ok {
 			item.State = observation.State
 			item.MergedInto = observation.MergedInto
+			// Only work still to come in needs a file list: a merged or missing
+			// branch has nothing left to review, and the diff would cost three
+			// git calls apiece for an answer nobody reads.
+			if observation.State != StateMerged && observation.TargetRef != "" {
+				if changes, ok := changedFiles(ctx, repoPath, observation.TargetRef, "refs/heads/"+name); ok {
+					item.Files = changes.Files
+					item.FilesTotal = changes.Total
+					item.Additions = changes.Additions
+					item.Deletions = changes.Deletions
+				}
+			}
 		}
 		branches = append(branches, item)
 	}
@@ -161,12 +205,13 @@ func Inspect(ctx context.Context, repoPath, branch string) (Observation, bool) {
 		return Observation{}, false
 	}
 
+	refs := comparisonRefs(ctx, repoPath, branch)
 	compared := 0
-	for _, target := range comparisonRefs(ctx, repoPath, branch) {
+	for _, target := range refs {
 		compared++
 		_, err := gitQuery(ctx, repoPath, "merge-base", "--is-ancestor", ref, target.ref)
 		if err == nil {
-			return Observation{State: StateMerged, MergedInto: target.name}, true
+			return Observation{State: StateMerged, MergedInto: target.name, Target: target.name, TargetRef: target.ref}, true
 		}
 		if exitCode(err) != 1 {
 			return Observation{}, false
@@ -175,7 +220,7 @@ func Inspect(ctx context.Context, repoPath, branch string) (Observation, bool) {
 		// ancestry stays false even though the work is in — compare patches to
 		// recognize that instead of reporting a finished merge as outstanding.
 		if applied, ok := contentApplied(ctx, repoPath, target.ref, ref); ok && applied {
-			return Observation{State: StateUnknown, MergedInto: target.name}, true
+			return Observation{State: StateUnknown, MergedInto: target.name, Target: target.name, TargetRef: target.ref}, true
 		}
 	}
 
@@ -185,7 +230,9 @@ func Inspect(ctx context.Context, repoPath, branch string) (Observation, bool) {
 		// without having checked it.
 		return Observation{}, false
 	}
-	return Observation{State: StatePending}, true
+	// Outstanding work lands in the first ref we compare against — the branch
+	// this folder is on — and that is what the file list is measured from.
+	return Observation{State: StatePending, Target: refs[0].name, TargetRef: refs[0].ref}, true
 }
 
 type comparisonRef struct {
@@ -244,6 +291,97 @@ func contentApplied(ctx context.Context, repoPath, target, headRef string) (bool
 		}
 	}
 	return applied > 0 && pending == 0, true
+}
+
+// fileSummary is what one branch would bring into its target.
+type fileSummary struct {
+	Files     []FileChange
+	Total     int
+	Additions int
+	Deletions int
+}
+
+// changedFiles lists what headRef adds on top of where it would land, with the
+// line totals of the whole change.
+//
+// The comparison point is the merge base, not the target tip: a target that moved
+// on since the branch was cut would otherwise report the target's own work as
+// something this branch changes.
+func changedFiles(ctx context.Context, repoPath, targetRef, headRef string) (fileSummary, bool) {
+	base, err := gitQuery(ctx, repoPath, "merge-base", targetRef, headRef)
+	if err != nil {
+		return fileSummary{}, false
+	}
+	base = strings.TrimSpace(base)
+	if base == "" {
+		return fileSummary{}, false
+	}
+
+	status, err := gitQuery(ctx, repoPath, "diff", "--name-status", "-M", base, headRef)
+	if err != nil {
+		return fileSummary{}, false
+	}
+	summary := fileSummary{Files: []FileChange{}}
+	for _, line := range strings.Split(status, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		fields := strings.Split(line, "\t")
+		if len(fields) < 2 {
+			continue
+		}
+		// "R100\told\tnew" names the new path: that is the file a reader wants
+		// to open afterwards.
+		path := fields[len(fields)-1]
+		summary.Total++
+		if len(summary.Files) < maxListedFiles {
+			summary.Files = append(summary.Files, FileChange{Path: path, Status: fileStatus(fields[0])})
+		}
+	}
+
+	// Line counts come from numstat, which is per file and would need its own
+	// rename parsing; only the totals are read, so the rename form does not
+	// matter here.
+	if numstat, err := gitQuery(ctx, repoPath, "diff", "--numstat", "-M", base, headRef); err == nil {
+		for _, line := range strings.Split(numstat, "\n") {
+			fields := strings.Split(strings.TrimRight(line, "\r"), "\t")
+			if len(fields) < 3 {
+				continue
+			}
+			summary.Additions += atoiOrZero(fields[0])
+			summary.Deletions += atoiOrZero(fields[1])
+		}
+	}
+	return summary, true
+}
+
+// fileStatus maps git's status letter to the word the UI shows.
+func fileStatus(letter string) string {
+	switch {
+	case strings.HasPrefix(letter, "A"):
+		return FileAdded
+	case strings.HasPrefix(letter, "M"):
+		return FileModified
+	case strings.HasPrefix(letter, "D"):
+		return FileDeleted
+	case strings.HasPrefix(letter, "R"):
+		return FileRenamed
+	default:
+		return FileOther
+	}
+}
+
+// atoiOrZero reads a numstat column, which is "-" for a binary file.
+func atoiOrZero(value string) int {
+	n := 0
+	for _, r := range value {
+		if r < '0' || r > '9' {
+			return 0
+		}
+		n = n*10 + int(r-'0')
+	}
+	return n
 }
 
 // usablePath rejects anything git must not be run in. Paths reach this package

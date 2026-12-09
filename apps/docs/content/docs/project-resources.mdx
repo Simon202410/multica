@@ -136,7 +136,9 @@ A run that failed partway still reports its branch: the agent's commits are on i
 
 The branches a folder received, and whether each one is merged, are read straight from that folder's repository by the desktop app — no server is involved, so the count appears for the folder on this computer only. A folder attached to another machine shows nothing here, and the web app has no filesystem and shows nothing either.
 
-Each unmerged branch has a **Merge** button: it merges the branch into the branch that folder is checked out on. It refuses to start unless the working copy is clean — commit or stash first, and the message says so — and a merge that hits a conflict is undone, leaving the folder exactly as it was. Nothing is pushed to a remote and no pull request is opened.
+Each branch row also says what merging would bring in — how many files, and how many lines — and lists them, with git's own A/M/D letters, one click away.
+
+Each unmerged branch has a **Merge** button: it merges the branch into the branch that folder is checked out on. Your uncommitted edits are carried across the merge rather than blocking it, so nothing has to be committed first; it only stops for an untracked file that would be overwritten, and a merge that hits a conflict is undone, leaving the folder as it was. Nothing is pushed to a remote and no pull request is opened.
 
 When the workspace is connected to its code host, a branch whose pull request was already merged upstream says so, with a link to that pull request. Until someone pulls, the branch still looks unmerged here, and merging it again would bring in work that already landed.
 

@@ -8,7 +8,7 @@ import { issueTasksOptions } from "@multica/core/issues/queries";
 import type { AgentTask, MergedPullRequestBranch } from "@multica/core/types";
 import { useT } from "../../i18n";
 import { canInspectLocalBranches, listLocalBranches } from "../../platform/local-branches";
-import { LocalBranchRow, type LocalBranchRowState } from "../../common/local-branch-row";
+import { LocalBranchRow, type LocalBranchRowBranch } from "../../common/local-branch-row";
 import { IssueSidebarCollapsible, IssueSidebarSectionHeader } from "./issue-sidebar-section";
 
 /** One branch this issue's runs left in a folder, waiting to be merged. */
@@ -81,16 +81,17 @@ export function IssueBranchesSection({ issueId }: { issueId: string }) {
         open={open}
         onOpenChange={setOpen}
         count={rows.length}
+        countWhenOpen
       />
       <IssueSidebarCollapsible open={open}>
-        <ul className="flex flex-col gap-0.5 px-2 pb-1">
+        <ul className="flex flex-col gap-0.5 pb-1">
           {rows.map((row) => (
-            <li
-              key={row.branch}
-              className="flex flex-col gap-0.5 rounded-sm px-1 py-1 hover:bg-surface-selected"
-            >
+            <li key={row.branch} className="flex min-w-0 flex-col">
               {showFolder && (
-                <span className="truncate text-micro text-muted-foreground" title={row.path}>
+                <span
+                  className="truncate pt-1 pr-2 pl-[30px] text-micro text-muted-foreground"
+                  title={row.path}
+                >
                   {folderName(row.path)}
                 </span>
               )}
@@ -116,22 +117,22 @@ function IssueBranchRow({
   upstream?: MergedPullRequestBranch;
   onMerged: () => void;
 }) {
-  const { data: state } = useQuery({
+  const { data: branch } = useQuery({
     queryKey: ["local-branches", row.path],
     queryFn: () => listLocalBranches(row.path),
     // Same key as the project resource row: one git process answers both.
     enabled: canInspectLocalBranches(),
-    select: (result): LocalBranchRowState =>
-      result.ok
-        ? (result.branches.find((b) => b.branch === row.branch)?.state ?? "missing")
-        : "unavailable",
+    select: (result): LocalBranchRowBranch => {
+      if (!result.ok) return { branch: row.branch, state: "unavailable" };
+      return result.branches.find((b) => b.branch === row.branch) ?? { branch: row.branch, state: "missing" };
+    },
     staleTime: 30_000,
   });
 
   return (
     <LocalBranchRow
       path={row.path}
-      branch={{ branch: row.branch, state }}
+      branch={branch ?? { branch: row.branch }}
       upstream={upstream}
       onMerged={onMerged}
     />

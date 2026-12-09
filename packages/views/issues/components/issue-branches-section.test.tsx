@@ -13,6 +13,8 @@ const state = vi.hoisted(() => ({
   inspectable: true,
   mergeBranch: vi.fn(),
   copyText: vi.fn(),
+  toastWarning: vi.fn(),
+  toastSuccess: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-query", () => ({
@@ -44,7 +46,9 @@ vi.mock("../../platform/local-branches", () => ({
   listLocalBranches: vi.fn(),
   mergeLocalBranch: state.mergeBranch,
 }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({
+  toast: { success: state.toastSuccess, error: vi.fn(), warning: state.toastWarning },
+}));
 vi.mock("@multica/ui/lib/clipboard", () => ({ copyText: state.copyText }));
 
 import { IssueBranchesSection, deliveredBranches } from "./issue-branches-section";
@@ -71,6 +75,8 @@ beforeEach(() => {
   state.inspectable = true;
   state.mergeBranch.mockReset().mockResolvedValue({ ok: true, reason: "merged" });
   state.copyText.mockReset().mockResolvedValue(true);
+  state.toastWarning.mockReset();
+  state.toastSuccess.mockReset();
 });
 
 describe("deliveredBranches", () => {
@@ -153,6 +159,97 @@ describe("IssueBranchesSection", () => {
     return waitFor(() =>
       expect(state.copyText).toHaveBeenCalledWith("git merge agent/eng-1/fix-pricing"),
     );
+  });
+
+  // What merging would bring in is the question this row exists to answer, so the
+  // list is one click away instead of the row being a bare name.
+  it("summarizes the changed files and lists them on demand", () => {
+    state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
+    state.branches = {
+      ok: true,
+      branches: [
+        {
+          branch: "agent/eng-1/fix-pricing",
+          state: "pending",
+          files: [
+            { path: "src/pricing.ts", status: "added" },
+            { path: "README.md", status: "modified" },
+          ],
+          files_total: 2,
+          additions: 7,
+          deletions: 1,
+        },
+      ],
+    };
+    renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
+
+    expect(
+      screen.getByText(
+        projectStrings.resources.branches_files_summary
+          .replace("{{count}}", "2")
+          .replace("{{added}}", "7")
+          .replace("{{removed}}", "1"),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("src/pricing.ts")).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: projectStrings.resources.branches_files_toggle.replace("{{count}}", "2"),
+      }),
+    );
+
+    expect(screen.getByText("src/pricing.ts")).toBeInTheDocument();
+    expect(screen.getByText("README.md")).toBeInTheDocument();
+  });
+
+  // Uncommitted edits are no reason to refuse a merge: git carries them across.
+  // When it cannot replay them, the branch is still in — the row says so instead
+  // of pretending the merge failed, and keeps the file list in the toast because
+  // the row leaves the list once the branch counts as merged.
+  it("warns when the merged branch could not keep the uncommitted edits", async () => {
+    state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
+    state.branches = {
+      ok: true,
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+    };
+    state.mergeBranch.mockResolvedValueOnce({
+      ok: true,
+      reason: "merged_stash_conflict",
+      message: "src/pricing.ts",
+    });
+    renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge }));
+
+    await waitFor(() =>
+      expect(state.toastWarning).toHaveBeenCalledWith(
+        projectStrings.resources.branches_merged_edits_conflict,
+        { description: "src/pricing.ts" },
+      ),
+    );
+  });
+
+  it("names the untracked files standing in the way", async () => {
+    state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
+    state.branches = {
+      ok: true,
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+    };
+    state.mergeBranch.mockResolvedValueOnce({
+      ok: false,
+      reason: "untracked_conflict",
+      message: "pricing.ts",
+    });
+    renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge }));
+
+    expect(
+      await screen.findByText(
+        projectStrings.resources.branches_merge_failed_untracked.replace("{{files}}", "pricing.ts"),
+      ),
+    ).toBeInTheDocument();
   });
 
   it("stays out of the sidebar when no run delivered a branch", () => {
