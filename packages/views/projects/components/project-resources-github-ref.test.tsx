@@ -65,12 +65,11 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
     return { data: [] };
   },
   queryOptions: (options: unknown) => options,
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 
 vi.mock("@multica/core/projects", () => ({
   projectResourcesOptions: () => ({ queryKey: ["project-resources"], queryFn: vi.fn() }),
-  projectBranchesOptions: () => ({ queryKey: ["project-branches"], queryFn: vi.fn() }),
-  useMergeProjectBranch: () => ({ mutate: vi.fn(), isPending: false }),
   useCreateProjectResource: () => ({ mutateAsync: createMock, isPending: false }),
   useUpdateProjectResource: () => ({ mutateAsync: updateMock }),
   useDeleteProjectResource: (...args: unknown[]) => deleteHookMock(...args),

@@ -227,8 +227,7 @@
     "branches_merge_failed_busy": "有執行正在使用這個資料夾，等它結束再試。",
     "branches_merge_failed_rollback": "合併失敗，而且資料夾沒能還原。動手之前先看一下 git status。",
     "branches_merge_failed_path": "這台電腦上沒有這個資料夾。",
-    "branches_merge_failed_unknown": "合併失敗。",
-    "branches_merge_queued": "等待這台電腦開始…"
+    "branches_merge_failed_unknown": "合併失敗。"
   },
   "delete_dialog": {
     "offline_error": "目前處於離線狀態，請連線後重試刪除。",

@@ -165,8 +165,6 @@ import type {
   CreateProjectResourceRequest,
   UpdateProjectResourceRequest,
   ListProjectResourcesResponse,
-  ListProjectBranchesResponse,
-  ProjectBranchMerge,
   Label,
   IssueProperty,
   IssuePropertyValue,
@@ -445,8 +443,6 @@ import {
   ListPrivateProjectsResponseSchema,
   ProjectSubscriptionSchema,
   ListProjectsResponseSchema,
-  ListProjectBranchesResponseSchema,
-  ProjectBranchMergeSchema,
   EMPTY_PROJECT,
   EMPTY_LIST_PROJECTS_RESPONSE,
   SearchProjectsResponseSchema,
@@ -5220,34 +5216,6 @@ export class ApiClient {
     projectId: string,
   ): Promise<ListProjectResourcesResponse> {
     return this.fetch(`/api/projects/${projectId}/resources`);
-  }
-
-  // Branches the project's runs delivered, with where each one stands in each
-  // local folder. Older servers have no such endpoint; the caller renders an
-  // empty list for that project rather than failing the page.
-  async listProjectBranches(
-    projectId: string,
-  ): Promise<ListProjectBranchesResponse> {
-    const raw = await this.fetch<unknown>(`/api/projects/${projectId}/branches`);
-    return parseWithFallback(raw, ListProjectBranchesResponseSchema, { branches: [], total: 0 }, {
-      endpoint: "GET /api/projects/:id/branches",
-    });
-  }
-
-  // Queues a merge of one delivered branch into the branch the member has
-  // checked out. The merge runs on the machine that holds the folder; the
-  // returned status is what was queued, not what happened.
-  async mergeProjectBranch(
-    projectId: string,
-    data: { resource_id: string; branch: string },
-  ): Promise<ProjectBranchMerge> {
-    const raw = await this.fetch<unknown>(`/api/projects/${projectId}/branches/merge`, {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
-    return parseWithFallback(raw, ProjectBranchMergeSchema, { status: "pending" }, {
-      endpoint: "POST /api/projects/:id/branches/merge",
-    });
   }
 
   async createProjectResource(

@@ -923,12 +923,6 @@ func (h *Handler) DeleteProjectResource(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, "failed to delete project resource")
 		return
 	}
-	// Branch observations belong to the directory the resource pinned; with the
-	// resource gone nothing can read them again, so they go with it.
-	if _, err := h.Queries.DeleteProjectBranchStatusesForResource(r.Context(), resource.ID); err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to delete project branch statuses")
-		return
-	}
 	h.publish(
 		protocol.EventProjectResourceDeleted,
 		uuidToString(project.WorkspaceID),

@@ -134,14 +134,9 @@ A run that failed partway still reports its branch: the agent's commits are on i
 </Accordion>
 <Accordion title="A branch you forgot to merge shows on the folder row" id="unmerged-branches-are-visible">
 
-Nothing merges a delivered branch for you, so "this one still isn't merged" is easy to lose track of. The folder's row in the project's **Resources** says how many delivered branches are not merged yet; opening it lists them, with a button that copies a `git merge` command for each. A branch disappears from that list once it is merged.
+The branches a folder received, and whether each one is merged, are read straight from that folder's repository by the desktop app — no server is involved, so the count appears for the folder on this computer only. A folder attached to another machine shows nothing here, and the web app has no filesystem and shows nothing either.
 
-The answer comes from the computer that holds the repository: its daemon periodically checks whether each branch is contained in your current branch or in the remote's default branch, and reports what it found. A merge you just made can take a few minutes to clear, and while that computer is offline the row keeps showing the last answer it gave. A branch you merged with squash or rebase has rewritten commits and reads as already applied rather than unmerged.
-
-Only `worktree` delivers branches. An `in_place` folder never shows this.
-
-
-Each branch in that list also has a **Merge** button. It merges the branch into the branch that folder is checked out on, and it refuses to start unless the working copy is clean — commit or stash first, and the message says so. A merge that hits a conflict is undone, leaving the folder exactly as it was. Nothing is pushed to a remote and no pull request is opened: merging happens on that computer, only.
+Each unmerged branch has a **Merge** button: it merges the branch into the branch that folder is checked out on. It refuses to start unless the working copy is clean — commit or stash first, and the message says so — and a merge that hits a conflict is undone, leaving the folder exactly as it was. Nothing is pushed to a remote and no pull request is opened.
 
 </Accordion>
 

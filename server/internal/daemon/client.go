@@ -779,68 +779,6 @@ func (c *Client) ReportTaskContextReceipt(ctx context.Context, taskID string, re
 	}, nil)
 }
 
-// BranchCheckTarget is one delivered branch the server wants observed, in a
-// directory it has pinned to this daemon.
-type BranchCheckTarget struct {
-	ProjectID         string `json:"project_id"`
-	ProjectResourceID string `json:"project_resource_id"`
-	WorkspaceID       string `json:"workspace_id"`
-	RepoPath          string `json:"repo_path"`
-	Branch            string `json:"branch"`
-}
-
-// ListPendingBranchChecks fetches the branches due for a merged-ness check.
-// The server decides what is due; the daemon only reports what it sees.
-func (c *Client) ListPendingBranchChecks(ctx context.Context, limit int) ([]BranchCheckTarget, error) {
-	var resp struct {
-		Targets []BranchCheckTarget `json:"targets"`
-	}
-	path := fmt.Sprintf("/api/daemon/branch-checks/pending?limit=%d", limit)
-	if err := c.getJSON(ctx, path, &resp); err != nil {
-		return nil, err
-	}
-	return resp.Targets, nil
-}
-
-// ClaimProjectBranchMerges takes the merge requests queued for this daemon's
-// directories. The server hands each one out once; an unanswered claim is
-// re-handed after its stale window.
-func (c *Client) ClaimProjectBranchMerges(ctx context.Context, limit int) ([]BranchMergeClaim, error) {
-	var resp struct {
-		Merges []BranchMergeClaim `json:"merges"`
-	}
-	body := map[string]any{"limit": limit}
-	if err := c.postJSON(ctx, "/api/daemon/branch-merges/claim", body, &resp); err != nil {
-		return nil, err
-	}
-	return resp.Merges, nil
-}
-
-// ReportProjectBranchMerge records what one merge did. status is "merged" or
-// "failed"; reason is the machine-readable outcome, message the git detail.
-func (c *Client) ReportProjectBranchMerge(ctx context.Context, mergeID, status, reason, message, commit string) error {
-	body := map[string]any{"status": status}
-	if reason != "" {
-		body["reason"] = reason
-	}
-	if message != "" {
-		body["message"] = message
-	}
-	if commit != "" {
-		body["result_commit"] = commit
-	}
-	path := fmt.Sprintf("/api/daemon/branch-merges/%s/result", mergeID)
-	return c.postJSONWithRetry(ctx, path, body, nil, defaultTerminalRetrySchedule)
-}
-
-// ReportBranchChecks posts the observations collected for one poll.
-func (c *Client) ReportBranchChecks(ctx context.Context, checks []BranchCheckResult) error {
-	if len(checks) == 0 {
-		return nil
-	}
-	return c.postJSON(ctx, "/api/daemon/branch-checks", map[string]any{"checks": checks}, nil)
-}
-
 // ReportTaskRateLimits posts the subscription rate-limit snapshot the agent
 // CLI reported while running the task; the server keeps the newest one as the
 // state of the task's runtime.

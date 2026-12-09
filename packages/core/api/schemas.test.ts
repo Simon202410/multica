@@ -82,7 +82,6 @@ import {
   EMPTY_ISSUE_STATUS_ENTRY,
 } from "./schemas";
 import { IssueUnreadPageSchema, EMPTY_ISSUE_UNREAD_PAGE } from "./schemas";
-import { ListProjectBranchesResponseSchema } from "./schemas";
 import { parseWithFallback } from "./schema";
 
 describe("IssueUnreadPageSchema", () => {
@@ -859,54 +858,6 @@ describe("AgentTaskListSchema", () => {
     expect(parsed[0]?.durable_work_dir).toBeUndefined();
     expect(parsed[0]?.relative_durable_work_dir).toBeUndefined();
     expect(parsed[0]?.branch_name).toBeUndefined();
-  });
-});
-
-describe("ListProjectBranchesResponseSchema", () => {
-  // The badge that renders this is the only place a forgotten merge shows up,
-  // so an unknown state word from a newer server has to land somewhere safe
-  // rather than blanking the list.
-  it("reads an unknown state as pending and keeps the row", () => {
-    const parsed = ListProjectBranchesResponseSchema.parse({
-      branches: [
-        {
-          resource_id: "res-1",
-          branch: "agent/x/fix-pricing",
-          state: "rebasing",
-          run_count: 2,
-          first_delivered_at: "2026-12-01T00:00:00Z",
-          last_delivered_at: "2026-12-02T00:00:00Z",
-        },
-      ],
-      total: 1,
-    });
-
-    expect(parsed.branches).toHaveLength(1);
-    expect(parsed.branches[0]?.state).toBe("pending");
-    expect(parsed.branches[0]?.run_count).toBe(2);
-  });
-
-  it("drops a malformed branch instead of failing the folder's badge", () => {
-    const parsed = ListProjectBranchesResponseSchema.parse({
-      branches: [
-        { resource_id: "res-1", branch: "agent/x/ok", state: "merged", merged_into: "main" },
-        { resource_id: "res-1", branch: null, state: "merged" },
-      ],
-      total: 2,
-    });
-
-    expect(parsed.branches).toHaveLength(1);
-    expect(parsed.branches[0]?.merged_into).toBe("main");
-  });
-
-  it("falls back to an empty list when the payload is not an object", () => {
-    const parsed = parseWithFallback(
-      null,
-      ListProjectBranchesResponseSchema,
-      { branches: [], total: 0 },
-      { endpoint: "GET /api/projects/:id/branches" },
-    );
-    expect(parsed.branches).toEqual([]);
   });
 });
 

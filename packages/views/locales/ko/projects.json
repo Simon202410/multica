@@ -227,8 +227,7 @@
     "branches_merge_failed_busy": "실행이 이 폴더를 사용 중입니다. 끝난 뒤 다시 시도하세요.",
     "branches_merge_failed_rollback": "병합이 실패했고 폴더를 되돌리지 못했습니다. 무엇이든 하기 전에 git status를 확인하세요.",
     "branches_merge_failed_path": "이 컴퓨터에 해당 폴더가 없습니다.",
-    "branches_merge_failed_unknown": "병합에 실패했습니다.",
-    "branches_merge_queued": "이 컴퓨터를 기다리는 중…"
+    "branches_merge_failed_unknown": "병합에 실패했습니다."
   },
   "delete_dialog": {
     "offline_error": "오프라인 상태입니다. 다시 연결한 후 삭제를 재시도하세요.",

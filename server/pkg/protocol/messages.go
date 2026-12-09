@@ -210,11 +210,6 @@ const (
 	// its queued environment commands instead of heartbeating. Older daemons
 	// heartbeat as for any kind, which claims nothing.
 	PendingWorkKindEnvironmentCommand = "environment_command"
-	// PendingWorkKindBranchMerge asks a daemon that supports it to claim the
-	// branch merges queued for its directories. A merge is a request, not an
-	// action: the server cannot run git, and the request stays queued until a
-	// daemon that understands it claims it.
-	PendingWorkKindBranchMerge = "branch_merge"
 )
 
 // PendingWorkPayload is sent from server to daemon as a wakeup hint when a

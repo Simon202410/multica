@@ -134,14 +134,9 @@ Uma execução que falhou no meio do caminho ainda relata sua branch: os commits
 </Accordion>
 <Accordion title="Uma branch esquecida aparece na linha da pasta" id="unmerged-branches-are-visible">
 
-Nada faz o merge de uma branch entregue por você, então «esta ainda não foi mesclada» se perde fácil. A linha da pasta em **Recursos** do projeto mostra quantas branches entregues ainda não foram mescladas; ao abrir, você vê a lista e um botão que copia o comando `git merge` de cada uma. A branch sai da lista assim que é mesclada.
+As branches que uma pasta recebeu e o estado de mesclagem de cada uma são lidos direto do repositório dessa pasta pelo app de desktop — nenhum servidor participa, então o selo só aparece para a pasta deste computador. Uma pasta ligada a outro computador não mostra nada aqui, e o app web, sem sistema de arquivos, também não mostra nada.
 
-A resposta vem do computador que tem o repositório: o daemon dele verifica periodicamente se cada branch está contida na sua branch atual ou na branch padrão do remoto, e devolve o resultado. Um merge recém-feito pode levar alguns minutos para sumir, e enquanto esse computador estiver offline a linha mantém a última resposta. Uma branch mesclada com squash ou rebase tem os commits reescritos e aparece como já aplicada, não como não mesclada.
-
-Só o modo `worktree` entrega branches; uma pasta `in_place` nunca mostra essa linha.
-
-
-Cada branch dessa lista também tem um botão **Mesclar**. Ele mescla a branch na branch em que a pasta está, e recusa começar se a cópia de trabalho não estiver limpa — faça commit ou stash antes, e a mensagem diz isso. Uma mesclagem com conflito é desfeita e a pasta fica exatamente como estava. Nada é enviado para um remoto e nenhum pull request é aberto: a mesclagem acontece só naquele computador.
+Cada branch não mesclada tem um botão **Mesclar**: ele mescla a branch na branch em que a pasta está. Ele recusa começar se a cópia de trabalho não estiver limpa — faça commit ou stash antes, e a mensagem diz isso — e uma mesclagem com conflito é desfeita, deixando a pasta exatamente como estava. Nada é enviado para um remoto e nenhum pull request é aberto.
 
 </Accordion>
 

@@ -231,8 +231,7 @@
     "branches_merge_failed_busy": "Uma execução está usando esta pasta agora. Tente de novo quando terminar.",
     "branches_merge_failed_rollback": "A mesclagem falhou e a pasta não pôde ser restaurada. Verifique git status antes de qualquer outra coisa.",
     "branches_merge_failed_path": "Esta pasta não está disponível neste computador.",
-    "branches_merge_failed_unknown": "A mesclagem falhou.",
-    "branches_merge_queued": "Aguardando este computador…"
+    "branches_merge_failed_unknown": "A mesclagem falhou."
   },
   "delete_dialog": {
     "offline_error": "Você está offline. Reconecte-se e tente excluir novamente.",

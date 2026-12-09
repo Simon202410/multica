@@ -1827,35 +1827,6 @@ type Project struct {
 	FolderID       pgtype.UUID        `json:"folder_id"`
 }
 
-type ProjectBranchMerge struct {
-	ID                pgtype.UUID        `json:"id"`
-	WorkspaceID       pgtype.UUID        `json:"workspace_id"`
-	ProjectID         pgtype.UUID        `json:"project_id"`
-	ProjectResourceID pgtype.UUID        `json:"project_resource_id"`
-	Branch            string             `json:"branch"`
-	Status            string             `json:"status"`
-	Reason            pgtype.Text        `json:"reason"`
-	Message           pgtype.Text        `json:"message"`
-	ResultCommit      pgtype.Text        `json:"result_commit"`
-	RequestedBy       pgtype.UUID        `json:"requested_by"`
-	RequestedAt       pgtype.Timestamptz `json:"requested_at"`
-	ClaimedAt         pgtype.Timestamptz `json:"claimed_at"`
-	FinishedAt        pgtype.Timestamptz `json:"finished_at"`
-	CreatedAt         pgtype.Timestamptz `json:"created_at"`
-}
-
-type ProjectBranchStatus struct {
-	ID                pgtype.UUID        `json:"id"`
-	WorkspaceID       pgtype.UUID        `json:"workspace_id"`
-	ProjectID         pgtype.UUID        `json:"project_id"`
-	ProjectResourceID pgtype.UUID        `json:"project_resource_id"`
-	Branch            string             `json:"branch"`
-	State             string             `json:"state"`
-	MergedInto        pgtype.Text        `json:"merged_into"`
-	CheckedAt         pgtype.Timestamptz `json:"checked_at"`
-	CreatedAt         pgtype.Timestamptz `json:"created_at"`
-}
-
 type ProjectFolder struct {
 	ID          pgtype.UUID        `json:"id"`
 	WorkspaceID pgtype.UUID        `json:"workspace_id"`

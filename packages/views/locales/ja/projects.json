@@ -227,8 +227,7 @@
     "branches_merge_failed_busy": "実行がこのフォルダーを使用中です。終わってから試してください。",
     "branches_merge_failed_rollback": "マージに失敗し、フォルダーを元に戻せませんでした。まず git status を確認してください。",
     "branches_merge_failed_path": "このコンピューターにこのフォルダーがありません。",
-    "branches_merge_failed_unknown": "マージに失敗しました。",
-    "branches_merge_queued": "このコンピューターを待っています…"
+    "branches_merge_failed_unknown": "マージに失敗しました。"
   },
   "delete_dialog": {
     "offline_error": "オフラインです。接続を回復してから、もう一度削除してください。",

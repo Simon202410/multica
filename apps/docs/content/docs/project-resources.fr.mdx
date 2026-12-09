@@ -134,14 +134,9 @@ Une exécution qui a échoué en cours de route indique tout de même sa branche
 </Accordion>
 <Accordion title="Une branche oubliée apparaît sur la ligne du dossier" id="unmerged-branches-are-visible">
 
-Rien ne fusionne une branche livrée à votre place : « celle-ci n'est toujours pas fusionnée » se perd facilement de vue. La ligne du dossier dans **Ressources** du projet indique combien de branches livrées ne sont pas encore fusionnées ; en l'ouvrant, vous obtenez la liste et un bouton qui copie la commande `git merge` de chacune. Une branche disparaît de cette liste une fois fusionnée.
+Les branches qu'un dossier a reçues et l'état de fusion de chacune sont lus directement dans le dépôt de ce dossier par l'application de bureau — aucun serveur n'intervient, donc le compteur n'apparaît que pour le dossier de cet ordinateur. Un dossier rattaché à une autre machine n'affiche rien ici, et l'application web, sans système de fichiers, n'affiche rien non plus.
 
-La réponse vient de l'ordinateur qui détient le dépôt : son démon vérifie régulièrement si chaque branche est contenue dans votre branche courante ou dans la branche par défaut du dépôt distant, puis renvoie le résultat. Une fusion que vous venez de faire peut mettre quelques minutes à disparaître, et tant que cet ordinateur est hors ligne, la ligne garde la dernière réponse reçue. Une branche fusionnée par squash ou rebase a des commits réécrits et apparaît comme déjà appliquée plutôt que non fusionnée.
-
-Seul le mode `worktree` livre des branches ; un dossier `in_place` n'affiche jamais cette ligne.
-
-
-Chaque branche de cette liste a aussi un bouton **Fusionner**. Il fusionne la branche dans celle sur laquelle le dossier est positionné, et refuse de commencer si la copie de travail n'est pas propre — validez ou stashez d'abord, le message le dit. Une fusion en conflit est annulée et le dossier reste exactement tel qu'il était. Rien n'est poussé vers un dépôt distant et aucune pull request n'est ouverte : la fusion se fait uniquement sur cet ordinateur.
+Chaque branche non fusionnée a un bouton **Fusionner** : il fusionne la branche dans celle sur laquelle le dossier est positionné. Il refuse de commencer si la copie de travail n'est pas propre — validez ou stashez d'abord, le message le dit — et une fusion en conflit est annulée, laissant le dossier exactement tel qu'il était. Rien n'est poussé vers un dépôt distant et aucune pull request n'est ouverte.
 
 </Accordion>
 

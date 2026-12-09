@@ -239,8 +239,7 @@
     "branches_merge_failed_busy": "Сейчас эту папку использует запуск. Повторите, когда он завершится.",
     "branches_merge_failed_rollback": "Слияние не удалось, и папку не удалось восстановить. Перед любыми действиями проверьте git status.",
     "branches_merge_failed_path": "Этой папки нет на данном компьютере.",
-    "branches_merge_failed_unknown": "Слияние не удалось.",
-    "branches_merge_queued": "Ожидание этого компьютера…"
+    "branches_merge_failed_unknown": "Слияние не удалось."
   },
   "delete_dialog": {
     "title": "Удалить проект",

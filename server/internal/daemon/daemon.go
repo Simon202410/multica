@@ -811,12 +811,6 @@ type Daemon struct {
 	// task's issue. Nil when the daemon has no workspaces root.
 	environments *environmentService
 
-	// branchMergeMu/branchMergeBusy keep one claim per daemon: the merge hint
-	// arrives per runtime, and a daemon has one queue no matter how many
-	// runtimes it registered.
-	branchMergeMu   sync.Mutex
-	branchMergeBusy bool
-
 	// localPathLocks serialises agent tasks whose project resource is a
 	// local_directory pinned to this daemon. Two tasks targeting the same
 	// on-disk path run sequentially; the second blocks on the lock and is
@@ -2292,12 +2286,6 @@ func (d *Daemon) run(ctx context.Context, healthLn net.Listener) error {
 	go d.gcLoop(ctx)
 	go d.autoUpdateLoop(ctx)
 	go d.tokenRenewalLoop(ctx)
-	// Whether a delivered branch was ever merged is only observable from the
-	// machine holding the repository, so the daemon polls and reports it. The
-	// same applies to merge requests queued while this machine was offline:
-	// claim them once now instead of waiting for the member to click again.
-	go d.branchStatusLoop(ctx)
-	go d.claimBranchMerges(ctx)
 	go d.environments.run(ctx)
 
 	// Preflight succeeded and the background loops are up: the daemon has
@@ -4892,14 +4880,6 @@ func (d *Daemon) handlePendingWorkHint(runtimeID, kind string) {
 	if kind == protocol.PendingWorkKindEnvironmentCommand {
 		if ctx := d.recoveryContext(); ctx.Err() == nil {
 			d.environments.claimCommands(ctx, runtimeID)
-		}
-		return
-	}
-	// A merge request is answered by a member waiting on the result, so it also
-	// skips the heartbeat: one claim of the daemon's queue, no rate limit.
-	if kind == protocol.PendingWorkKindBranchMerge {
-		if ctx := d.recoveryContext(); ctx.Err() == nil {
-			go d.claimBranchMerges(ctx)
 		}
 		return
 	}

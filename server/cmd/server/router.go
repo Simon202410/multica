@@ -1826,15 +1826,6 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 		r.Get("/workspaces/{workspaceId}/repos", h.GetDaemonWorkspaceRepos)
 		r.Get("/workspaces/{workspaceId}/runtime-profiles", h.DaemonListRuntimeProfiles)
 
-		// Branch delivery checks. A worktree run hands its work back as a ref
-		// inside the member's own repository, so only the machine holding that
-		// repository can say whether it was ever merged.
-		r.Get("/branch-checks/pending", h.ListPendingBranchChecks)
-		r.Post("/branch-checks", h.ReportBranchChecks)
-		// One-click merges for the same directories: claimed by the daemon that
-		// holds the repository, executed read-only-until-it-writes, reported back.
-		r.Post("/branch-merges/claim", h.ClaimProjectBranchMerges)
-		r.Post("/branch-merges/{mergeId}/result", h.ReportProjectBranchMerge)
 
 		// Agent-triggered plugin hooks. The daemon's local MCP server calls
 		// this when an agent picks one of its tools; the server makes the
@@ -2602,12 +2593,6 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 					r.Post("/resources", h.CreateProjectResource)
 					r.Put("/resources/{resourceId}", h.UpdateProjectResource)
 					r.Delete("/resources/{resourceId}", h.DeleteProjectResource)
-					// Branches the project's runs delivered, with where each one
-					// stands in each of the project's local directories.
-					r.Get("/branches", h.ListProjectBranches)
-					// Merging is carried out on the machine that holds the
-					// repository; this only queues the request.
-					r.Post("/branches/merge", h.MergeProjectBranch)
 				})
 			})
 

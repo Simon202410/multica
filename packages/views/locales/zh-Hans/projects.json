@@ -227,8 +227,7 @@
     "branches_merge_failed_busy": "有运行正在使用这个文件夹，等它结束再试。",
     "branches_merge_failed_rollback": "合并失败，而且文件夹没能还原。动手之前先看一下 git status。",
     "branches_merge_failed_path": "这台电脑上没有这个文件夹。",
-    "branches_merge_failed_unknown": "合并失败。",
-    "branches_merge_queued": "等待这台电脑开始…"
+    "branches_merge_failed_unknown": "合并失败。"
   },
   "delete_dialog": {
     "offline_error": "当前处于离线状态，请联网后重试删除。",

@@ -231,8 +231,7 @@
     "branches_merge_failed_busy": "A run is using this folder right now. Try again when it finishes.",
     "branches_merge_failed_rollback": "The merge failed and the folder could not be restored. Check git status before doing anything else.",
     "branches_merge_failed_path": "This folder is not available on this computer.",
-    "branches_merge_failed_unknown": "The merge failed.",
-    "branches_merge_queued": "Waiting for this computer…"
+    "branches_merge_failed_unknown": "The merge failed."
   },
   "delete_dialog": {
     "offline_error": "You're offline. Reconnect and try deleting again.",
