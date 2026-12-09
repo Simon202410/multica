@@ -227,6 +227,7 @@
     "branches_merge_copied": "Comando de merge copiado",
     "branches_more": "+{{count}} mais",
     "branches_merge": "Mesclar",
+    "branches_ask_agent": "Pedir a {{name}} para resolver",
     "branches_merged": "{{branch}} mesclada",
     "branches_merged_cleaned": "Mesclada; as cópias não rastreadas idênticas à branch foram removidas",
     "branches_merged_already": "Já mesclada",

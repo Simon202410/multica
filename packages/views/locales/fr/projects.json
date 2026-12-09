@@ -227,6 +227,7 @@
     "branches_merge_copied": "Commande de fusion copiée",
     "branches_more": "+{{count}} autres",
     "branches_merge": "Fusionner",
+    "branches_ask_agent": "Demander à {{name}} de résoudre",
     "branches_merged": "{{branch}} fusionnée",
     "branches_merged_cleaned": "Fusionnée ; les copies non suivies identiques à la branche ont été retirées",
     "branches_merged_already": "Déjà fusionnée",

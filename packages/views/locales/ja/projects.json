@@ -223,6 +223,7 @@
     "branches_merge_copied": "マージコマンドをコピーしました",
     "branches_more": "他 {{count}} 件",
     "branches_merge": "マージ",
+    "branches_ask_agent": "{{name}} に解決させる",
     "branches_merged": "{{branch}} をマージしました",
     "branches_merged_cleaned": "マージしました。ブランチと同じ内容の未追跡ファイルは整理しました",
     "branches_merged_already": "すでにマージ済みです",

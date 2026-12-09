@@ -223,6 +223,7 @@
     "branches_merge_copied": "合併指令已複製",
     "branches_more": "還有 {{count}} 個",
     "branches_merge": "合併",
+    "branches_ask_agent": "讓 {{name}} 解決",
     "branches_merged": "已合併 {{branch}}",
     "branches_merged_cleaned": "已合併；順手清掉了和分支內容相同的未追蹤檔案",
     "branches_merged_already": "已經在目前分支裡",

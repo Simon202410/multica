@@ -227,6 +227,7 @@
     "branches_merge_copied": "Merge command copied",
     "branches_more": "+{{count}} more",
     "branches_merge": "Merge",
+    "branches_ask_agent": "Ask {{name}} to resolve",
     "branches_merged": "Merged {{branch}}",
     "branches_merged_cleaned": "Merged; cleared untracked copies of the branch's own files",
     "branches_merged_already": "Already merged",

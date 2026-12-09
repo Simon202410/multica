@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { ChevronRight, Copy } from "@multica/ui/icons";
+import { Bot, ChevronRight, Copy } from "@multica/ui/icons";
 import { Button } from "@multica/ui/components/ui/button";
 import { Spinner } from "@multica/ui/components/ui/spinner";
 import { IconButton } from "@multica/ui/components/common/icon-button";
@@ -63,6 +63,9 @@ export function LocalBranchRow({
   branch,
   upstream,
   onMerged,
+  agentName,
+  askingAgent = false,
+  onAskAgent,
 }: {
   /** The folder holding the branch, as this computer sees it. */
   path: string;
@@ -70,6 +73,10 @@ export function LocalBranchRow({
   /** The merged PR that already carried this branch upstream, when one exists. */
   upstream?: MergedPullRequestBranch;
   onMerged: () => void;
+  /** Who could resolve a merge this computer cannot finish, when anyone can. */
+  agentName?: string;
+  askingAgent?: boolean;
+  onAskAgent?: () => void;
 }) {
   const { t } = useT("projects");
   const [open, setOpen] = useState(false);
@@ -259,8 +266,27 @@ export function LocalBranchRow({
       )}
 
       {failure && (
-        <div className="pl-[22px]">
+        <div className="flex flex-col gap-1 pl-[22px]">
           <BranchMergeFailure result={failure} />
+          {/* Git could not finish this one. Whoever is assigned can: the work is
+              ordinary conflict resolution, and it happens in their own run. */}
+          {onAskAgent && agentName && (
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={onAskAgent}
+              disabled={askingAgent}
+              aria-busy={askingAgent || undefined}
+              className="-ml-1.5 h-6 justify-start self-start px-1.5 text-micro text-muted-foreground hover:text-foreground"
+            >
+              {askingAgent ? (
+                <Spinner className="size-3" aria-hidden="true" />
+              ) : (
+                <Bot aria-hidden="true" className="size-3" />
+              )}
+              {t(($) => $.resources.branches_ask_agent, { name: agentName })}
+            </Button>
+          )}
         </div>
       )}
     </div>

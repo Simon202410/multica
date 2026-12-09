@@ -235,6 +235,7 @@
     "branches_merge_copied": "Команда слияния скопирована",
     "branches_more": "ещё {{count}}",
     "branches_merge": "Слить",
+    "branches_ask_agent": "Попросить {{name}} разрешить",
     "branches_merged": "{{branch}} слита",
     "branches_merged_cleaned": "Слита; копии, совпадающие с веткой, убраны из неотслеживаемых",
     "branches_merged_already": "Уже слита",

@@ -144,6 +144,8 @@ When the workspace is connected to its code host, a branch whose pull request wa
 
 An issue whose run delivered a branch this way lists it in its own sidebar, with the same state and the same **Merge** button, so the branch is also visible from the work it came from.
 
+When git cannot finish — a real conflict, or a file whose content differs from the branch's — the row offers to hand the merge to whoever the issue is assigned to: the agent gets a comment with the instruction, resolves the merge in its own run, and delivers a branch you can merge.
+
 </Accordion>
 
 <Accordion title="A follow-up continues where the last run stopped" id="follow-ups-continue-the-branch">

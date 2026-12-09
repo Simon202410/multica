@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   toastWarning: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
+  createComment: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-query", () => ({
@@ -42,6 +43,12 @@ vi.mock("@multica/core/issues/queries", async (importOriginal) => ({
   issueTasksOptions: () => ({ queryKey: ["issue-tasks"], queryFn: vi.fn() }),
 }));
 vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "workspace-1" }));
+vi.mock("@multica/core/issues/mutations", () => ({
+  useCreateComment: () => ({ mutate: state.createComment }),
+}));
+vi.mock("@multica/core/workspace/hooks", () => ({
+  useActorName: () => ({ getActorName: (type: string, id: string) => (type === "agent" && id === "agent-1" ? "Dr-设计师" : "Someone") }),
+}));
 vi.mock("../../platform/local-branches", () => ({
   canInspectLocalBranches: () => state.inspectable,
   listLocalBranches: vi.fn(),
@@ -84,6 +91,7 @@ beforeEach(() => {
   state.toastWarning.mockReset();
   state.toastSuccess.mockReset();
   state.toastInfo.mockReset();
+  state.createComment.mockReset();
 });
 
 describe("deliveredBranches", () => {
@@ -282,6 +290,66 @@ describe("IssueBranchesSection", () => {
         projectStrings.resources.branches_merge_failed_untracked.replace("{{files}}", "pricing.ts"),
       ),
     ).toBeInTheDocument();
+  });
+
+  // A merge this computer cannot finish is ordinary work for whoever is assigned.
+  // The offer only exists after a refusal: before that there is nothing to hand
+  // over, and the mention would be noise in the issue's history.
+  it("offers the assigned agent after a merge git could not finish", async () => {
+    state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
+    state.branches = {
+      ok: true,
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+    };
+    state.mergeBranch.mockResolvedValueOnce({
+      ok: false,
+      reason: "untracked_conflict",
+      message: "pricing.ts",
+    });
+    renderWithI18n(
+      <IssueBranchesSection issueId="issue-1" assigneeType="agent" assigneeId="agent-1" />,
+    );
+
+    const askName = projectStrings.resources.branches_ask_agent.replace("{{name}}", "Dr-设计师");
+    expect(screen.queryByRole("button", { name: askName })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge }));
+
+    const ask = await screen.findByRole("button", { name: askName });
+    fireEvent.click(ask);
+
+    await waitFor(() => expect(state.createComment).toHaveBeenCalled());
+    const content = String((state.createComment.mock.calls[0]?.[0] as { content: string }).content);
+    // The mention is what actually starts the run; the instruction is what it runs.
+    expect(content).toContain("mention://agent/agent-1");
+    expect(content).toContain("agent/eng-1/fix-pricing");
+    expect(content).toContain(
+      detail.branches_agent_instruction.replace("{{branch}}", "agent/eng-1/fix-pricing"),
+    );
+  });
+
+  // A human assignee (or nobody) has no agent to run the merge.
+  it("offers no agent when the issue is not assigned to one", async () => {
+    state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
+    state.branches = {
+      ok: true,
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+    };
+    state.mergeBranch.mockResolvedValueOnce({ ok: false, reason: "conflict" });
+    renderWithI18n(
+      <IssueBranchesSection issueId="issue-1" assigneeType="member" assigneeId="user-1" />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge }));
+
+    expect(
+      await screen.findByText(projectStrings.resources.branches_merge_failed_conflict),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: projectStrings.resources.branches_ask_agent.replace("{{name}}", "Someone"),
+      }),
+    ).not.toBeInTheDocument();
   });
 
   it("stays out of the sidebar when no run delivered a branch", () => {

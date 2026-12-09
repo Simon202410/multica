@@ -223,6 +223,7 @@
     "branches_merge_copied": "병합 명령을 복사했습니다",
     "branches_more": "{{count}}개 더",
     "branches_merge": "병합",
+    "branches_ask_agent": "{{name}}에게 해결 요청",
     "branches_merged": "{{branch}} 병합됨",
     "branches_merged_cleaned": "병합했습니다. 브랜치와 내용이 같은 추적하지 않는 파일은 정리했습니다",
     "branches_merged_already": "이미 병합되어 있습니다",

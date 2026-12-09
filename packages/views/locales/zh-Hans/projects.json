@@ -223,6 +223,7 @@
     "branches_merge_copied": "合并命令已复制",
     "branches_more": "还有 {{count}} 个",
     "branches_merge": "合并",
+    "branches_ask_agent": "让 {{name}} 解决",
     "branches_merged": "已合并 {{branch}}",
     "branches_merged_cleaned": "已合并；顺手清掉了和分支内容相同的未跟踪文件",
     "branches_merged_already": "已经在当前分支里",
