@@ -521,6 +521,7 @@
     "section_properties": "Propriétés",
     "section_parent_issue": "Tâche parente",
     "section_pull_requests": "Pull requests",
+    "section_branches": "Branches",
     "section_metadata": "Métadonnées",
     "sidebar_settings": {
       "open": "Personnaliser la barre latérale",

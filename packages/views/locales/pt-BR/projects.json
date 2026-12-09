@@ -219,6 +219,7 @@
     "branches_state_pending": "Sem merge",
     "branches_state_unknown": "Já aplicada",
     "branches_state_missing": "Não está neste computador",
+    "branches_state_elsewhere": "Pasta não está neste computador",
     "branches_upstream_merged": "Mesclado no remoto como #{{number}} — faça pull antes de mesclar aqui",
     "branches_copy_merge": "Copiar o comando de merge de {{branch}}",
     "branches_merge_copied": "Comando de merge copiado",

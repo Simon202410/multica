@@ -513,6 +513,7 @@
     "section_properties": "プロパティ",
     "section_parent_issue": "親タスク",
     "section_pull_requests": "Pull requests",
+    "section_branches": "ブランチ",
     "section_metadata": "メタデータ",
     "sidebar_settings": {
       "open": "サイドバーをカスタマイズ",

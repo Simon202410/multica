@@ -63,6 +63,12 @@ export const issuePullRequestSummariesOptions = (wsId: string) =>
     enabled: !!wsId,
   });
 
+/**
+ * How many branch names one merged-PR lookup may carry. The server refuses more,
+ * and a folder (or an issue) with more unmerged branches has a different problem.
+ */
+export const MERGED_BRANCH_LOOKUP_MAX = 100;
+
 /** Branch name -> the merged PR that carried it, newest merge winning. */
 export type MergedPullRequestBranchesByBranch = Readonly<
   Record<string, MergedPullRequestBranch>

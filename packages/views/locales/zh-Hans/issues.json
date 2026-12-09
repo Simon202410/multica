@@ -513,6 +513,7 @@
     "section_properties": "属性",
     "section_parent_issue": "父任务",
     "section_pull_requests": "Pull Request",
+    "section_branches": "分支",
     "section_metadata": "元数据",
     "sidebar_settings": {
       "open": "自定义侧边栏",

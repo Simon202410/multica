@@ -215,6 +215,7 @@
     "branches_state_pending": "未マージ",
     "branches_state_unknown": "マージ済み（履歴を書き換え）",
     "branches_state_missing": "このコンピューターにはありません",
+    "branches_state_elsewhere": "フォルダーがこのコンピューターにありません",
     "branches_upstream_merged": "リモートで #{{number}} としてマージ済み。ここでマージする前に pull してください",
     "branches_copy_merge": "{{branch}} のマージコマンドをコピー",
     "branches_merge_copied": "マージコマンドをコピーしました",

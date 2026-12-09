@@ -219,6 +219,7 @@
     "branches_state_pending": "Non fusionnée",
     "branches_state_unknown": "Déjà appliquée",
     "branches_state_missing": "Absente de cet ordinateur",
+    "branches_state_elsewhere": "Dossier absent de cet ordinateur",
     "branches_upstream_merged": "Fusionné en amont via #{{number}} — faites un pull avant de fusionner ici",
     "branches_copy_merge": "Copier la commande de fusion pour {{branch}}",
     "branches_merge_copied": "Commande de fusion copiée",

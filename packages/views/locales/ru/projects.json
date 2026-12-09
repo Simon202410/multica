@@ -227,6 +227,7 @@
     "branches_state_pending": "Не слито",
     "branches_state_unknown": "Уже применено",
     "branches_state_missing": "Нет на этом компьютере",
+    "branches_state_elsewhere": "Папки нет на этом компьютере",
     "branches_upstream_merged": "Уже слито в upstream как #{{number}} — сделайте pull, прежде чем сливать здесь",
     "branches_copy_merge": "Скопировать команду слияния для {{branch}}",
     "branches_merge_copied": "Команда слияния скопирована",

@@ -521,6 +521,7 @@
     "section_properties": "Propriedades",
     "section_parent_issue": "Tarefa principal",
     "section_pull_requests": "Pull requests",
+    "section_branches": "Branches",
     "section_metadata": "Metadados",
     "sidebar_settings": {
       "open": "Personalizar barra lateral",

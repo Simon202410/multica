@@ -489,6 +489,7 @@
     "section_properties": "Propiedades",
     "section_parent_issue": "Tarea principal",
     "section_pull_requests": "Pull requests",
+    "section_branches": "Ramas",
     "section_metadata": "Metadatos",
     "sidebar_settings": {
       "open": "Personalizar barra lateral",

@@ -219,6 +219,7 @@
     "branches_state_pending": "Sin fusionar",
     "branches_state_unknown": "Ya aplicada",
     "branches_state_missing": "No está en este ordenador",
+    "branches_state_elsewhere": "Carpeta no disponible en este equipo",
     "branches_upstream_merged": "Ya fusionado en el remoto como #{{number}}: haz pull antes de fusionar aquí",
     "branches_copy_merge": "Copiar el comando de fusión de {{branch}}",
     "branches_merge_copied": "Comando de fusión copiado",
