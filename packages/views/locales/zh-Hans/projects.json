@@ -207,7 +207,17 @@
     "toast_ref_update_failed": "分支更新失败",
     "ref_error_commit": "这是 commit，不是分支。需要指定某个版本时，请用 multica repo checkout --ref。",
     "ref_default_label": "默认分支",
-    "ref_running_note": "进行中的运行不受影响。"
+    "ref_running_note": "进行中的运行不受影响。",
+    "branches_badge_unmerged": "{{count}} 个未合入",
+    "branches_badge_unclear": "{{count}} 个待确认",
+    "branches_tooltip": "{{name}} 中交付的分支",
+    "branches_hint": "这些运行以分支形式交回工作，Multica 不会替你合并。",
+    "branches_state_pending": "未合入",
+    "branches_state_unknown": "已合入（历史被改写）",
+    "branches_state_missing": "本机没有此分支",
+    "branches_copy_merge": "复制 {{branch}} 的合并命令",
+    "branches_merge_copied": "合并命令已复制",
+    "branches_more": "还有 {{count}} 个"
   },
   "delete_dialog": {
     "offline_error": "当前处于离线状态，请联网后重试删除。",

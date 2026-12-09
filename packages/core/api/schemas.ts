@@ -1895,6 +1895,41 @@ export const ListProjectsResponseSchema = z.object({
   total: z.number().default(0),
 }).loose();
 
+// Delivered-branch observations. Every field is display-only, so each one
+// degrades on its own rather than costing the whole list: an unknown state word
+// from a newer server reads as `pending` (the conservative answer — it asks the
+// user to look), and a malformed row disappears instead of blanking the
+// folder's badge.
+export const ProjectBranchStateSchema = z
+  .enum(["pending", "merged", "missing", "unknown"])
+  .catch("pending");
+
+export const ProjectBranchSchema = z.object({
+  resource_id: z.string(),
+  branch: z.string(),
+  state: ProjectBranchStateSchema,
+  merged_into: z.string().optional().catch(undefined),
+  checked_at: z.string().optional().catch(undefined),
+  run_count: z.number().default(0).catch(0),
+  first_delivered_at: z.string().default("").catch(""),
+  last_delivered_at: z.string().default("").catch(""),
+  latest_task_id: z.string().optional().catch(undefined),
+}).loose();
+
+export const ListProjectBranchesResponseSchema = z.object({
+  // Per row, not per list: one branch with a shape this client cannot read
+  // must cost that branch its entry, not blank the folder's badge and with it
+  // the only place a forgotten merge is visible.
+  branches: z
+    .array(ProjectBranchSchema.nullable().catch(null))
+    .default([])
+    .catch([])
+    .transform((rows) =>
+      rows.filter((row): row is z.infer<typeof ProjectBranchSchema> => row !== null),
+    ),
+  total: z.number().default(0).catch(0),
+}).loose();
+
 export const ProjectProgressDetailSchema = z.object({
   progress: ProjectProgressSchema,
   by_assignee: z.array(z.object({

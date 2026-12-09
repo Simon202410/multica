@@ -211,7 +211,17 @@
     "toast_ref_update_failed": "Impossible de mettre à jour la branche",
     "ref_error_commit": "Ceci est un commit, pas une branche. Pour une révision précise, utilisez multica repo checkout --ref.",
     "ref_default_label": "Branche par défaut",
-    "ref_running_note": "Les exécutions déjà en cours ne sont pas affectées."
+    "ref_running_note": "Les exécutions déjà en cours ne sont pas affectées.",
+    "branches_badge_unmerged": "{{count}} non fusionnée(s)",
+    "branches_badge_unclear": "{{count}} à vérifier",
+    "branches_tooltip": "Branches livrées dans {{name}}",
+    "branches_hint": "Les exécutions rendent leur travail sous forme de branches. Rien ne les fusionne à votre place.",
+    "branches_state_pending": "Non fusionnée",
+    "branches_state_unknown": "Déjà appliquée",
+    "branches_state_missing": "Absente de cet ordinateur",
+    "branches_copy_merge": "Copier la commande de fusion pour {{branch}}",
+    "branches_merge_copied": "Commande de fusion copiée",
+    "branches_more": "+{{count}} autres"
   },
   "delete_dialog": {
     "offline_error": "Vous êtes hors ligne. Reconnectez-vous, puis réessayez la suppression.",

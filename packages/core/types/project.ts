@@ -289,3 +289,39 @@ export interface ListProjectResourcesResponse {
   resources: ProjectResource[];
   total: number;
 }
+
+/**
+ * Where one branch a run delivered stands, as observed by the computer that
+ * holds the repository.
+ *
+ * - `pending`: not contained in the branch it should join yet — the state a
+ *   forgotten merge shows up as.
+ * - `merged`: an ancestor of `merged_into`.
+ * - `missing`: that computer no longer has the branch (deleted, or the run
+ *   delivered it somewhere else).
+ * - `unknown`: the ref exists but ancestry cannot answer — a squash or rebase
+ *   merge rewrites the commits. The work is most likely already in.
+ */
+export type ProjectBranchState = "pending" | "merged" | "missing" | "unknown";
+
+/**
+ * One delivered branch in one local folder of a project. The same branch name
+ * means different things on different computers, so `resource_id` is part of
+ * the identity rather than a detail.
+ */
+export interface ProjectBranch {
+  resource_id: string;
+  branch: string;
+  state: ProjectBranchState;
+  merged_into?: string;
+  checked_at?: string;
+  run_count: number;
+  first_delivered_at: string;
+  last_delivered_at: string;
+  latest_task_id?: string;
+}
+
+export interface ListProjectBranchesResponse {
+  branches: ProjectBranch[];
+  total: number;
+}

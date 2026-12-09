@@ -211,7 +211,17 @@
     "toast_ref_update_failed": "Couldn't update the branch",
     "ref_error_commit": "That's a commit, not a branch. For a specific revision, use --ref with multica repo checkout.",
     "ref_default_label": "Default branch",
-    "ref_running_note": "Runs already in progress aren't affected."
+    "ref_running_note": "Runs already in progress aren't affected.",
+    "branches_badge_unmerged": "{{count}} unmerged",
+    "branches_badge_unclear": "{{count}} to check",
+    "branches_tooltip": "Branches delivered in {{name}}",
+    "branches_hint": "Runs handed their work back as branches. Nothing merges them for you.",
+    "branches_state_pending": "Not merged",
+    "branches_state_unknown": "Already applied",
+    "branches_state_missing": "Not on this computer",
+    "branches_copy_merge": "Copy merge command for {{branch}}",
+    "branches_merge_copied": "Merge command copied",
+    "branches_more": "+{{count}} more"
   },
   "delete_dialog": {
     "offline_error": "You're offline. Reconnect and try deleting again.",

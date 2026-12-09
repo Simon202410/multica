@@ -133,6 +133,16 @@ import { LocalDirModeDemo } from "@/components/demos/local-dir-mode-demo";
 中途失败的运行同样会报告它的分支：智能体的提交都在上面，没提交的部分按[不会静默丢东西](#nothing-is-silently-lost)里的方式保留。
 
 </Accordion>
+<Accordion title="漏掉的合并会显示在资源行上" id="unmerged-branches-are-visible">
+
+分支交回之后没有任何东西替你合并，所以"这条还没合"很容易被忘掉。项目 **资源** 面板里这个文件夹那一行会显示还有几条交回的分支没有合入，点开就是分支列表，每条都带一个复制 `git merge` 命令的按钮。合入之后它就从列表里消失。
+
+答案来自持有仓库的那台电脑：它的守护进程会定期检查每条分支是否已经包含在你当前分支或远端默认分支中，并把结果回写。刚合完可能要过几分钟才清掉；那台电脑离线时，这一行保持显示最后一次的结果。用 squash 或 rebase 合并的分支提交被改写过，会显示为已经应用，而不是未合入。
+
+只有 `worktree` 模式会交回分支，`in_place` 目录不会显示这一行。
+
+</Accordion>
+
 <Accordion title="后续对话接着上一轮继续" id="follow-ups-continue-the-branch">
 
 同一个任务的下一条评论会重新 check out 这个分支，智能体站在自己刚交付的成果上继续做，不会从 `HEAD` 重新开始、把上一轮的改动落在另一个分支上。只有你在上一轮之后改动的部分会被重放上去，其余部分分支里已经有了。把分支 merge 掉之后，下一轮又会从你的 `HEAD` 重新开始。

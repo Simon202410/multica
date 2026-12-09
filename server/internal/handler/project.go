@@ -951,6 +951,12 @@ func (h *Handler) DeleteProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to delete project subscribers")
 		return
 	}
+	// Branch observations have no cascading foreign key (repository database
+	// rules), and they point at a project that is about to stop existing.
+	if _, err := qtx.DeleteProjectBranchStatusesForProject(r.Context(), project.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to delete project branch statuses")
+		return
+	}
 	if err := qtx.DeleteProject(r.Context(), db.DeleteProjectParams{
 		ID:          project.ID,
 		WorkspaceID: project.WorkspaceID,

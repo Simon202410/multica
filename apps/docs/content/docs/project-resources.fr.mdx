@@ -132,6 +132,16 @@ Une branche par tâche plutôt qu'une par exécution : `agent/<agent>/<issue>` (
 Une exécution qui a échoué en cours de route indique tout de même sa branche : les commits de l'agent s'y trouvent, et ce qu'il a laissé non commité est conservé comme décrit dans [Rien n'est perdu en silence](#nothing-is-silently-lost).
 
 </Accordion>
+<Accordion title="Une branche oubliée apparaît sur la ligne du dossier" id="unmerged-branches-are-visible">
+
+Rien ne fusionne une branche livrée à votre place : « celle-ci n'est toujours pas fusionnée » se perd facilement de vue. La ligne du dossier dans **Ressources** du projet indique combien de branches livrées ne sont pas encore fusionnées ; en l'ouvrant, vous obtenez la liste et un bouton qui copie la commande `git merge` de chacune. Une branche disparaît de cette liste une fois fusionnée.
+
+La réponse vient de l'ordinateur qui détient le dépôt : son démon vérifie régulièrement si chaque branche est contenue dans votre branche courante ou dans la branche par défaut du dépôt distant, puis renvoie le résultat. Une fusion que vous venez de faire peut mettre quelques minutes à disparaître, et tant que cet ordinateur est hors ligne, la ligne garde la dernière réponse reçue. Une branche fusionnée par squash ou rebase a des commits réécrits et apparaît comme déjà appliquée plutôt que non fusionnée.
+
+Seul le mode `worktree` livre des branches ; un dossier `in_place` n'affiche jamais cette ligne.
+
+</Accordion>
+
 <Accordion title="Une suite reprend là où la dernière exécution s'est arrêtée" id="follow-ups-continue-the-branch">
 
 Le commentaire suivant sur la même tâche récupère de nouveau cette branche : l'agent repart du travail qu'il vient de livrer, au lieu de partir de `HEAD` avec ses propres modifications laissées de côté sur une autre branche. Seul ce que vous avez modifié dans votre propre répertoire depuis la dernière exécution est rejoué par-dessus ; la branche contient déjà le reste. Une fois la branche fusionnée, l'exécution suivante repart de votre `HEAD`.

@@ -132,6 +132,16 @@ There is one branch per issue rather than one per run: `agent/<agent>/<issue>` (
 A run that failed partway still reports its branch: the agent's commits are on it, and what it left uncommitted is kept as described in [Nothing is silently dropped](#nothing-is-silently-lost).
 
 </Accordion>
+<Accordion title="A branch you forgot to merge shows on the folder row" id="unmerged-branches-are-visible">
+
+Nothing merges a delivered branch for you, so "this one still isn't merged" is easy to lose track of. The folder's row in the project's **Resources** says how many delivered branches are not merged yet; opening it lists them, with a button that copies a `git merge` command for each. A branch disappears from that list once it is merged.
+
+The answer comes from the computer that holds the repository: its daemon periodically checks whether each branch is contained in your current branch or in the remote's default branch, and reports what it found. A merge you just made can take a few minutes to clear, and while that computer is offline the row keeps showing the last answer it gave. A branch you merged with squash or rebase has rewritten commits and reads as already applied rather than unmerged.
+
+Only `worktree` delivers branches. An `in_place` folder never shows this.
+
+</Accordion>
+
 <Accordion title="A follow-up continues where the last run stopped" id="follow-ups-continue-the-branch">
 
 The next comment on the same issue checks that branch out again, so the agent is standing on the work it just delivered instead of starting from `HEAD` with its own changes stranded on another branch. Only what you changed in your own directory since the last run is replayed on top; the branch already carries the rest. Merge the branch and the next run starts from your `HEAD` again.

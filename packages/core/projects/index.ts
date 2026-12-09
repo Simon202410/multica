@@ -34,6 +34,7 @@ export {
 export {
   projectResourceKeys,
   projectResourcesOptions,
+  projectBranchesOptions,
   useCreateProjectResource,
   useUpdateProjectResource,
   useDeleteProjectResource,

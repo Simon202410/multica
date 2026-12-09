@@ -132,6 +132,16 @@ Há uma branch por tarefa, e não uma por execução: `agent/<agent>/<issue>` (u
 Uma execução que falhou no meio do caminho ainda relata sua branch: os commits do agente estão nela, e o que ficou sem commit é preservado conforme descrito em [Nada é descartado silenciosamente](#nothing-is-silently-lost).
 
 </Accordion>
+<Accordion title="Uma branch esquecida aparece na linha da pasta" id="unmerged-branches-are-visible">
+
+Nada faz o merge de uma branch entregue por você, então «esta ainda não foi mesclada» se perde fácil. A linha da pasta em **Recursos** do projeto mostra quantas branches entregues ainda não foram mescladas; ao abrir, você vê a lista e um botão que copia o comando `git merge` de cada uma. A branch sai da lista assim que é mesclada.
+
+A resposta vem do computador que tem o repositório: o daemon dele verifica periodicamente se cada branch está contida na sua branch atual ou na branch padrão do remoto, e devolve o resultado. Um merge recém-feito pode levar alguns minutos para sumir, e enquanto esse computador estiver offline a linha mantém a última resposta. Uma branch mesclada com squash ou rebase tem os commits reescritos e aparece como já aplicada, não como não mesclada.
+
+Só o modo `worktree` entrega branches; uma pasta `in_place` nunca mostra essa linha.
+
+</Accordion>
+
 <Accordion title="Uma continuação retoma de onde a última execução parou" id="follow-ups-continue-the-branch">
 
 O próximo comentário na mesma tarefa faz checkout dessa mesma branch novamente, para que o agente parta do trabalho que acabou de entregar em vez de recomeçar do `HEAD` deixando as próprias alterações isoladas em outra branch. Apenas o que você alterou no seu diretório desde a última execução é reproduzido por cima; a branch já carrega o restante. Faça merge da branch e a execução seguinte volta a partir do seu `HEAD`.

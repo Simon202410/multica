@@ -207,7 +207,17 @@
     "toast_ref_update_failed": "ブランチを更新できませんでした",
     "ref_error_commit": "これはコミットで、ブランチではありません。特定のリビジョンが必要なら multica repo checkout --ref を使ってください。",
     "ref_default_label": "デフォルトブランチ",
-    "ref_running_note": "すでに進行中の実行には影響しません。"
+    "ref_running_note": "すでに進行中の実行には影響しません。",
+    "branches_badge_unmerged": "未マージ {{count}} 件",
+    "branches_badge_unclear": "要確認 {{count}} 件",
+    "branches_tooltip": "{{name}} で受け取ったブランチ",
+    "branches_hint": "実行はブランチとして作業を返します。マージは自動では行われません。",
+    "branches_state_pending": "未マージ",
+    "branches_state_unknown": "マージ済み（履歴を書き換え）",
+    "branches_state_missing": "このコンピューターにはありません",
+    "branches_copy_merge": "{{branch}} のマージコマンドをコピー",
+    "branches_merge_copied": "マージコマンドをコピーしました",
+    "branches_more": "他 {{count}} 件"
   },
   "delete_dialog": {
     "offline_error": "オフラインです。接続を回復してから、もう一度削除してください。",

@@ -2286,6 +2286,9 @@ func (d *Daemon) run(ctx context.Context, healthLn net.Listener) error {
 	go d.gcLoop(ctx)
 	go d.autoUpdateLoop(ctx)
 	go d.tokenRenewalLoop(ctx)
+	// Whether a delivered branch was ever merged is only observable from the
+	// machine holding the repository, so the daemon polls and reports it.
+	go d.branchStatusLoop(ctx)
 	go d.environments.run(ctx)
 
 	// Preflight succeeded and the background loops are up: the daemon has

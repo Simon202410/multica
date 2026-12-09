@@ -219,7 +219,17 @@
     "toast_ref_update_failed": "Не удалось обновить ветку",
     "ref_error_commit": "Это коммит, а не ветка. Для конкретной ревизии используйте --ref в multica repo checkout.",
     "ref_default_label": "Ветка по умолчанию",
-    "ref_running_note": "Уже выполняющиеся запуски не затрагиваются."
+    "ref_running_note": "Уже выполняющиеся запуски не затрагиваются.",
+    "branches_badge_unmerged": "не слито: {{count}}",
+    "branches_badge_unclear": "проверить: {{count}}",
+    "branches_tooltip": "Ветки, полученные в {{name}}",
+    "branches_hint": "Запуски возвращают работу ветками. Слияние не выполняется автоматически.",
+    "branches_state_pending": "Не слито",
+    "branches_state_unknown": "Уже применено",
+    "branches_state_missing": "Нет на этом компьютере",
+    "branches_copy_merge": "Скопировать команду слияния для {{branch}}",
+    "branches_merge_copied": "Команда слияния скопирована",
+    "branches_more": "ещё {{count}}"
   },
   "delete_dialog": {
     "title": "Удалить проект",

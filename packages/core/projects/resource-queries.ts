@@ -10,7 +10,26 @@ import type {
 export const projectResourceKeys = {
   list: (wsId: string, projectId: string) =>
     [...projectKeys.detail(wsId, projectId), "resources"] as const,
+  branches: (wsId: string, projectId: string) =>
+    [...projectKeys.detail(wsId, projectId), "branches"] as const,
 };
+
+/**
+ * Branches the project's runs delivered, with the merged-ness each computer
+ * reported. Only the computer holding a folder can answer that, so a branch can
+ * stay `pending` here until a daemon has looked; the surface that renders it
+ * must not imply it is definitely unmerged.
+ */
+export function projectBranchesOptions(wsId: string, projectId: string) {
+  return queryOptions({
+    queryKey: projectResourceKeys.branches(wsId, projectId),
+    queryFn: () => api.listProjectBranches(projectId),
+    select: (data) => data.branches,
+    // The answer only changes when a daemon reports, minutes apart; refetching
+    // on every window focus would add nothing the user could act on.
+    staleTime: 60_000,
+  });
+}
 
 export function projectResourcesOptions(wsId: string, projectId: string) {
   return queryOptions({
@@ -103,6 +122,10 @@ export function useDeleteProjectResource(wsId: string, projectId: string) {
     onSettled: () => {
       qc.invalidateQueries({
         queryKey: projectResourceKeys.list(wsId, projectId),
+      });
+      // The server drops that folder's branch observations along with it.
+      qc.invalidateQueries({
+        queryKey: projectResourceKeys.branches(wsId, projectId),
       });
     },
   });

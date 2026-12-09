@@ -1827,6 +1827,18 @@ type Project struct {
 	FolderID       pgtype.UUID        `json:"folder_id"`
 }
 
+type ProjectBranchStatus struct {
+	ID                pgtype.UUID        `json:"id"`
+	WorkspaceID       pgtype.UUID        `json:"workspace_id"`
+	ProjectID         pgtype.UUID        `json:"project_id"`
+	ProjectResourceID pgtype.UUID        `json:"project_resource_id"`
+	Branch            string             `json:"branch"`
+	State             string             `json:"state"`
+	MergedInto        pgtype.Text        `json:"merged_into"`
+	CheckedAt         pgtype.Timestamptz `json:"checked_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+}
+
 type ProjectFolder struct {
 	ID          pgtype.UUID        `json:"id"`
 	WorkspaceID pgtype.UUID        `json:"workspace_id"`

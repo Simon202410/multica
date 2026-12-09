@@ -211,7 +211,17 @@
     "toast_ref_update_failed": "Não foi possível atualizar a branch",
     "ref_error_commit": "Isso é um commit, não uma branch. Para uma revisão específica, use --ref com multica repo checkout.",
     "ref_default_label": "Branch padrão",
-    "ref_running_note": "Execuções já em andamento não são afetadas."
+    "ref_running_note": "Execuções já em andamento não são afetadas.",
+    "branches_badge_unmerged": "{{count}} sem merge",
+    "branches_badge_unclear": "{{count}} para verificar",
+    "branches_tooltip": "Branches entregues em {{name}}",
+    "branches_hint": "As execuções devolvem o trabalho como branches. Nada faz o merge por você.",
+    "branches_state_pending": "Sem merge",
+    "branches_state_unknown": "Já aplicada",
+    "branches_state_missing": "Não está neste computador",
+    "branches_copy_merge": "Copiar o comando de merge de {{branch}}",
+    "branches_merge_copied": "Comando de merge copiado",
+    "branches_more": "+{{count}} mais"
   },
   "delete_dialog": {
     "offline_error": "Você está offline. Reconecte-se e tente excluir novamente.",

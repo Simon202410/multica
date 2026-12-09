@@ -818,6 +818,9 @@ deleted_project_subscribers AS (
 ),
 deleted_project_folders AS (
     DELETE FROM project_folder WHERE project_folder.workspace_id = $1
+),
+deleted_project_branch_statuses AS (
+    DELETE FROM project_branch_status WHERE project_branch_status.workspace_id = $1
 )
 DELETE FROM project WHERE project.workspace_id = $1;
 

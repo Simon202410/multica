@@ -19,6 +19,7 @@ import {
 } from "@multica/ui/icons";
 import { toast } from "sonner";
 import {
+  projectBranchesOptions,
   projectResourcesOptions,
   useCreateProjectResource,
   useDeleteProjectResource,
@@ -32,6 +33,7 @@ import type {
   GithubRepoResourceRef,
   LocalDirectoryExecutionMode,
   LocalDirectoryResourceRef,
+  ProjectBranch,
   ProjectResource,
 } from "@multica/core/types";
 import {
@@ -203,6 +205,20 @@ export function ProjectResourcesSection({
   const serverValidatesWorktree = useConfigStore(
     (state) => state.localWorktreeSupported,
   );
+  // Only folders can deliver branches, so a project without one never asks.
+  const { data: branches = [] } = useQuery({
+    ...projectBranchesOptions(wsId, projectId),
+    enabled: folders.length > 0,
+  });
+  const branchesByResource = useMemo(() => {
+    const byResource = new Map<string, ProjectBranch[]>();
+    for (const branch of branches) {
+      const list = byResource.get(branch.resource_id);
+      if (list) list.push(branch);
+      else byResource.set(branch.resource_id, [branch]);
+    }
+    return byResource;
+  }, [branches]);
   // Machine names and liveness come from the runtimes each daemon registers,
   // titled the same way as the runtimes page.
   const machines = useMemo(
@@ -272,6 +288,7 @@ export function ProjectResourcesSection({
             <LocalFolderRow
               key={folder.id}
               resource={folder}
+              branches={branchesByResource.get(folder.id)}
               current={isCurrent(folder)}
               currentMachineTitle={currentMachineTitle}
               machine={machines.find((m) => m.daemonId === folder.resource_ref.daemon_id)}
@@ -734,10 +751,13 @@ function LocalFolderRow({
   current,
   currentMachineTitle,
   machine,
+  branches,
   serverValidatesWorktree,
   readOnly,
 }: {
   resource: LocalDirectoryResource;
+  /** Delivered branches, with where this computer last saw each one stand. */
+  branches?: ProjectBranch[];
   current: boolean;
   currentMachineTitle?: string;
   machine?: RuntimeMachine;
@@ -777,11 +797,14 @@ function LocalFolderRow({
         </Tooltip>
       }
       chip={
-        <ExecutionModeChip
-          resource={resource}
-          serverValidatesWorktree={serverValidatesWorktree}
-          readOnly={readOnly}
-        />
+        <>
+          <ExecutionModeChip
+            resource={resource}
+            serverValidatesWorktree={serverValidatesWorktree}
+            readOnly={readOnly}
+          />
+          <BranchStatusChip branches={branches} folderName={display} />
+        </>
       }
       aside={
         <>
@@ -1241,6 +1264,112 @@ function ExecutionModeChip({
         {error && <InlineError message={error} />}
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** More than this and the popover becomes a scrollable wall; the rest is a count. */
+const BRANCH_CHIP_MAX_ROWS = 12;
+
+/**
+ * "Some runs delivered branches and nobody merged them" — shown on the folder
+ * row, where the user already is when they think about that folder.
+ *
+ * Only branches the computer has looked at and cannot place in the folder's own
+ * branch count as outstanding. A branch it has not checked yet is `pending` by
+ * definition, and that is deliberate: the alternative is a silently empty
+ * badge, and a merge nobody remembers doing is exactly the failure this exists
+ * to catch. Merged branches never appear.
+ */
+function BranchStatusChip({
+  branches,
+  folderName,
+}: {
+  branches?: ProjectBranch[];
+  folderName: string;
+}) {
+  const { t } = useT("projects");
+  const [open, setOpen] = useState(false);
+  const unmerged = (branches ?? []).filter((b) => b.state === "pending");
+  // Not outstanding, but not provably merged either: a squash merge, or a
+  // branch this computer does not have. They ride along only when the popover
+  // is already open for a real one.
+  const unclear = (branches ?? []).filter(
+    (b) => b.state === "unknown" || b.state === "missing",
+  );
+  const listed = [...unmerged, ...unclear];
+  if (listed.length === 0) return null;
+
+  const visible = listed.slice(0, BRANCH_CHIP_MAX_ROWS);
+  const hidden = listed.length - visible.length;
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <TooltipHint label={t(($) => $.resources.branches_tooltip, { name: folderName })}>
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              className={cn(
+                chipClassName,
+                unmerged.length > 0 ? "text-warning" : "text-muted-foreground",
+              )}
+            >
+              <GitBranch className="size-3 shrink-0" />
+              {unmerged.length > 0
+                ? t(($) => $.resources.branches_badge_unmerged, { count: unmerged.length })
+                : t(($) => $.resources.branches_badge_unclear, { count: listed.length })}
+            </button>
+          }
+        />
+      </TooltipHint>
+      <PopoverContent align="start" className="w-96 gap-2 p-2">
+        <p className="px-1 text-caption text-muted-foreground">
+          {t(($) => $.resources.branches_hint)}
+        </p>
+        <ul className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
+          {visible.map((branch) => (
+            <BranchRow key={branch.branch} branch={branch} />
+          ))}
+        </ul>
+        {hidden > 0 && (
+          <p className="px-1 text-caption text-muted-foreground">
+            {t(($) => $.resources.branches_more, { count: hidden })}
+          </p>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function BranchRow({ branch }: { branch: ProjectBranch }) {
+  const { t } = useT("projects");
+  const copyMerge = async () => {
+    // Enough to run by hand in the folder; Multica does not merge on its own.
+    if (await copyText(`git merge ${branch.branch}`)) {
+      toast.success(t(($) => $.resources.branches_merge_copied));
+    }
+  };
+  return (
+    <li className="flex items-center gap-2 rounded-sm px-1 py-1 hover:bg-surface-selected">
+      <span className="min-w-0 flex-1 truncate font-mono text-caption">{branch.branch}</span>
+      <span className="shrink-0 text-micro text-muted-foreground">
+        {branch.state === "pending"
+          ? t(($) => $.resources.branches_state_pending)
+          : branch.state === "unknown"
+            ? t(($) => $.resources.branches_state_unknown)
+            : t(($) => $.resources.branches_state_missing)}
+      </span>
+      {branch.state === "pending" && (
+        <IconButton
+          label={t(($) => $.resources.branches_copy_merge, { branch: branch.branch })}
+          size="icon-xs"
+          className="text-muted-foreground"
+          onClick={() => void copyMerge()}
+        >
+          <Copy />
+        </IconButton>
+      )}
+    </li>
   );
 }
 

@@ -779,6 +779,37 @@ func (c *Client) ReportTaskContextReceipt(ctx context.Context, taskID string, re
 	}, nil)
 }
 
+// BranchCheckTarget is one delivered branch the server wants observed, in a
+// directory it has pinned to this daemon.
+type BranchCheckTarget struct {
+	ProjectID         string `json:"project_id"`
+	ProjectResourceID string `json:"project_resource_id"`
+	WorkspaceID       string `json:"workspace_id"`
+	RepoPath          string `json:"repo_path"`
+	Branch            string `json:"branch"`
+}
+
+// ListPendingBranchChecks fetches the branches due for a merged-ness check.
+// The server decides what is due; the daemon only reports what it sees.
+func (c *Client) ListPendingBranchChecks(ctx context.Context, limit int) ([]BranchCheckTarget, error) {
+	var resp struct {
+		Targets []BranchCheckTarget `json:"targets"`
+	}
+	path := fmt.Sprintf("/api/daemon/branch-checks/pending?limit=%d", limit)
+	if err := c.getJSON(ctx, path, &resp); err != nil {
+		return nil, err
+	}
+	return resp.Targets, nil
+}
+
+// ReportBranchChecks posts the observations collected for one poll.
+func (c *Client) ReportBranchChecks(ctx context.Context, checks []BranchCheckResult) error {
+	if len(checks) == 0 {
+		return nil
+	}
+	return c.postJSON(ctx, "/api/daemon/branch-checks", map[string]any{"checks": checks}, nil)
+}
+
 // ReportTaskRateLimits posts the subscription rate-limit snapshot the agent
 // CLI reported while running the task; the server keeps the newest one as the
 // state of the task's runtime.

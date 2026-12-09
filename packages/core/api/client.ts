@@ -165,6 +165,7 @@ import type {
   CreateProjectResourceRequest,
   UpdateProjectResourceRequest,
   ListProjectResourcesResponse,
+  ListProjectBranchesResponse,
   Label,
   IssueProperty,
   IssuePropertyValue,
@@ -443,6 +444,7 @@ import {
   ListPrivateProjectsResponseSchema,
   ProjectSubscriptionSchema,
   ListProjectsResponseSchema,
+  ListProjectBranchesResponseSchema,
   EMPTY_PROJECT,
   EMPTY_LIST_PROJECTS_RESPONSE,
   SearchProjectsResponseSchema,
@@ -5216,6 +5218,18 @@ export class ApiClient {
     projectId: string,
   ): Promise<ListProjectResourcesResponse> {
     return this.fetch(`/api/projects/${projectId}/resources`);
+  }
+
+  // Branches the project's runs delivered, with where each one stands in each
+  // local folder. Older servers have no such endpoint; the caller renders an
+  // empty list for that project rather than failing the page.
+  async listProjectBranches(
+    projectId: string,
+  ): Promise<ListProjectBranchesResponse> {
+    const raw = await this.fetch<unknown>(`/api/projects/${projectId}/branches`);
+    return parseWithFallback(raw, ListProjectBranchesResponseSchema, { branches: [], total: 0 }, {
+      endpoint: "GET /api/projects/:id/branches",
+    });
   }
 
   async createProjectResource(

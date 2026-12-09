@@ -211,7 +211,17 @@
     "toast_ref_update_failed": "No se ha podido actualizar la rama",
     "ref_error_commit": "Eso es un commit, no una rama. Para una revisión concreta, usa --ref con multica repo checkout.",
     "ref_default_label": "Rama por defecto",
-    "ref_running_note": "Las ejecuciones ya en curso no se ven afectadas."
+    "ref_running_note": "Las ejecuciones ya en curso no se ven afectadas.",
+    "branches_badge_unmerged": "{{count}} sin fusionar",
+    "branches_badge_unclear": "{{count}} por revisar",
+    "branches_tooltip": "Ramas entregadas en {{name}}",
+    "branches_hint": "Las ejecuciones devuelven su trabajo como ramas. Nada las fusiona por ti.",
+    "branches_state_pending": "Sin fusionar",
+    "branches_state_unknown": "Ya aplicada",
+    "branches_state_missing": "No está en este ordenador",
+    "branches_copy_merge": "Copiar el comando de fusión de {{branch}}",
+    "branches_merge_copied": "Comando de fusión copiado",
+    "branches_more": "+{{count}} más"
   },
   "delete_dialog": {
     "offline_error": "Estás sin conexión. Vuelve a conectarte e intenta eliminar de nuevo.",

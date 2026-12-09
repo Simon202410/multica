@@ -7,6 +7,7 @@ import en from "../../locales/en/projects.json";
 
 const state = vi.hoisted(() => ({
   resources: [] as unknown[],
+  branches: [] as unknown[],
   runtimes: [] as unknown[],
   desktop: true,
   daemon: { daemonId: "daemon-1" as string | null, deviceName: "MacBook" as string | null, running: true },
@@ -39,6 +40,23 @@ function folder(id: string, daemonId: string, overrides: Record<string, unknown>
   };
 }
 
+function deliveredBranch(
+  resourceId: string,
+  name: string,
+  branchState: string,
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    resource_id: resourceId,
+    branch: name,
+    state: branchState,
+    run_count: 1,
+    first_delivered_at: new Date(NOW - 3_600_000).toISOString(),
+    last_delivered_at: new Date(NOW - 3_600_000).toISOString(),
+    ...overrides,
+  };
+}
+
 function runtime(daemonId: string, host: string, status: "online" | "offline") {
   return {
     id: `rt-${daemonId}`,
@@ -63,6 +81,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: (options: { queryKey?: unknown[] }) => {
     const key = options?.queryKey?.[0];
     if (key === "project-resources") return { data: state.resources };
+    if (key === "project-branches") return { data: state.branches };
     if (key === "runtimes") return { data: state.runtimes };
     return { data: [] };
   },
@@ -71,6 +90,7 @@ vi.mock("@tanstack/react-query", () => ({
 
 vi.mock("@multica/core/projects", () => ({
   projectResourcesOptions: () => ({ queryKey: ["project-resources"], queryFn: vi.fn() }),
+  projectBranchesOptions: () => ({ queryKey: ["project-branches"], queryFn: vi.fn() }),
   useCreateProjectResource: () => ({ mutateAsync: state.createMock, isPending: false }),
   useUpdateProjectResource: () => ({ mutateAsync: state.updateMock }),
   useDeleteProjectResource: () => ({ mutateAsync: vi.fn() }),
@@ -130,6 +150,7 @@ async function openRowMenu(name: string) {
 
 beforeEach(() => {
   state.resources = [];
+  state.branches = [];
   state.runtimes = [];
   state.desktop = true;
   state.daemon = { daemonId: "daemon-1", deviceName: "MacBook", running: true };
@@ -361,6 +382,65 @@ describe("ProjectResourcesSection — local folders", () => {
         },
       }),
     );
+  });
+
+  // The failure this exists for: a run handed its work back as a branch and
+  // nobody merged it. The folder row is where the user already looks.
+  it("says how many delivered branches are still unmerged", () => {
+    state.resources = [folder("game-client", "daemon-1")];
+    state.branches = [
+      deliveredBranch("game-client", "agent/x/fix-pricing", "pending"),
+      deliveredBranch("game-client", "agent/x/shipped", "merged", { merged_into: "main" }),
+    ];
+    renderWithI18n(<ProjectResourcesSection projectId="p1" />);
+
+    expect(
+      screen.getByRole("button", {
+        name: strings.branches_badge_unmerged.replace("{{count}}", "1"),
+      }),
+    ).toBeInTheDocument();
+  });
+
+  // A merged branch is not work; listing it would train people to ignore the
+  // badge.
+  it("lists only the branches that still need merging, with a copyable command", async () => {
+    state.resources = [folder("game-client", "daemon-1")];
+    state.branches = [
+      deliveredBranch("game-client", "agent/x/fix-pricing", "pending"),
+      deliveredBranch("game-client", "agent/x/shipped", "merged", { merged_into: "main" }),
+    ];
+    renderWithI18n(<ProjectResourcesSection projectId="p1" />);
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: strings.branches_badge_unmerged.replace("{{count}}", "1"),
+      }),
+    );
+
+    expect(await screen.findByText("agent/x/fix-pricing")).toBeInTheDocument();
+    expect(screen.queryByText("agent/x/shipped")).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: strings.branches_copy_merge.replace("{{branch}}", "agent/x/fix-pricing"),
+      }),
+    );
+    await waitFor(() =>
+      expect(state.copyText).toHaveBeenCalledWith("git merge agent/x/fix-pricing"),
+    );
+  });
+
+  // A branch delivered on another computer is not this folder's work.
+  it("does not count branches delivered in another folder", () => {
+    state.resources = [folder("game-client", "daemon-1")];
+    state.branches = [deliveredBranch("another-folder", "agent/x/fix-pricing", "pending")];
+    renderWithI18n(<ProjectResourcesSection projectId="p1" />);
+
+    expect(
+      screen.queryByRole("button", {
+        name: strings.branches_badge_unmerged.replace("{{count}}", "1"),
+      }),
+    ).not.toBeInTheDocument();
   });
 
   // The likely failure is the server's daemon-version gate; a toast alone
