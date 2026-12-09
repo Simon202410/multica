@@ -173,3 +173,14 @@ Edit `EXPO_PUBLIC_API_URL` in `.env.staging`, `.env.production.local`, or `.env.
 - For an installed **Release build**: re-run the `ios:mobile:device:staging:release` command — the value is baked into the embedded bundle at build time.
 
 For local backend testing, use your Mac's LAN IP (`ipconfig getifaddr en0`), not `localhost`.
+
+## Demo account for app store review
+
+Reviewers cannot receive the email code, so a review build can carry a pre-issued token for one dedicated account. Set `EXPO_PUBLIC_DEMO_ACCOUNT_TOKEN` in `.env.production.local` (or `.env.staging`) and rebuild the Release variant: the login screen then shows "Continue with demo account", which signs in with that token instead of the email code. Leave the variable unset for normal builds — the entry point does not render at all.
+
+Get the token by signing in as the demo account and copying `token` from the `POST /api/auth/verify-code` response. Two constraints matter:
+
+- The token is inlined into the JS bundle, so anyone who downloads the app can extract it. Use a standalone account that only holds demo data, never a real teammate's account, and keep it in a single workspace so the reviewer lands on content right after signing in.
+- It expires after `AUTH_TOKEN_TTL` (default 30 days); once it does, the entry fails with the regular "couldn't sign in" message. Re-issue the token before each store submission and before asking for a re-review.
+
+The backend needs no change: the token is a normal session credential, and the account's own permissions define what the reviewer can see.

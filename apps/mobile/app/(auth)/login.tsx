@@ -7,15 +7,17 @@ import { Text } from "@/components/ui/text";
 import { TextField } from "@/components/ui/text-field";
 import { Button } from "@/components/ui/button";
 import { MulticaLogo } from "@/components/brand/multica-logo";
-import { useAuthStore } from "@/data/auth-store";
+import { hasDemoAccount, useAuthStore } from "@/data/auth-store";
 import { i18n, useT } from "@/lib/i18n";
 import { mapAuthError } from "@/lib/auth-error";
 
 export default function Login() {
   const { t } = useT("auth");
   const sendCode = useAuthStore((s) => s.sendCode);
+  const continueAsDemo = useAuthStore((s) => s.continueAsDemo);
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [demoSubmitting, setDemoSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const onSubmit = async () => {
@@ -32,6 +34,22 @@ export default function Login() {
       setError(mapAuthError(err, t("login.send_failed"), (key) => i18n.t(`auth:${key}`)));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const onDemoSignIn = async () => {
+    void Haptics.selectionAsync();
+    setDemoSubmitting(true);
+    setError(null);
+    try {
+      await continueAsDemo();
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.replace("/");
+    } catch (err) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      setError(mapAuthError(err, t("login.demo_failed"), (key) => i18n.t(`auth:${key}`)));
+    } finally {
+      setDemoSubmitting(false);
     }
   };
 
@@ -80,6 +98,19 @@ export default function Login() {
           >
             <Text>{submitting ? t("login.sending") : t("login.send_code")}</Text>
           </Button>
+
+          {hasDemoAccount ? (
+            <Button
+              variant="ghost"
+              size="lg"
+              disabled={submitting || demoSubmitting}
+              onPress={onDemoSignIn}
+            >
+              <Text>
+                {demoSubmitting ? t("login.demo_signing_in") : t("login.demo_signin")}
+              </Text>
+            </Button>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

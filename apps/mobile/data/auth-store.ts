@@ -22,11 +22,23 @@ interface AuthState {
   initialize: () => Promise<void>;
   sendCode: (email: string) => Promise<void>;
   verifyCode: (email: string, code: string) => Promise<User>;
+  /** Sign in with the build-time demo credential (review builds only). */
+  continueAsDemo: () => Promise<User>;
   logout: () => Promise<void>;
   /** Overwrite the in-memory user — call after PATCH /api/me so name/avatar
    *  edits land without a refetch. Server response is the source of truth. */
   setUser: (user: User) => void;
 }
+
+/**
+ * Review builds only: a pre-issued token for a dedicated demo account, so a
+ * store reviewer can enter the app without receiving an email code. It is baked
+ * into the bundle at build time from EXPO_PUBLIC_DEMO_ACCOUNT_TOKEN and stays
+ * empty in normal builds, which keeps the entry point hidden.
+ */
+const DEMO_ACCOUNT_TOKEN = (process.env.EXPO_PUBLIC_DEMO_ACCOUNT_TOKEN ?? "").trim();
+
+export const hasDemoAccount = DEMO_ACCOUNT_TOKEN.length > 0;
 
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
@@ -74,6 +86,26 @@ export const useAuthStore = create<AuthState>((set) => ({
     invalidateSessionEpoch();
     await setToken(token);
     api.setToken(token);
+    set({ user });
+    return user;
+  },
+
+  continueAsDemo: async () => {
+    if (!DEMO_ACCOUNT_TOKEN) {
+      throw new Error("demo account is not configured for this build");
+    }
+    // Verify the baked-in credential before persisting it, so an expired token
+    // leaves the device signed out instead of storing a dead session.
+    api.setToken(DEMO_ACCOUNT_TOKEN);
+    let user: User;
+    try {
+      user = await api.getMe();
+    } catch (err) {
+      api.setToken(null);
+      throw err;
+    }
+    invalidateSessionEpoch();
+    await setToken(DEMO_ACCOUNT_TOKEN);
     set({ user });
     return user;
   },
