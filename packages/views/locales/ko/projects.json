@@ -231,6 +231,7 @@
     "branches_merging": "병합 중…",
     "branches_merge_failed_detached": "이 폴더가 브랜치 위에 있지 않습니다. 브랜치를 체크아웃한 뒤 다시 병합하세요.",
     "branches_merge_failed_untracked": "다음 파일이 이미 있고 내용이 브랜치와 다릅니다: {{files}}. 옮기거나 삭제한 뒤 다시 병합하세요.",
+    "branches_merge_failed_untracked_more": "방해가 되는 파일이 {{count}}개 더 있습니다.",
     "branches_merge_failed_conflict": "병합이 충돌해 취소했습니다. 폴더는 이전과 똑같습니다.",
     "branches_merge_failed_missing": "이 폴더에 해당 브랜치가 더 이상 없습니다.",
     "branches_merge_failed_busy": "실행이 이 폴더를 사용 중입니다. 끝난 뒤 다시 시도하세요.",

@@ -38,6 +38,8 @@ export interface LocalBranchMergeResult {
   ok: boolean;
   reason?: string;
   message?: string;
+  /** Every untracked file in the way; `message` names only the first few. */
+  paths?: string[];
   commit?: string;
   error?: string;
 }

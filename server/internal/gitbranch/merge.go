@@ -3,6 +3,7 @@ package gitbranch
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,6 +65,9 @@ type Result struct {
 	Reason string `json:"reason,omitempty"`
 	// Message is git's own output, for the cases a reason cannot explain.
 	Message string `json:"message,omitempty"`
+	// Paths are the untracked files that stand in the way, complete: Message is
+	// capped for reading, so a client that wants to list or count them reads here.
+	Paths []string `json:"paths,omitempty"`
 	// Commit is the resulting HEAD.
 	Commit string `json:"commit,omitempty"`
 }
@@ -82,6 +86,25 @@ func Merge(ctx context.Context, repoPath, branch string) Result {
 
 func failure(reason, message string) Result {
 	return Result{Reason: reason, Message: message}
+}
+
+// untrackedConflict refuses a merge over the member's own files. The message
+// names a few of them — a folder can hold dozens, and a wall of paths is not a
+// sentence — while Paths carries the whole list for callers that show a count.
+func untrackedConflict(paths []string) Result {
+	return Result{
+		Reason:  ReasonUntrackedConflict,
+		Message: summarizePaths(paths, 5),
+		Paths:   paths,
+	}
+}
+
+// summarizePaths joins at most limit paths and says how many were left out.
+func summarizePaths(paths []string, limit int) string {
+	if len(paths) <= limit {
+		return strings.Join(paths, ", ")
+	}
+	return fmt.Sprintf("%s, … (+%d)", strings.Join(paths[:limit], ", "), len(paths)-limit)
 }
 
 func mergeIntoHead(ctx context.Context, repoPath, branch string) Result {
@@ -140,7 +163,7 @@ func mergeIntoHead(ctx context.Context, repoPath, branch string) Result {
 		if len(different) > 0 || (known && len(copies) == 0 && len(paths) > 0) {
 			// Refuse before touching anything: a partial cleanup followed by a
 			// refusal would leave the folder quietly missing files.
-			return failure(ReasonUntrackedConflict, strings.Join(different, ", "))
+			return untrackedConflict(different)
 		}
 		if len(copies) > 0 && known {
 			removed := removeCopies(repoPath, copies)
@@ -394,7 +417,7 @@ func rollBack(ctx context.Context, repoPath, before string, mergeErr error) Resu
 
 	note := stashNote(ctx, repoPath)
 	if paths := untrackedOverwritePaths(mergeErr.Error()); len(paths) > 0 {
-		return failure(ReasonUntrackedConflict, strings.Join(paths, ", "))
+		return untrackedConflict(paths)
 	}
 	if conflicted {
 		return failure(ReasonConflict, firstLines(mergeErr.Error(), 3)+note)

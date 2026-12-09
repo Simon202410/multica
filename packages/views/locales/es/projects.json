@@ -235,6 +235,7 @@
     "branches_merging": "Fusionando…",
     "branches_merge_failed_detached": "Esta carpeta no está en ninguna rama. Cambia a una rama y vuelve a fusionar.",
     "branches_merge_failed_untracked": "Estos archivos ya existen con contenido distinto: {{files}}. Muévelos o bórralos y vuelve a fusionar.",
+    "branches_merge_failed_untracked_more": "Otros {{count}} archivos también están en medio.",
     "branches_merge_failed_conflict": "La fusión tuvo conflictos y se deshizo. La carpeta está exactamente como estaba.",
     "branches_merge_failed_missing": "Esa rama ya no existe en esta carpeta.",
     "branches_merge_failed_busy": "Una ejecución está usando esta carpeta ahora mismo. Inténtalo cuando termine.",

@@ -2,6 +2,7 @@ package gitbranch
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -367,5 +368,50 @@ func TestMergeDoesNotClearCopiesWhenSomethingElseBlocks(t *testing.T) {
 	}
 	if draft, err := os.ReadFile(filepath.Join(dir, "notes.md")); err != nil || string(draft) != "my own draft\n" {
 		t.Fatalf("the member's draft was touched: %q (%v)", draft, err)
+	}
+}
+
+// A folder can hold dozens of files in the way. The refusal names a few and says
+// how many are behind them, while Paths carries the whole list for a caller that
+// wants to show a count instead of a wall of text.
+func TestMergeUntrackedConflictCapsTheNamedFiles(t *testing.T) {
+	dir := newTestRepo(t)
+	testGit(t, dir, "checkout", "-q", "-b", "agent/x/many")
+	const total = 9
+	for i := 0; i < total; i++ {
+		path := filepath.Join("assets", fmt.Sprintf("file-%02d.txt", i))
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, path)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, path), []byte("branch\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testGit(t, dir, "add", "-A")
+	testGit(t, dir, "commit", "-q", "-m", "work")
+	testGit(t, dir, "checkout", "-q", "main")
+	for i := 0; i < total; i++ {
+		path := filepath.Join("assets", fmt.Sprintf("file-%02d.txt", i))
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, path)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, path), []byte("mine\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	result := Merge(context.Background(), dir, "agent/x/many")
+
+	if result.OK || result.Reason != ReasonUntrackedConflict {
+		t.Fatalf("result = %+v, want untracked_conflict", result)
+	}
+	if len(result.Paths) != total {
+		t.Fatalf("paths = %v, want all %d files", result.Paths, total)
+	}
+	if got := strings.Count(result.Message, ".txt"); got != 5 {
+		t.Fatalf("message = %q, want 5 named files", result.Message)
+	}
+	if !strings.Contains(result.Message, fmt.Sprintf("(+%d)", total-5)) {
+		t.Fatalf("message = %q, want the number left out", result.Message)
 	}
 }

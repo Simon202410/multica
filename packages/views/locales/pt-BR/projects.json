@@ -235,6 +235,7 @@
     "branches_merging": "Mesclando…",
     "branches_merge_failed_detached": "Esta pasta não está em nenhuma branch. Mude para uma branch e mescle de novo.",
     "branches_merge_failed_untracked": "Estes arquivos já existem com conteúdo diferente: {{files}}. Mova-os ou remova-os e mescle de novo.",
+    "branches_merge_failed_untracked_more": "Mais {{count}} arquivos também estão no caminho.",
     "branches_merge_failed_conflict": "A mesclagem teve conflito e foi desfeita. A pasta está exatamente como estava.",
     "branches_merge_failed_missing": "Essa branch não existe mais nesta pasta.",
     "branches_merge_failed_busy": "Uma execução está usando esta pasta agora. Tente de novo quando terminar.",

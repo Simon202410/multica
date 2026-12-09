@@ -292,6 +292,39 @@ describe("IssueBranchesSection", () => {
     ).toBeInTheDocument();
   });
 
+  // A folder can hold dozens of files in the way. The row names three and counts
+  // the rest, so the refusal stays a sentence instead of a wall of paths.
+  it("counts the untracked files it does not name", async () => {
+    state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
+    state.branches = {
+      ok: true,
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+    };
+    state.mergeBranch.mockResolvedValueOnce({
+      ok: false,
+      reason: "untracked_conflict",
+      message: "a.ts, b.ts, c.ts, … (+2)",
+      paths: ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"],
+    });
+    renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge }));
+
+    expect(
+      await screen.findByText(
+        projectStrings.resources.branches_merge_failed_untracked.replace(
+          "{{files}}",
+          "a.ts, b.ts, c.ts",
+        ),
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        projectStrings.resources.branches_merge_failed_untracked_more.replace("{{count}}", "2"),
+      ),
+    ).toBeInTheDocument();
+  });
+
   // A merge this computer cannot finish is ordinary work for whoever is assigned.
   // The offer only exists after a refusal: before that there is nothing to hand
   // over, and the mention would be noise in the issue's history.

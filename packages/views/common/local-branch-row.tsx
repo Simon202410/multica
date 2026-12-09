@@ -34,6 +34,10 @@ export interface LocalBranchRowBranch {
   deletions?: number;
 }
 
+// A folder can hold dozens of files in the way; the sentence names a few and the
+// count says how many are behind them.
+const UNTRACKED_NAMED_MAX = 3;
+
 // Status letters are git's, not ours: anyone reading a diff already knows them.
 const FILE_STATUS: Record<string, { letter: string; tone: string }> = {
   added: { letter: "A", tone: "text-success" },
@@ -305,10 +309,14 @@ function BranchMergeFailure({ result }: { result: LocalBranchMergeResult }) {
         return t(($) => $.resources.branches_merge_failed_detached);
       case "conflict":
         return t(($) => $.resources.branches_merge_failed_conflict);
-      case "untracked_conflict":
+      case "untracked_conflict": {
+        // `paths` is the complete list; `message` is the capped one, kept for a
+        // result that predates it.
+        const named = ("paths" in result ? (result.paths ?? []) : []).slice(0, UNTRACKED_NAMED_MAX);
         return t(($) => $.resources.branches_merge_failed_untracked, {
-          files: result.message ?? "",
+          files: named.length > 0 ? named.join(", ") : (result.message ?? ""),
         });
+      }
       case "branch_missing":
         return t(($) => $.resources.branches_merge_failed_missing);
       case "busy":
@@ -321,6 +329,11 @@ function BranchMergeFailure({ result }: { result: LocalBranchMergeResult }) {
         return result.message || t(($) => $.resources.branches_merge_failed_unknown);
     }
   })();
+  const untrackedPaths = "paths" in result ? (result.paths ?? []) : [];
+  const hiddenUntracked =
+    result.reason === "untracked_conflict"
+      ? Math.max(0, untrackedPaths.length - UNTRACKED_NAMED_MAX)
+      : 0;
   // Only these two carry detail the sentence cannot: which files conflicted, or
   // where the folder ended up. The others already name what stands in the way.
   const detail =
@@ -332,6 +345,11 @@ function BranchMergeFailure({ result }: { result: LocalBranchMergeResult }) {
       <p role="alert" className="text-micro text-destructive">
         {text}
       </p>
+      {hiddenUntracked > 0 && (
+        <p className="text-micro text-muted-foreground">
+          {t(($) => $.resources.branches_merge_failed_untracked_more, { count: hiddenUntracked })}
+        </p>
+      )}
       {detail && detail !== text && (
         <pre className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words font-mono text-micro text-muted-foreground">
           {detail}

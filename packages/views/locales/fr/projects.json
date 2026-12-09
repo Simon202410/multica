@@ -235,6 +235,7 @@
     "branches_merging": "Fusion en cours…",
     "branches_merge_failed_detached": "Ce dossier n'est sur aucune branche. Basculez sur une branche, puis relancez la fusion.",
     "branches_merge_failed_untracked": "Ces fichiers existent déjà avec un contenu différent : {{files}}. Déplacez-les ou supprimez-les, puis fusionnez à nouveau.",
+    "branches_merge_failed_untracked_more": "{{count}} autres fichiers sont également en travers du chemin.",
     "branches_merge_failed_conflict": "La fusion a été en conflit et annulée. Le dossier est exactement comme avant.",
     "branches_merge_failed_missing": "Cette branche n'existe plus dans ce dossier.",
     "branches_merge_failed_busy": "Une exécution utilise ce dossier en ce moment. Réessayez quand elle sera terminée.",

@@ -53,14 +53,28 @@ export type LocalBranchMergeReason =
 export type LocalBranchMergeResult =
   /** `message` names the files whose uncommitted edits the merge could not reapply. */
   | { ok: true; reason: string; commit?: string; message?: string }
-  | { ok: false; reason: LocalBranchMergeReason | string; message?: string; error?: string };
+  | {
+      ok: false;
+      reason: LocalBranchMergeReason | string;
+      message?: string;
+      /** Every untracked file in the way; `message` names only the first few. */
+      paths?: string[];
+      error?: string;
+    };
 
 interface DesktopLocalBranchesAPI {
   listLocalBranches?: (path: string) => Promise<{ ok: boolean; branches: LocalBranch[]; error?: string }>;
   mergeLocalBranch?: (
     path: string,
     branch: string,
-  ) => Promise<{ ok: boolean; reason?: string; message?: string; commit?: string; error?: string }>;
+  ) => Promise<{
+    ok: boolean;
+    reason?: string;
+    message?: string;
+    paths?: string[];
+    commit?: string;
+    error?: string;
+  }>;
 }
 
 function api(): DesktopLocalBranchesAPI | undefined {
@@ -103,8 +117,16 @@ export async function mergeLocalBranch(
   if (!call) return { ok: false, reason: "invalid_request", error: "unsupported" };
   try {
     const result = await call(path, branch);
-    if (result.ok) return { ok: true, reason: result.reason ?? "merged", commit: result.commit };
-    return { ok: false, reason: result.reason ?? "git_error", message: result.message, error: result.error };
+    if (result.ok) {
+      return { ok: true, reason: result.reason ?? "merged", commit: result.commit, message: result.message };
+    }
+    return {
+      ok: false,
+      reason: result.reason ?? "git_error",
+      message: result.message,
+      paths: result.paths,
+      error: result.error,
+    };
   } catch (err) {
     return {
       ok: false,
