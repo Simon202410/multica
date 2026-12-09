@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import {
   projectBranchesOptions,
   projectResourcesOptions,
+  useMergeProjectBranch,
   useCreateProjectResource,
   useDeleteProjectResource,
   useUpdateProjectResource,
@@ -206,9 +207,18 @@ export function ProjectResourcesSection({
     (state) => state.localWorktreeSupported,
   );
   // Only folders can deliver branches, so a project without one never asks.
+  // Poll while a merge is queued or running: a machine is doing git work, so
+  // the click cannot wait for the answer inline.
   const { data: branches = [] } = useQuery({
     ...projectBranchesOptions(wsId, projectId),
     enabled: folders.length > 0,
+    refetchInterval: (query) => {
+      const rows = query.state.data?.branches ?? [];
+      const inFlight = rows.some(
+        (b) => b.merge?.status === "pending" || b.merge?.status === "claimed",
+      );
+      return inFlight ? 3_000 : false;
+    },
   });
   const branchesByResource = useMemo(() => {
     const byResource = new Map<string, ProjectBranch[]>();
@@ -803,7 +813,11 @@ function LocalFolderRow({
             serverValidatesWorktree={serverValidatesWorktree}
             readOnly={readOnly}
           />
-          <BranchStatusChip branches={branches} folderName={display} />
+          <BranchStatusChip
+            branches={branches}
+            folderName={display}
+            projectId={resource.project_id}
+          />
         </>
       }
       aside={
@@ -1283,18 +1297,27 @@ const BRANCH_CHIP_MAX_ROWS = 12;
 function BranchStatusChip({
   branches,
   folderName,
+  projectId,
 }: {
   branches?: ProjectBranch[];
   folderName: string;
+  projectId: string;
 }) {
   const { t } = useT("projects");
   const [open, setOpen] = useState(false);
-  const unmerged = (branches ?? []).filter((b) => b.state === "pending");
+  // A merge that already succeeded counts as merged even before the next
+  // observation comes back, so the badge does not keep asking for work the user
+  // just did.
+  const unmerged = (branches ?? []).filter(
+    (b) => b.state === "pending" && b.merge?.status !== "merged",
+  );
   // Not outstanding, but not provably merged either: a squash merge, or a
   // branch this computer does not have. They ride along only when the popover
   // is already open for a real one.
   const unclear = (branches ?? []).filter(
-    (b) => b.state === "unknown" || b.state === "missing",
+    (b) =>
+      (b.state === "unknown" || b.state === "missing") &&
+      (b.merge === undefined || b.merge.status !== "merged"),
   );
   const listed = [...unmerged, ...unclear];
   if (listed.length === 0) return null;
@@ -1328,7 +1351,7 @@ function BranchStatusChip({
         </p>
         <ul className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
           {visible.map((branch) => (
-            <BranchRow key={branch.branch} branch={branch} />
+            <BranchRow key={branch.branch} branch={branch} projectId={projectId} />
           ))}
         </ul>
         {hidden > 0 && (
@@ -1341,36 +1364,98 @@ function BranchStatusChip({
   );
 }
 
-function BranchRow({ branch }: { branch: ProjectBranch }) {
+function BranchRow({ branch, projectId }: { branch: ProjectBranch; projectId: string }) {
   const { t } = useT("projects");
+  const wsId = useWorkspaceId();
+  const mergeBranch = useMergeProjectBranch(wsId, projectId);
+  const merge = branch.merge;
+  const queued = merge?.status === "pending";
+  const running = merge?.status === "claimed" || mergeBranch.isPending;
+  const failed = merge?.status === "failed";
   const copyMerge = async () => {
-    // Enough to run by hand in the folder; Multica does not merge on its own.
+    // Enough to do it by hand; the button is the fast path, not the only one.
     if (await copyText(`git merge ${branch.branch}`)) {
       toast.success(t(($) => $.resources.branches_merge_copied));
     }
   };
   return (
-    <li className="flex items-center gap-2 rounded-sm px-1 py-1 hover:bg-surface-selected">
-      <span className="min-w-0 flex-1 truncate font-mono text-caption">{branch.branch}</span>
-      <span className="shrink-0 text-micro text-muted-foreground">
-        {branch.state === "pending"
-          ? t(($) => $.resources.branches_state_pending)
-          : branch.state === "unknown"
-            ? t(($) => $.resources.branches_state_unknown)
-            : t(($) => $.resources.branches_state_missing)}
-      </span>
-      {branch.state === "pending" && (
-        <IconButton
-          label={t(($) => $.resources.branches_copy_merge, { branch: branch.branch })}
-          size="icon-xs"
-          className="text-muted-foreground"
-          onClick={() => void copyMerge()}
-        >
-          <Copy />
-        </IconButton>
-      )}
+    <li className="flex flex-col gap-0.5 rounded-sm px-1 py-1 hover:bg-surface-selected">
+      <div className="flex items-center gap-2">
+        <span className="min-w-0 flex-1 truncate font-mono text-caption">{branch.branch}</span>
+        <span className="shrink-0 text-micro text-muted-foreground">
+          {branch.state === "pending"
+            ? t(($) => $.resources.branches_state_pending)
+            : branch.state === "unknown"
+              ? t(($) => $.resources.branches_state_unknown)
+              : t(($) => $.resources.branches_state_missing)}
+        </span>
+        {branch.state === "pending" && !queued && !running && (
+          <>
+            <IconButton
+              label={t(($) => $.resources.branches_copy_merge, { branch: branch.branch })}
+              size="icon-xs"
+              className="text-muted-foreground"
+              onClick={() => void copyMerge()}
+            >
+              <Copy />
+            </IconButton>
+            <Button
+              size="xs"
+              variant="secondary"
+              onClick={() =>
+                mergeBranch.mutate({ resourceId: branch.resource_id, branch: branch.branch })
+              }
+            >
+              {t(($) => $.resources.branches_merge)}
+            </Button>
+          </>
+        )}
+        {(queued || running) && (
+          <span className="flex shrink-0 items-center gap-1 text-micro text-muted-foreground">
+            <Spinner className="size-3" aria-hidden="true" />
+            {/* Queued is not the same as running: the request waits for the
+                machine that holds the folder, which may be offline. */}
+            {running
+              ? t(($) => $.resources.branches_merging)
+              : t(($) => $.resources.branches_merge_queued)}
+          </span>
+        )}
+      </div>
+      {failed && <BranchMergeFailure merge={merge} />}
     </li>
   );
+}
+
+/**
+ * Why a merge did not happen, in words the user can act on.
+ *
+ * The reasons are a closed set the daemon reports; anything else falls back to
+ * the message git produced, because a failure nobody can explain is still
+ * better than a spinner that never stops.
+ */
+function BranchMergeFailure({ merge }: { merge: NonNullable<ProjectBranch["merge"]> }) {
+  const { t } = useT("projects");
+  const text = (() => {
+    switch (merge.reason) {
+      case "dirty_tree":
+        return t(($) => $.resources.branches_merge_failed_dirty);
+      case "detached_head":
+        return t(($) => $.resources.branches_merge_failed_detached);
+      case "conflict":
+        return t(($) => $.resources.branches_merge_failed_conflict);
+      case "branch_missing":
+        return t(($) => $.resources.branches_merge_failed_missing);
+      case "busy":
+        return t(($) => $.resources.branches_merge_failed_busy);
+      case "rollback_failed":
+        return t(($) => $.resources.branches_merge_failed_rollback);
+      case "path_unavailable":
+        return t(($) => $.resources.branches_merge_failed_path);
+      default:
+        return merge.message || t(($) => $.resources.branches_merge_failed_unknown);
+    }
+  })();
+  return <p className="text-micro text-destructive">{text}</p>;
 }
 
 /**

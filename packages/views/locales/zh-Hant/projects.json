@@ -217,7 +217,18 @@
     "branches_state_missing": "本機沒有此分支",
     "branches_copy_merge": "複製 {{branch}} 的合併指令",
     "branches_merge_copied": "合併指令已複製",
-    "branches_more": "還有 {{count}} 個"
+    "branches_more": "還有 {{count}} 個",
+    "branches_merge": "合併",
+    "branches_merging": "合併中…",
+    "branches_merge_failed_dirty": "這個資料夾裡有未提交的改動。先提交或 stash，再合併。",
+    "branches_merge_failed_detached": "這個資料夾不在任何分支上。先切到一個分支，再合併。",
+    "branches_merge_failed_conflict": "合併有衝突，已經撤回，資料夾和之前完全一樣。",
+    "branches_merge_failed_missing": "這個資料夾裡已經沒有這條分支了。",
+    "branches_merge_failed_busy": "有執行正在使用這個資料夾，等它結束再試。",
+    "branches_merge_failed_rollback": "合併失敗，而且資料夾沒能還原。動手之前先看一下 git status。",
+    "branches_merge_failed_path": "這台電腦上沒有這個資料夾。",
+    "branches_merge_failed_unknown": "合併失敗。",
+    "branches_merge_queued": "等待這台電腦開始…"
   },
   "delete_dialog": {
     "offline_error": "目前處於離線狀態，請連線後重試刪除。",

@@ -141,6 +141,9 @@ AI 代理看到什麼、你拿回什麼：
 
 只有 `worktree` 模式會交回分支，`in_place` 目錄不會顯示這一列。
 
+
+清單裡每條分支還帶一個 **合併** 按鈕：把分支合到這個資料夾目前所在的分支。工作副本不乾淨時它不會動手，只提示你先提交或 stash；合併遇到衝突會直接撤回，資料夾保持原樣。它不會 push 到遠端，也不會開 pull request——合併只發生在那一台電腦上。
+
 </Accordion>
 
 <Accordion title="後續對話接著上一輪繼續" id="follow-ups-continue-the-branch">

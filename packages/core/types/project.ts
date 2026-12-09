@@ -305,6 +305,24 @@ export interface ListProjectResourcesResponse {
 export type ProjectBranchState = "pending" | "merged" | "missing" | "unknown";
 
 /**
+ * A one-click merge request. `status` is `pending` until a machine claims it,
+ * `claimed` while it is merging, then `merged` or `failed` with a machine-
+ * readable `reason` the client translates.
+ *
+ * `reason` is deliberately narrow (dirty_tree, conflict, ...) because the
+ * message is git output, which is not something to show a user who did not open
+ * a terminal.
+ */
+export interface ProjectBranchMerge {
+  status: "pending" | "claimed" | "merged" | "failed";
+  reason?: string;
+  message?: string;
+  result_commit?: string;
+  requested_at?: string;
+  finished_at?: string;
+}
+
+/**
  * One delivered branch in one local folder of a project. The same branch name
  * means different things on different computers, so `resource_id` is part of
  * the identity rather than a detail.
@@ -319,6 +337,8 @@ export interface ProjectBranch {
   first_delivered_at: string;
   last_delivered_at: string;
   latest_task_id?: string;
+  /** Absent when no merge was ever requested for this branch. */
+  merge?: ProjectBranchMerge;
 }
 
 export interface ListProjectBranchesResponse {

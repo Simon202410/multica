@@ -821,6 +821,9 @@ deleted_project_folders AS (
 ),
 deleted_project_branch_statuses AS (
     DELETE FROM project_branch_status WHERE project_branch_status.workspace_id = $1
+),
+deleted_project_branch_merges AS (
+    DELETE FROM project_branch_merge WHERE project_branch_merge.workspace_id = $1
 )
 DELETE FROM project WHERE project.workspace_id = $1;
 

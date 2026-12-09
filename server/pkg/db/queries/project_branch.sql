@@ -118,3 +118,107 @@ DELETE FROM project_branch_status WHERE project_resource_id = sqlc.arg('project_
 -- Project deletion has no cascading foreign key on this table by design, so the
 -- rows are removed explicitly by the delete path.
 DELETE FROM project_branch_status WHERE project_id = sqlc.arg('project_id')::uuid;
+
+-- --- One-click merge ---------------------------------------------------------
+-- A merge runs on the member's machine (only it can touch the repository), so
+-- the server queues the request, hints the daemon, and stores what came back.
+
+-- name: UpsertProjectBranchMerge :one
+-- Queues a merge, or re-queues one that failed. Anything still queued, running
+-- or already merged returns no row: the caller reads the existing row instead
+-- of starting a second merge of the same branch.
+INSERT INTO project_branch_merge (
+    workspace_id, project_id, project_resource_id, branch, status, requested_by, requested_at
+) VALUES (
+    sqlc.arg('workspace_id')::uuid,
+    sqlc.arg('project_id')::uuid,
+    sqlc.arg('project_resource_id')::uuid,
+    sqlc.arg('branch')::text,
+    'pending',
+    sqlc.narg('requested_by')::uuid,
+    now()
+)
+ON CONFLICT (project_resource_id, branch) DO UPDATE
+SET status = 'pending',
+    reason = NULL,
+    message = NULL,
+    result_commit = NULL,
+    requested_by = EXCLUDED.requested_by,
+    requested_at = now(),
+    claimed_at = NULL,
+    finished_at = NULL
+WHERE project_branch_merge.status = 'failed'
+RETURNING *;
+
+-- name: GetProjectBranchMerge :one
+-- The current merge state of one branch, including a request that is still
+-- queued or running.
+SELECT * FROM project_branch_merge
+WHERE project_resource_id = sqlc.arg('project_resource_id')::uuid
+  AND branch = sqlc.arg('branch')::text;
+
+-- name: ListProjectBranchMerges :many
+-- Every merge request in the project, for the branch list's merge state.
+SELECT * FROM project_branch_merge WHERE project_id = sqlc.arg('project_id')::uuid;
+
+-- name: ClaimProjectBranchMerges :many
+-- The work list for one machine. A row stuck in `claimed` past the timeout is
+-- handed out again: the request that was doing the work most likely died (the
+-- daemon restarted mid-merge), and the merge itself re-checks the repository
+-- before touching anything, so a second attempt is safe.
+WITH claimed AS (
+    UPDATE project_branch_merge m
+    SET status = 'claimed', claimed_at = now()
+    WHERE m.id IN (
+        SELECT c.id
+        FROM project_branch_merge c
+        JOIN project_resource pr ON pr.id = c.project_resource_id
+        WHERE pr.resource_ref->>'daemon_id' = sqlc.arg('daemon_id')::text
+          AND (
+              c.status = 'pending'
+              OR (c.status = 'claimed' AND c.claimed_at < sqlc.arg('stale_before')::timestamptz)
+          )
+        ORDER BY c.requested_at
+        LIMIT sqlc.arg('row_limit')::int
+        FOR UPDATE OF c SKIP LOCKED
+    )
+    RETURNING m.*
+)
+SELECT
+    c.id,
+    c.project_id,
+    c.project_resource_id,
+    c.workspace_id,
+    c.branch,
+    (pr.resource_ref ->> 'local_path')::text AS repo_path
+FROM claimed c
+JOIN project_resource pr ON pr.id = c.project_resource_id;
+
+-- name: FinishProjectBranchMerge :execrows
+-- Records the outcome, but only for the request that was claimed. A stale
+-- report after the row was re-queued must not overwrite the newer attempt.
+UPDATE project_branch_merge
+SET status = sqlc.arg('status')::text,
+    reason = sqlc.narg('reason')::text,
+    message = sqlc.narg('message')::text,
+    result_commit = sqlc.narg('result_commit')::text,
+    finished_at = now()
+WHERE id = sqlc.arg('id')::uuid AND status = 'claimed';
+
+-- name: ProjectDeliversBranch :one
+-- Whether this project's runs actually delivered the branch. A merge writes to
+-- the member's working copy, so it must never run on a name someone typed.
+SELECT EXISTS (
+    SELECT 1
+    FROM agent_task_queue t
+    LEFT JOIN issue i ON i.id = t.issue_id
+    LEFT JOIN chat_session cs ON cs.id = t.chat_session_id
+    WHERE btrim(t.branch_name) = sqlc.arg('branch')::text
+      AND (i.project_id = sqlc.arg('project_id')::uuid OR cs.project_id = sqlc.arg('project_id')::uuid)
+) AS delivered;
+
+-- name: DeleteProjectBranchMergesForResource :execrows
+DELETE FROM project_branch_merge WHERE project_resource_id = sqlc.arg('project_resource_id')::uuid;
+
+-- name: DeleteProjectBranchMergesForProject :execrows
+DELETE FROM project_branch_merge WHERE project_id = sqlc.arg('project_id')::uuid;

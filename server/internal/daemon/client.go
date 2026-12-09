@@ -802,6 +802,37 @@ func (c *Client) ListPendingBranchChecks(ctx context.Context, limit int) ([]Bran
 	return resp.Targets, nil
 }
 
+// ClaimProjectBranchMerges takes the merge requests queued for this daemon's
+// directories. The server hands each one out once; an unanswered claim is
+// re-handed after its stale window.
+func (c *Client) ClaimProjectBranchMerges(ctx context.Context, limit int) ([]BranchMergeClaim, error) {
+	var resp struct {
+		Merges []BranchMergeClaim `json:"merges"`
+	}
+	body := map[string]any{"limit": limit}
+	if err := c.postJSON(ctx, "/api/daemon/branch-merges/claim", body, &resp); err != nil {
+		return nil, err
+	}
+	return resp.Merges, nil
+}
+
+// ReportProjectBranchMerge records what one merge did. status is "merged" or
+// "failed"; reason is the machine-readable outcome, message the git detail.
+func (c *Client) ReportProjectBranchMerge(ctx context.Context, mergeID, status, reason, message, commit string) error {
+	body := map[string]any{"status": status}
+	if reason != "" {
+		body["reason"] = reason
+	}
+	if message != "" {
+		body["message"] = message
+	}
+	if commit != "" {
+		body["result_commit"] = commit
+	}
+	path := fmt.Sprintf("/api/daemon/branch-merges/%s/result", mergeID)
+	return c.postJSONWithRetry(ctx, path, body, nil, defaultTerminalRetrySchedule)
+}
+
 // ReportBranchChecks posts the observations collected for one poll.
 func (c *Client) ReportBranchChecks(ctx context.Context, checks []BranchCheckResult) error {
 	if len(checks) == 0 {

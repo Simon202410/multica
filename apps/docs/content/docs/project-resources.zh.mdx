@@ -141,6 +141,9 @@ import { LocalDirModeDemo } from "@/components/demos/local-dir-mode-demo";
 
 只有 `worktree` 模式会交回分支，`in_place` 目录不会显示这一行。
 
+
+列表里每条分支还带一个 **合并** 按钮：把分支合到这个文件夹当前所在的分支。工作副本不干净时它不会动手，只提示你先提交或 stash；合并遇到冲突会直接撤回，文件夹保持原样。它不会 push 到远端，也不会开 pull request——合并只发生在那一台电脑上。
+
 </Accordion>
 
 <Accordion title="后续对话接着上一轮继续" id="follow-ups-continue-the-branch">

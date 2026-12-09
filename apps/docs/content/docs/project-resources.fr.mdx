@@ -140,6 +140,9 @@ La réponse vient de l'ordinateur qui détient le dépôt : son démon vérifie 
 
 Seul le mode `worktree` livre des branches ; un dossier `in_place` n'affiche jamais cette ligne.
 
+
+Chaque branche de cette liste a aussi un bouton **Fusionner**. Il fusionne la branche dans celle sur laquelle le dossier est positionné, et refuse de commencer si la copie de travail n'est pas propre — validez ou stashez d'abord, le message le dit. Une fusion en conflit est annulée et le dossier reste exactement tel qu'il était. Rien n'est poussé vers un dépôt distant et aucune pull request n'est ouverte : la fusion se fait uniquement sur cet ordinateur.
+
 </Accordion>
 
 <Accordion title="Une suite reprend là où la dernière exécution s'est arrêtée" id="follow-ups-continue-the-branch">

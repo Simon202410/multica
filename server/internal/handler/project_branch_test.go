@@ -230,3 +230,148 @@ func reportBranchChecks(t *testing.T, daemonID string, checks []BranchCheckResul
 		t.Fatalf("recorded = %d, want %d: %s", resp.Recorded, wantRecorded, w.Body.String())
 	}
 }
+
+// A merge writes into the member's working copy, so it is queued for the one
+// machine that holds the directory and carried out there. These cover the
+// server half: what may be queued, what a daemon may report, and that a second
+// click cannot start a second merge.
+func TestMergeProjectBranchQueuesOnceAndRecordsTheResult(t *testing.T) {
+	if testHandler == nil {
+		t.Skip("database not available")
+	}
+
+	projectID := createBranchTestProject(t)
+	dbfx.Cleanup(t, `DELETE FROM project_branch_merge WHERE project_id = $1`, projectID)
+	dbfx.Cleanup(t, `DELETE FROM project_branch_status WHERE project_id = $1`, projectID)
+
+	issueID := dbfx.Issue(t, "delivers a branch", testutil.Cols{"project_id": projectID})
+	agentID := dbfx.Agent(t, "branch merge test agent", testRuntimeID)
+	dbfx.Task(t, agentID, testutil.Cols{
+		"issue_id":     issueID,
+		"status":       "completed",
+		"completed_at": testutil.Raw("now()"),
+		"branch_name":  "agent/x/fix-pricing",
+	})
+	resourceID := dbfx.Insert(t, "project_resource", testutil.Cols{
+		"project_id":    projectID,
+		"workspace_id":  testWorkspaceID,
+		"resource_type": "local_directory",
+		"resource_ref": testutil.Raw(fmt.Sprintf(
+			`'{"local_path": "/tmp/branch-merge-test", "daemon_id": "%s", "execution_mode": "worktree"}'::jsonb`,
+			branchTestDaemonID)),
+	})
+
+	// A branch nobody delivered cannot be merged: a request names a branch, and
+	// writing to a directory on a name alone is not acceptable.
+	if code := postBranchMerge(t, projectID, resourceID, "agent/x/not-ours"); code != http.StatusNotFound {
+		t.Fatalf("merge of an undelivered branch: expected 404, got %d", code)
+	}
+
+	merge := postBranchMergeJSON(t, projectID, resourceID, "agent/x/fix-pricing")
+	if merge.Status != "pending" {
+		t.Fatalf("status = %q, want pending", merge.Status)
+	}
+
+	// A second click while the first is queued must not queue another merge.
+	again := postBranchMergeJSON(t, projectID, resourceID, "agent/x/fix-pricing")
+	if again.Status != "pending" || again.RequestedAt != merge.RequestedAt {
+		t.Fatalf("second request = %+v, want the queued one returned unchanged", again)
+	}
+
+	// The daemon that serves the directory claims it...
+	claimed := claimBranchMerges(t, branchTestDaemonID)
+	if len(claimed) != 1 || claimed[0].Branch != "agent/x/fix-pricing" {
+		t.Fatalf("claimed = %+v, want the queued merge", claimed)
+	}
+	if claimed[0].RepoPath != "/tmp/branch-merge-test" {
+		t.Fatalf("repo path = %q, want the resource's folder", claimed[0].RepoPath)
+	}
+	// ...and no other machine is given it.
+	if got := claimBranchMerges(t, "some-other-daemon"); len(got) != 0 {
+		t.Fatalf("unrelated daemon claimed %d merges, want 0", len(got))
+	}
+
+	// A machine that does not serve the directory cannot answer for it.
+	reportBranchMerge(t, "some-other-daemon", claimed[0].ID, "merged", "merged", "", "abc1234", http.StatusNotFound)
+
+	reportBranchMerge(t, branchTestDaemonID, claimed[0].ID, "failed", "conflict", "both sides changed pricing.txt", "", http.StatusOK)
+
+	branches := listProjectBranches(t, projectID)
+	if branches[0].Merge == nil {
+		t.Fatal("branch carries no merge state after the report")
+	}
+	if branches[0].Merge.Status != "failed" || branches[0].Merge.Reason != "conflict" {
+		t.Fatalf("merge state = %+v, want failed/conflict", branches[0].Merge)
+	}
+
+	// Retrying a failed merge is the same intent, so it re-queues the row.
+	retry := postBranchMergeJSON(t, projectID, resourceID, "agent/x/fix-pricing")
+	if retry.Status != "pending" || retry.Reason != "" {
+		t.Fatalf("retry = %+v, want a fresh pending request", retry)
+	}
+}
+
+func postBranchMerge(t *testing.T, projectID, resourceID, branch string) int {
+	t.Helper()
+	w := httptest.NewRecorder()
+	req := newRequest("POST", "/api/projects/"+projectID+"/branches/merge", map[string]any{
+		"resource_id": resourceID,
+		"branch":      branch,
+	})
+	req = withURLParam(req, "id", projectID)
+	testHandler.MergeProjectBranch(w, req)
+	return w.Code
+}
+
+func postBranchMergeJSON(t *testing.T, projectID, resourceID, branch string) ProjectBranchMergeResponse {
+	t.Helper()
+	w := httptest.NewRecorder()
+	req := newRequest("POST", "/api/projects/"+projectID+"/branches/merge", map[string]any{
+		"resource_id": resourceID,
+		"branch":      branch,
+	})
+	req = withURLParam(req, "id", projectID)
+	testHandler.MergeProjectBranch(w, req)
+	if w.Code != http.StatusAccepted && w.Code != http.StatusOK {
+		t.Fatalf("MergeProjectBranch: expected 202/200, got %d: %s", w.Code, w.Body.String())
+	}
+	var resp ProjectBranchMergeResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode MergeProjectBranch: %v", err)
+	}
+	return resp
+}
+
+func claimBranchMerges(t *testing.T, daemonID string) []BranchMergeClaim {
+	t.Helper()
+	w := httptest.NewRecorder()
+	req := newRequest("POST", "/api/daemon/branch-merges/claim", nil).WithContext(
+		middleware.WithDaemonContext(context.Background(), testWorkspaceID, daemonID))
+	testHandler.ClaimProjectBranchMerges(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("ClaimProjectBranchMerges: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	var resp struct {
+		Merges []BranchMergeClaim `json:"merges"`
+	}
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode ClaimProjectBranchMerges: %v", err)
+	}
+	return resp.Merges
+}
+
+func reportBranchMerge(t *testing.T, daemonID, mergeID, status, reason, message, commit string, want int) {
+	t.Helper()
+	w := httptest.NewRecorder()
+	req := newRequest("POST", "/api/daemon/branch-merges/"+mergeID+"/result", map[string]any{
+		"status":        status,
+		"reason":        reason,
+		"message":       message,
+		"result_commit": commit,
+	}).WithContext(middleware.WithDaemonContext(context.Background(), testWorkspaceID, daemonID))
+	req = withURLParam(req, "mergeId", mergeID)
+	testHandler.ReportProjectBranchMerge(w, req)
+	if w.Code != want {
+		t.Fatalf("ReportProjectBranchMerge: expected %d, got %d: %s", want, w.Code, w.Body.String())
+	}
+}

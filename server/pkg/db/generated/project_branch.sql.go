@@ -11,6 +11,106 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimProjectBranchMerges = `-- name: ClaimProjectBranchMerges :many
+WITH claimed AS (
+    UPDATE project_branch_merge m
+    SET status = 'claimed', claimed_at = now()
+    WHERE m.id IN (
+        SELECT c.id
+        FROM project_branch_merge c
+        JOIN project_resource pr ON pr.id = c.project_resource_id
+        WHERE pr.resource_ref->>'daemon_id' = $1::text
+          AND (
+              c.status = 'pending'
+              OR (c.status = 'claimed' AND c.claimed_at < $2::timestamptz)
+          )
+        ORDER BY c.requested_at
+        LIMIT $3::int
+        FOR UPDATE OF c SKIP LOCKED
+    )
+    RETURNING m.id, m.workspace_id, m.project_id, m.project_resource_id, m.branch, m.status, m.reason, m.message, m.result_commit, m.requested_by, m.requested_at, m.claimed_at, m.finished_at, m.created_at
+)
+SELECT
+    c.id,
+    c.project_id,
+    c.project_resource_id,
+    c.workspace_id,
+    c.branch,
+    (pr.resource_ref ->> 'local_path')::text AS repo_path
+FROM claimed c
+JOIN project_resource pr ON pr.id = c.project_resource_id
+`
+
+type ClaimProjectBranchMergesParams struct {
+	DaemonID    string             `json:"daemon_id"`
+	StaleBefore pgtype.Timestamptz `json:"stale_before"`
+	RowLimit    int32              `json:"row_limit"`
+}
+
+type ClaimProjectBranchMergesRow struct {
+	ID                pgtype.UUID `json:"id"`
+	ProjectID         pgtype.UUID `json:"project_id"`
+	ProjectResourceID pgtype.UUID `json:"project_resource_id"`
+	WorkspaceID       pgtype.UUID `json:"workspace_id"`
+	Branch            string      `json:"branch"`
+	RepoPath          string      `json:"repo_path"`
+}
+
+// The work list for one machine. A row stuck in `claimed` past the timeout is
+// handed out again: the request that was doing the work most likely died (the
+// daemon restarted mid-merge), and the merge itself re-checks the repository
+// before touching anything, so a second attempt is safe.
+func (q *Queries) ClaimProjectBranchMerges(ctx context.Context, arg ClaimProjectBranchMergesParams) ([]ClaimProjectBranchMergesRow, error) {
+	rows, err := q.db.Query(ctx, claimProjectBranchMerges, arg.DaemonID, arg.StaleBefore, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ClaimProjectBranchMergesRow{}
+	for rows.Next() {
+		var i ClaimProjectBranchMergesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.ProjectResourceID,
+			&i.WorkspaceID,
+			&i.Branch,
+			&i.RepoPath,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteProjectBranchMergesForProject = `-- name: DeleteProjectBranchMergesForProject :execrows
+DELETE FROM project_branch_merge WHERE project_id = $1::uuid
+`
+
+func (q *Queries) DeleteProjectBranchMergesForProject(ctx context.Context, projectID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteProjectBranchMergesForProject, projectID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteProjectBranchMergesForResource = `-- name: DeleteProjectBranchMergesForResource :execrows
+DELETE FROM project_branch_merge WHERE project_resource_id = $1::uuid
+`
+
+func (q *Queries) DeleteProjectBranchMergesForResource(ctx context.Context, projectResourceID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteProjectBranchMergesForResource, projectResourceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteProjectBranchStatusesForProject = `-- name: DeleteProjectBranchStatusesForProject :execrows
 DELETE FROM project_branch_status WHERE project_id = $1::uuid
 `
@@ -37,6 +137,75 @@ func (q *Queries) DeleteProjectBranchStatusesForResource(ctx context.Context, pr
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const finishProjectBranchMerge = `-- name: FinishProjectBranchMerge :execrows
+UPDATE project_branch_merge
+SET status = $1::text,
+    reason = $2::text,
+    message = $3::text,
+    result_commit = $4::text,
+    finished_at = now()
+WHERE id = $5::uuid AND status = 'claimed'
+`
+
+type FinishProjectBranchMergeParams struct {
+	Status       string      `json:"status"`
+	Reason       pgtype.Text `json:"reason"`
+	Message      pgtype.Text `json:"message"`
+	ResultCommit pgtype.Text `json:"result_commit"`
+	ID           pgtype.UUID `json:"id"`
+}
+
+// Records the outcome, but only for the request that was claimed. A stale
+// report after the row was re-queued must not overwrite the newer attempt.
+func (q *Queries) FinishProjectBranchMerge(ctx context.Context, arg FinishProjectBranchMergeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishProjectBranchMerge,
+		arg.Status,
+		arg.Reason,
+		arg.Message,
+		arg.ResultCommit,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getProjectBranchMerge = `-- name: GetProjectBranchMerge :one
+SELECT id, workspace_id, project_id, project_resource_id, branch, status, reason, message, result_commit, requested_by, requested_at, claimed_at, finished_at, created_at FROM project_branch_merge
+WHERE project_resource_id = $1::uuid
+  AND branch = $2::text
+`
+
+type GetProjectBranchMergeParams struct {
+	ProjectResourceID pgtype.UUID `json:"project_resource_id"`
+	Branch            string      `json:"branch"`
+}
+
+// The current merge state of one branch, including a request that is still
+// queued or running.
+func (q *Queries) GetProjectBranchMerge(ctx context.Context, arg GetProjectBranchMergeParams) (ProjectBranchMerge, error) {
+	row := q.db.QueryRow(ctx, getProjectBranchMerge, arg.ProjectResourceID, arg.Branch)
+	var i ProjectBranchMerge
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.ProjectResourceID,
+		&i.Branch,
+		&i.Status,
+		&i.Reason,
+		&i.Message,
+		&i.ResultCommit,
+		&i.RequestedBy,
+		&i.RequestedAt,
+		&i.ClaimedAt,
+		&i.FinishedAt,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const getProjectLocalDirectoryResourceForDaemon = `-- name: GetProjectLocalDirectoryResourceForDaemon :one
@@ -147,6 +316,46 @@ func (q *Queries) ListPendingBranchChecks(ctx context.Context, arg ListPendingBr
 			&i.WorkspaceID,
 			&i.RepoPath,
 			&i.Branch,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectBranchMerges = `-- name: ListProjectBranchMerges :many
+SELECT id, workspace_id, project_id, project_resource_id, branch, status, reason, message, result_commit, requested_by, requested_at, claimed_at, finished_at, created_at FROM project_branch_merge WHERE project_id = $1::uuid
+`
+
+// Every merge request in the project, for the branch list's merge state.
+func (q *Queries) ListProjectBranchMerges(ctx context.Context, projectID pgtype.UUID) ([]ProjectBranchMerge, error) {
+	rows, err := q.db.Query(ctx, listProjectBranchMerges, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ProjectBranchMerge{}
+	for rows.Next() {
+		var i ProjectBranchMerge
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.ProjectID,
+			&i.ProjectResourceID,
+			&i.Branch,
+			&i.Status,
+			&i.Reason,
+			&i.Message,
+			&i.ResultCommit,
+			&i.RequestedBy,
+			&i.RequestedAt,
+			&i.ClaimedAt,
+			&i.FinishedAt,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -270,6 +479,99 @@ func (q *Queries) ListProjectDeliveredBranches(ctx context.Context, arg ListProj
 		return nil, err
 	}
 	return items, nil
+}
+
+const projectDeliversBranch = `-- name: ProjectDeliversBranch :one
+SELECT EXISTS (
+    SELECT 1
+    FROM agent_task_queue t
+    LEFT JOIN issue i ON i.id = t.issue_id
+    LEFT JOIN chat_session cs ON cs.id = t.chat_session_id
+    WHERE btrim(t.branch_name) = $1::text
+      AND (i.project_id = $2::uuid OR cs.project_id = $2::uuid)
+) AS delivered
+`
+
+type ProjectDeliversBranchParams struct {
+	Branch    string      `json:"branch"`
+	ProjectID pgtype.UUID `json:"project_id"`
+}
+
+// Whether this project's runs actually delivered the branch. A merge writes to
+// the member's working copy, so it must never run on a name someone typed.
+func (q *Queries) ProjectDeliversBranch(ctx context.Context, arg ProjectDeliversBranchParams) (bool, error) {
+	row := q.db.QueryRow(ctx, projectDeliversBranch, arg.Branch, arg.ProjectID)
+	var delivered bool
+	err := row.Scan(&delivered)
+	return delivered, err
+}
+
+const upsertProjectBranchMerge = `-- name: UpsertProjectBranchMerge :one
+
+INSERT INTO project_branch_merge (
+    workspace_id, project_id, project_resource_id, branch, status, requested_by, requested_at
+) VALUES (
+    $1::uuid,
+    $2::uuid,
+    $3::uuid,
+    $4::text,
+    'pending',
+    $5::uuid,
+    now()
+)
+ON CONFLICT (project_resource_id, branch) DO UPDATE
+SET status = 'pending',
+    reason = NULL,
+    message = NULL,
+    result_commit = NULL,
+    requested_by = EXCLUDED.requested_by,
+    requested_at = now(),
+    claimed_at = NULL,
+    finished_at = NULL
+WHERE project_branch_merge.status = 'failed'
+RETURNING id, workspace_id, project_id, project_resource_id, branch, status, reason, message, result_commit, requested_by, requested_at, claimed_at, finished_at, created_at
+`
+
+type UpsertProjectBranchMergeParams struct {
+	WorkspaceID       pgtype.UUID `json:"workspace_id"`
+	ProjectID         pgtype.UUID `json:"project_id"`
+	ProjectResourceID pgtype.UUID `json:"project_resource_id"`
+	Branch            string      `json:"branch"`
+	RequestedBy       pgtype.UUID `json:"requested_by"`
+}
+
+// --- One-click merge ---------------------------------------------------------
+// A merge runs on the member's machine (only it can touch the repository), so
+// the server queues the request, hints the daemon, and stores what came back.
+// Queues a merge, or re-queues one that failed. Anything still queued, running
+// or already merged returns no row: the caller reads the existing row instead
+// of starting a second merge of the same branch.
+func (q *Queries) UpsertProjectBranchMerge(ctx context.Context, arg UpsertProjectBranchMergeParams) (ProjectBranchMerge, error) {
+	row := q.db.QueryRow(ctx, upsertProjectBranchMerge,
+		arg.WorkspaceID,
+		arg.ProjectID,
+		arg.ProjectResourceID,
+		arg.Branch,
+		arg.RequestedBy,
+	)
+	var i ProjectBranchMerge
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.ProjectResourceID,
+		&i.Branch,
+		&i.Status,
+		&i.Reason,
+		&i.Message,
+		&i.ResultCommit,
+		&i.RequestedBy,
+		&i.RequestedAt,
+		&i.ClaimedAt,
+		&i.FinishedAt,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const upsertProjectBranchStatus = `-- name: UpsertProjectBranchStatus :exec

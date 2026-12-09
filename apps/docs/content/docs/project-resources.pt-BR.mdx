@@ -140,6 +140,9 @@ A resposta vem do computador que tem o repositório: o daemon dele verifica peri
 
 Só o modo `worktree` entrega branches; uma pasta `in_place` nunca mostra essa linha.
 
+
+Cada branch dessa lista também tem um botão **Mesclar**. Ele mescla a branch na branch em que a pasta está, e recusa começar se a cópia de trabalho não estiver limpa — faça commit ou stash antes, e a mensagem diz isso. Uma mesclagem com conflito é desfeita e a pasta fica exatamente como estava. Nada é enviado para um remoto e nenhum pull request é aberto: a mesclagem acontece só naquele computador.
+
 </Accordion>
 
 <Accordion title="Uma continuação retoma de onde a última execução parou" id="follow-ups-continue-the-branch">

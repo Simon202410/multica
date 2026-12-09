@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   daemon: { daemonId: "daemon-1" as string | null, deviceName: "MacBook" as string | null, running: true },
   createMock: vi.fn(),
   updateMock: vi.fn(),
+  mergeMock: vi.fn(),
   pickDirectory: vi.fn(),
   validateLocalDirectory: vi.fn(),
   copyText: vi.fn(),
@@ -91,6 +92,7 @@ vi.mock("@tanstack/react-query", () => ({
 vi.mock("@multica/core/projects", () => ({
   projectResourcesOptions: () => ({ queryKey: ["project-resources"], queryFn: vi.fn() }),
   projectBranchesOptions: () => ({ queryKey: ["project-branches"], queryFn: vi.fn() }),
+  useMergeProjectBranch: () => ({ mutate: state.mergeMock ?? vi.fn(), isPending: false }),
   useCreateProjectResource: () => ({ mutateAsync: state.createMock, isPending: false }),
   useUpdateProjectResource: () => ({ mutateAsync: state.updateMock }),
   useDeleteProjectResource: () => ({ mutateAsync: vi.fn() }),
@@ -159,6 +161,7 @@ beforeEach(() => {
   state.pickDirectory.mockReset();
   state.validateLocalDirectory.mockReset();
   state.copyText.mockReset().mockResolvedValue(true);
+  state.mergeMock.mockReset();
 });
 
 describe("ProjectResourcesSection — local folders", () => {
@@ -428,6 +431,55 @@ describe("ProjectResourcesSection — local folders", () => {
     await waitFor(() =>
       expect(state.copyText).toHaveBeenCalledWith("git merge agent/x/fix-pricing"),
     );
+  });
+
+  // The button merges on the member's machine; the UI only queues the request
+  // and must say so while it is in flight.
+  it("queues a merge of an unmerged branch", async () => {
+    state.resources = [folder("game-client", "daemon-1")];
+    state.branches = [deliveredBranch("game-client", "agent/x/fix-pricing", "pending")];
+    renderWithI18n(<ProjectResourcesSection projectId="p1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: /1 unmerged/ }));
+    fireEvent.click(await screen.findByRole("button", { name: strings.branches_merge }));
+
+    await waitFor(() =>
+      expect(state.mergeMock).toHaveBeenCalledWith({
+        resourceId: "game-client",
+        branch: "agent/x/fix-pricing",
+      }),
+    );
+  });
+
+  // A merge that already succeeded stops counting, even before the next
+  // observation lands: the badge must not keep asking for finished work.
+  it("stops counting a branch whose merge already succeeded", () => {
+    state.resources = [folder("game-client", "daemon-1")];
+    state.branches = [
+      deliveredBranch("game-client", "agent/x/fix-pricing", "pending", {
+        merge: { status: "merged", reason: "merged" },
+      }),
+    ];
+    renderWithI18n(<ProjectResourcesSection projectId="p1" />);
+
+    expect(screen.queryByRole("button", { name: /1 unmerged/ })).not.toBeInTheDocument();
+  });
+
+  // A failed merge explains itself: a spinner that never stops, or a silent
+  // no-op, is the failure mode this exists to avoid.
+  it("explains why a merge did not happen", async () => {
+    state.resources = [folder("game-client", "daemon-1")];
+    state.branches = [
+      deliveredBranch("game-client", "agent/x/fix-pricing", "pending", {
+        merge: { status: "failed", reason: "dirty_tree" },
+      }),
+    ];
+    renderWithI18n(<ProjectResourcesSection projectId="p1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: /1 unmerged/ }));
+    expect(
+      await screen.findByText(strings.branches_merge_failed_dirty),
+    ).toBeInTheDocument();
   });
 
   // A branch delivered on another computer is not this folder's work.

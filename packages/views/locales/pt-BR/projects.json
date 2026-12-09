@@ -221,7 +221,18 @@
     "branches_state_missing": "Não está neste computador",
     "branches_copy_merge": "Copiar o comando de merge de {{branch}}",
     "branches_merge_copied": "Comando de merge copiado",
-    "branches_more": "+{{count}} mais"
+    "branches_more": "+{{count}} mais",
+    "branches_merge": "Mesclar",
+    "branches_merging": "Mesclando…",
+    "branches_merge_failed_dirty": "Esta pasta tem alterações não commitadas. Faça commit ou stash e mescle de novo.",
+    "branches_merge_failed_detached": "Esta pasta não está em nenhuma branch. Mude para uma branch e mescle de novo.",
+    "branches_merge_failed_conflict": "A mesclagem teve conflito e foi desfeita. A pasta está exatamente como estava.",
+    "branches_merge_failed_missing": "Essa branch não existe mais nesta pasta.",
+    "branches_merge_failed_busy": "Uma execução está usando esta pasta agora. Tente de novo quando terminar.",
+    "branches_merge_failed_rollback": "A mesclagem falhou e a pasta não pôde ser restaurada. Verifique git status antes de qualquer outra coisa.",
+    "branches_merge_failed_path": "Esta pasta não está disponível neste computador.",
+    "branches_merge_failed_unknown": "A mesclagem falhou.",
+    "branches_merge_queued": "Aguardando este computador…"
   },
   "delete_dialog": {
     "offline_error": "Você está offline. Reconecte-se e tente excluir novamente.",

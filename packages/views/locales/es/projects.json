@@ -221,7 +221,18 @@
     "branches_state_missing": "No está en este ordenador",
     "branches_copy_merge": "Copiar el comando de fusión de {{branch}}",
     "branches_merge_copied": "Comando de fusión copiado",
-    "branches_more": "+{{count}} más"
+    "branches_more": "+{{count}} más",
+    "branches_merge": "Fusionar",
+    "branches_merging": "Fusionando…",
+    "branches_merge_failed_dirty": "Esta carpeta tiene cambios sin confirmar. Confírmalos o haz stash y vuelve a fusionar.",
+    "branches_merge_failed_detached": "Esta carpeta no está en ninguna rama. Cambia a una rama y vuelve a fusionar.",
+    "branches_merge_failed_conflict": "La fusión tuvo conflictos y se deshizo. La carpeta está exactamente como estaba.",
+    "branches_merge_failed_missing": "Esa rama ya no existe en esta carpeta.",
+    "branches_merge_failed_busy": "Una ejecución está usando esta carpeta ahora mismo. Inténtalo cuando termine.",
+    "branches_merge_failed_rollback": "La fusión falló y la carpeta no se pudo restaurar. Revisa git status antes de hacer nada más.",
+    "branches_merge_failed_path": "Esta carpeta no está disponible en este ordenador.",
+    "branches_merge_failed_unknown": "La fusión falló.",
+    "branches_merge_queued": "Esperando a este ordenador…"
   },
   "delete_dialog": {
     "offline_error": "Estás sin conexión. Vuelve a conectarte e intenta eliminar de nuevo.",

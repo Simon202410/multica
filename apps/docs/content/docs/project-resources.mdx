@@ -140,6 +140,9 @@ The answer comes from the computer that holds the repository: its daemon periodi
 
 Only `worktree` delivers branches. An `in_place` folder never shows this.
 
+
+Each branch in that list also has a **Merge** button. It merges the branch into the branch that folder is checked out on, and it refuses to start unless the working copy is clean — commit or stash first, and the message says so. A merge that hits a conflict is undone, leaving the folder exactly as it was. Nothing is pushed to a remote and no pull request is opened: merging happens on that computer, only.
+
 </Accordion>
 
 <Accordion title="A follow-up continues where the last run stopped" id="follow-ups-continue-the-branch">

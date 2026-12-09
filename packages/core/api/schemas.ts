@@ -1904,6 +1904,17 @@ export const ProjectBranchStateSchema = z
   .enum(["pending", "merged", "missing", "unknown"])
   .catch("pending");
 
+export const ProjectBranchMergeSchema = z
+  .object({
+    status: z.enum(["pending", "claimed", "merged", "failed"]).catch("pending"),
+    reason: z.string().optional().catch(undefined),
+    message: z.string().optional().catch(undefined),
+    result_commit: z.string().optional().catch(undefined),
+    requested_at: z.string().optional().catch(undefined),
+    finished_at: z.string().optional().catch(undefined),
+  })
+  .loose();
+
 export const ProjectBranchSchema = z.object({
   resource_id: z.string(),
   branch: z.string(),
@@ -1914,6 +1925,9 @@ export const ProjectBranchSchema = z.object({
   first_delivered_at: z.string().default("").catch(""),
   last_delivered_at: z.string().default("").catch(""),
   latest_task_id: z.string().optional().catch(undefined),
+  // A malformed merge block costs the row its merge state, not the branch: the
+  // branch itself is still outstanding work.
+  merge: ProjectBranchMergeSchema.optional().catch(undefined),
 }).loose();
 
 export const ListProjectBranchesResponseSchema = z.object({

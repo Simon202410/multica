@@ -257,6 +257,7 @@ export type {
   ListProjectResourcesResponse,
   ProjectBranch,
   ProjectBranchState,
+  ProjectBranchMerge,
   ListProjectBranchesResponse,
 } from "./project";
 export type { PinnedItem, PinnedItemType, CreatePinRequest, ReorderPinsRequest } from "./pin";

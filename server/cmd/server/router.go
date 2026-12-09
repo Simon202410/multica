@@ -1831,6 +1831,10 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 		// repository can say whether it was ever merged.
 		r.Get("/branch-checks/pending", h.ListPendingBranchChecks)
 		r.Post("/branch-checks", h.ReportBranchChecks)
+		// One-click merges for the same directories: claimed by the daemon that
+		// holds the repository, executed read-only-until-it-writes, reported back.
+		r.Post("/branch-merges/claim", h.ClaimProjectBranchMerges)
+		r.Post("/branch-merges/{mergeId}/result", h.ReportProjectBranchMerge)
 
 		// Agent-triggered plugin hooks. The daemon's local MCP server calls
 		// this when an agent picks one of its tools; the server makes the
@@ -2601,6 +2605,9 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 					// Branches the project's runs delivered, with where each one
 					// stands in each of the project's local directories.
 					r.Get("/branches", h.ListProjectBranches)
+					// Merging is carried out on the machine that holds the
+					// repository; this only queues the request.
+					r.Post("/branches/merge", h.MergeProjectBranch)
 				})
 			})
 

@@ -69,6 +69,10 @@ func (d *Daemon) branchStatusLoop(ctx context.Context) {
 			return
 		case <-timer.C:
 			d.reportDeliveredBranches(ctx)
+			// Fallback claim: a merge request queued while this machine was
+			// offline never got its hint, and it must not sit until the member
+			// clicks again.
+			go d.claimBranchMerges(ctx)
 			timer.Reset(branchStatusPollInterval)
 		}
 	}

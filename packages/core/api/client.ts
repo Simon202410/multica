@@ -166,6 +166,7 @@ import type {
   UpdateProjectResourceRequest,
   ListProjectResourcesResponse,
   ListProjectBranchesResponse,
+  ProjectBranchMerge,
   Label,
   IssueProperty,
   IssuePropertyValue,
@@ -445,6 +446,7 @@ import {
   ProjectSubscriptionSchema,
   ListProjectsResponseSchema,
   ListProjectBranchesResponseSchema,
+  ProjectBranchMergeSchema,
   EMPTY_PROJECT,
   EMPTY_LIST_PROJECTS_RESPONSE,
   SearchProjectsResponseSchema,
@@ -5229,6 +5231,22 @@ export class ApiClient {
     const raw = await this.fetch<unknown>(`/api/projects/${projectId}/branches`);
     return parseWithFallback(raw, ListProjectBranchesResponseSchema, { branches: [], total: 0 }, {
       endpoint: "GET /api/projects/:id/branches",
+    });
+  }
+
+  // Queues a merge of one delivered branch into the branch the member has
+  // checked out. The merge runs on the machine that holds the folder; the
+  // returned status is what was queued, not what happened.
+  async mergeProjectBranch(
+    projectId: string,
+    data: { resource_id: string; branch: string },
+  ): Promise<ProjectBranchMerge> {
+    const raw = await this.fetch<unknown>(`/api/projects/${projectId}/branches/merge`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    return parseWithFallback(raw, ProjectBranchMergeSchema, { status: "pending" }, {
+      endpoint: "POST /api/projects/:id/branches/merge",
     });
   }
 
