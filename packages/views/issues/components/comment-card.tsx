@@ -52,7 +52,6 @@ import { SteerBadge, SteerReceipts } from "./steer-receipts";
 import type { AgentTask, TimelineEntry, Attachment } from "@multica/core/types";
 import { contentReferencesAttachment } from "@multica/core/types";
 import { isDeletedComment } from "@multica/core/issues/comment-deletion";
-import { MAX_PINNED_COMMENTS } from "@multica/core/issues/pinned-comments";
 import { commentSupplementReceipts, isSupplementInFlight } from "@multica/core/issues/run-steering";
 import { useConfigStore } from "@multica/core/config";
 import {
@@ -169,8 +168,6 @@ interface CommentCardProps {
   onResolveToggle?: (commentId: string, resolved: boolean) => void;
   /** Pin/unpin any comment in this thread; absent for viewers who cannot pin. */
   onPinToggle?: (commentId: string, pinned: boolean) => void;
-  /** The issue already has the maximum number of pinned comments. */
-  pinLimitReached?: boolean;
   /** Copy a deep link (`#comment-…`) to a single comment in this thread. */
   onCopyLink?: (commentId: string) => void;
   /** Scroll to and flash a comment in this thread. */
@@ -393,7 +390,7 @@ function TaskCommentRetryButton({
         aria-label={t(($) => $.execution_log.retry_task_aria)}
       >
         {retrying ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
         ) : (
           <RotateCcw className="h-3.5 w-3.5" />
         )}
@@ -684,7 +681,6 @@ function useCommentMenuGroups({
   canDelete,
   resolve,
   onPinToggle,
-  pinLimitReached = false,
   onStartEdit,
   onReply,
   onAddReaction,
@@ -699,7 +695,6 @@ function useCommentMenuGroups({
   canDelete: boolean;
   resolve?: Pick<RowActionItem, "icon" | "label" | "onSelect">;
   onPinToggle?: (commentId: string, pinned: boolean) => void;
-  pinLimitReached?: boolean;
   onStartEdit: () => void;
   onReply?: () => void;
   onAddReaction: () => void;
@@ -725,15 +720,7 @@ function useCommentMenuGroups({
     const pinned = !!entry.pinned_at;
     act.push(pinned
       ? { key: "pin", icon: <PinOff className="h-3.5 w-3.5" />, label: t(($) => $.comment.pin.unpin_action), onSelect: () => onPinToggle(entry.id, false) }
-      : {
-          key: "pin",
-          icon: <Pin className="h-3.5 w-3.5" />,
-          label: pinLimitReached
-            ? t(($) => $.comment.pin.limit_action, { max: MAX_PINNED_COMMENTS })
-            : t(($) => $.comment.pin.pin_action),
-          disabled: pinLimitReached,
-          onSelect: () => onPinToggle(entry.id, true),
-        });
+      : { key: "pin", icon: <Pin className="h-3.5 w-3.5" />, label: t(($) => $.comment.pin.pin_action), onSelect: () => onPinToggle(entry.id, true) });
   }
   if (onCreateSubIssue && entry.comment_type === "comment") {
     act.push({
@@ -921,7 +908,6 @@ function CommentRow({
   onCreateSubIssue,
   onResolveToggle,
   onPinToggle,
-  pinLimitReached,
   onCopyLink,
   onFocusReply,
   onOpenReader,
@@ -950,7 +936,6 @@ function CommentRow({
   onCreateSubIssue?: (commentId: string, prompt?: string) => void;
   onResolveToggle?: (commentId: string, resolved: boolean) => void;
   onPinToggle?: (commentId: string, pinned: boolean) => void;
-  pinLimitReached?: boolean;
   onCopyLink?: (commentId: string) => void;
   /** Moves the caret into the thread's reply box. */
   onFocusReply?: () => void;
@@ -1009,7 +994,6 @@ function CommentRow({
       ? { icon: <RotateCcw className="h-3.5 w-3.5" />, label: t(($) => $.comment.resolve.unresolve_action), onSelect: () => onResolveToggle(entry.id, false) }
       : { icon: <CheckCircle2 className="h-3.5 w-3.5" />, label: t(($) => $.comment.resolve.resolve_with_comment_action), onSelect: () => onResolveToggle(entry.id, true) }),
     onPinToggle,
-    pinLimitReached,
     onStartEdit: edit.startEdit,
     onReply: onFocusReply && afterClose.schedule(onFocusReply),
     onAddReaction: afterClose.schedule(() => setReactionOpen(true)),
@@ -1257,7 +1241,7 @@ function CommentRow({
                 aria-disabled={edit.uploading || undefined}
                 aria-busy={edit.uploading || undefined}
               >
-                {edit.saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {edit.saving && <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />}
                 {edit.uploading ? edit.uploadingLabel : t(($) => $.comment.save_action)}
               </Button>
             </div>
@@ -1452,7 +1436,6 @@ function CommentCardImpl({
   onCreateSubIssue,
   onResolveToggle,
   onPinToggle,
-  pinLimitReached,
   onCopyLink,
   onJumpToComment,
   onCollapseResolved,
@@ -1565,7 +1548,6 @@ function CommentCardImpl({
       ? { icon: <RotateCcw className="h-3.5 w-3.5" />, label: t(($) => $.comment.resolve.unresolve_thread_action), onSelect: () => onResolveToggle(entry.id, false) }
       : { icon: <CheckCircle2 className="h-3.5 w-3.5" />, label: t(($) => $.comment.resolve.resolve_thread_action), onSelect: () => onResolveToggle(entry.id, true) }),
     onPinToggle,
-    pinLimitReached,
     onStartEdit: edit.startEdit,
     onReply: currentUserId ? afterClose.schedule(focusReply) : undefined,
     onAddReaction: afterClose.schedule(() => setReactionOpen(true)),
@@ -1618,7 +1600,7 @@ function CommentCardImpl({
       replyTo={row.replyTo && <ReplyToQuote entry={row.replyTo} onJump={onJumpToComment} />}
       commentProps={row.reply ? {
         issueId, entry: row.reply, replies: [], currentUserId, canModerate, onReply, onEdit, onDelete,
-        onToggleReaction, onCreateSubIssue, onResolveToggle, onPinToggle, pinLimitReached, onCopyLink, highlightedCommentId, enteringRunIds,
+        onToggleReaction, onCreateSubIssue, onResolveToggle, onPinToggle, onCopyLink, highlightedCommentId, enteringRunIds,
       } : undefined} />
   ) : renderReply(row, managedAnchor);
 
@@ -1652,7 +1634,6 @@ function CommentCardImpl({
             onCreateSubIssue={onCreateSubIssue}
             onResolveToggle={onResolveToggle}
             onPinToggle={onPinToggle}
-            pinLimitReached={pinLimitReached}
             onCopyLink={onCopyLink}
             onFocusReply={currentUserId ? focusReply : undefined}
             onOpenReader={openReaderFor}
@@ -2039,7 +2020,7 @@ function CommentCardImpl({
                       aria-disabled={edit.uploading || undefined}
                       aria-busy={edit.uploading || undefined}
                     >
-                      {edit.saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      {edit.saving && <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />}
                       {edit.uploading ? edit.uploadingLabel : t(($) => $.comment.save_action)}
                     </Button>
                   </div>
