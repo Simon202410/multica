@@ -1,0 +1,12 @@
+{
+  "$comment": "Conflicts that this fork resolves the same way on every upstream merge. Read by scripts/resolve-fork-merge.mjs. A rule only fires when the local side deleted the file and upstream changed it during that merge; 'comments-only' additionally requires every upstream-changed line to be a comment or blank.",
+  "rules": [
+    {
+      "id": "more-tab-as-full-page",
+      "action": "keep-deleted",
+      "upstreamChange": "comments-only",
+      "reason": "the More tab is a full page in this fork; the popover it replaced stays deleted",
+      "files": ["apps/mobile/components/nav/more-tab-dropdown.tsx"]
+    }
+  ]
+}
