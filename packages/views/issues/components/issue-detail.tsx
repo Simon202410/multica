@@ -3765,6 +3765,8 @@ export function IssueDetail({ issueId, onDelete, inbox, defaultSidebarOpen = tru
     // computer can say more.
     branches: (
       <IssueBranchesSection
+        projectId={issue.project_id}
+        issueStatus={issue.status}
         issueId={id}
         assigneeType={issue.assignee_type}
         assigneeId={issue.assignee_id}
@@ -3845,7 +3847,7 @@ export function IssueDetail({ issueId, onDelete, inbox, defaultSidebarOpen = tru
             enteringRunIds: enteringRunIdsByThread.get(reply.id),
           } : undefined} />}
         {!guest && item.run.task.branch_name && (
-          <IssueBranchesSection issueId={id} resultTaskId={item.run.task.id} assigneeId={issue.assignee_id} assigneeType={issue.assignee_type}
+          <IssueBranchesSection projectId={issue.project_id} issueStatus={issue.status} issueId={id} resultTaskId={item.run.task.id} assigneeId={issue.assignee_id} assigneeType={issue.assignee_type}
             onComplete={resolveStatusCategory(issue.status) !== "done" && inCategory("done").length === 1
               ? () => actions.updateField({ status: inCategory("done")[0]!.key }) : undefined} />
         )}
@@ -4004,7 +4006,7 @@ export function IssueDetail({ issueId, onDelete, inbox, defaultSidebarOpen = tru
     <Dialog open={completion?.issueId === id} onOpenChange={(open) => { if (!open) setCompletion(null); }}>
       <DialogContent>
         <DialogHeader><DialogTitle>{t(($) => $.detail.complete_pending_branches)}</DialogTitle></DialogHeader>
-        <IssueBranchesSection issueId={id} assigneeId={issue.assignee_id} assigneeType={issue.assignee_type}
+        <IssueBranchesSection projectId={issue.project_id} issueStatus={issue.status} issueId={id} assigneeId={issue.assignee_id} assigneeType={issue.assignee_type}
           onComplete={() => { completion?.apply(); setCompletion(null); }} />
         <Button variant="secondary" onClick={() => { completion?.apply(); setCompletion(null); }}>{t(($) => $.detail.complete_only)}</Button>
       </DialogContent>

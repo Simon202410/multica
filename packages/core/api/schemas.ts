@@ -1969,6 +1969,17 @@ export const EMPTY_PROJECT_PROGRESS_DETAIL: ProjectProgressDetail = {
   forecast: null,
 };
 
+export const ProjectBranchIssuesSchema = z.array(z.object({
+  stage: z.number().int().positive().nullish().catch(undefined),
+  assignee_type: z.string().nullish().catch(undefined),
+  assignee_id: z.string().nullish().catch(undefined),
+  branch: z.string().min(1),
+  id: z.string().min(1),
+  identifier: z.string().min(1),
+  title: z.string().default(""),
+  status: z.string().default(""),
+}));
+
 export const ProjectActivityPageSchema = z.object({
   entries: z.array(z.object({
     id: z.string(),

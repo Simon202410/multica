@@ -567,6 +567,39 @@ func (h *Handler) ListProjectResources(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"resources": resp, "total": len(resp)})
 }
 
+type projectBranchIssue struct {
+	Stage        *int32  `json:"stage,omitempty"`
+	AssigneeType *string `json:"assignee_type"`
+	AssigneeID   *string `json:"assignee_id"`
+	Branch       string  `json:"branch"`
+	ID           string  `json:"id"`
+	Identifier   string  `json:"identifier"`
+	Title        string  `json:"title"`
+	Status       string  `json:"status"`
+}
+
+func (h *Handler) ListProjectResourceBranchIssues(w http.ResponseWriter, r *http.Request) {
+	project, ok := h.loadProjectForResource(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	resourceID, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "resourceId"), "resource id")
+	if !ok {
+		return
+	}
+	rows, err := h.Queries.ListProjectResourceBranchIssues(r.Context(), db.ListProjectResourceBranchIssuesParams{ProjectID: project.ID, WorkspaceID: project.WorkspaceID, ResourceID: resourceID})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to list branch issues")
+		return
+	}
+	issues := make([]projectBranchIssue, 0, len(rows))
+	prefix := h.getIssuePrefix(r.Context(), project.WorkspaceID)
+	for _, row := range rows {
+		issues = append(issues, projectBranchIssue{Branch: row.BranchName.String, ID: uuidToString(row.ID), Identifier: fmt.Sprintf("%s-%d", prefix, row.Number), Title: row.Title, Status: row.Status, Stage: int4ToPtr(row.Stage), AssigneeType: textToPtr(row.AssigneeType), AssigneeID: uuidToPtr(row.AssigneeID)})
+	}
+	writeJSON(w, http.StatusOK, issues)
+}
+
 // CreateProjectResource attaches a new resource to a project.
 func (h *Handler) CreateProjectResource(w http.ResponseWriter, r *http.Request) {
 	project, ok := h.loadProjectForResource(w, r, chi.URLParam(r, "id"))

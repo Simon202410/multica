@@ -1366,6 +1366,9 @@ export function useRealtimeSync(
       }
       const wsId = getCurrentWsId();
       if (wsId) {
+        if (payload.status_changed && issue.project_id) {
+          void qc.invalidateQueries({ queryKey: projectResourceKeys.branchIssues(wsId, issue.project_id) });
+        }
         onIssueUpdated(qc, wsId, issue, {
           assigneeChanged: payload.assignee_changed,
           statusChanged: payload.status_changed,

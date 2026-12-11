@@ -20,6 +20,7 @@ import {
 import { toast } from "sonner";
 import {
   projectResourcesOptions,
+  projectResourceBranchIssuesOptions,
   useCreateProjectResource,
   useDeleteProjectResource,
   useUpdateProjectResource,
@@ -799,7 +800,7 @@ function LocalFolderRow({
               Web has neither, so it renders nothing rather than a count nobody
               could act on. */}
           {current && canInspectLocalBranches() && (
-            <BranchStatusChip onShowBranches={onShowBranches} path={path} folderName={display} />
+            <BranchStatusChip projectId={resource.project_id} resourceId={resource.id} onShowBranches={onShowBranches} path={path} folderName={display} />
           )}
         </>
       }
@@ -1277,12 +1278,16 @@ const BRANCH_CHIP_MAX_ROWS = 12;
  * which is why nothing renders there.
  */
 function BranchStatusChip({
+  projectId,
+  resourceId,
   onShowBranches,
   path,
   folderName,
 }: {
   path: string;
   folderName: string;
+  projectId: string;
+  resourceId: string;
   onShowBranches?: () => void;
 }) {
   const { t } = useT("projects");
@@ -1302,6 +1307,8 @@ function BranchStatusChip({
 
   const unmerged = branches.filter((b) => b.state === "pending");
   const wsId = useWorkspaceId();
+  const deliveries = useQuery({ ...projectResourceBranchIssuesOptions(wsId, projectId, resourceId), enabled: open });
+  const activeBranches = new Set(deliveries.data?.filter((issue) => issue.status === "in_progress").map((issue) => issue.branch));
   // Work that already landed upstream still sits unmerged in this folder until
   // someone pulls, and nothing about the repository says so: the merged PR does.
   // Asking is a name lookup against what the workspace already mirrors, so the
@@ -1352,6 +1359,8 @@ function BranchStatusChip({
               <LocalBranchRow
                 path={path}
                 branch={branch}
+                mergeDisabled={deliveries.isPending || activeBranches.has(branch.branch)}
+                mergeHint={activeBranches.has(branch.branch) ? t(($) => $.resources.branch_task_in_progress) : undefined}
                 upstream={upstreamMerged?.[branch.branch]}
                 onMerged={refresh}
               />

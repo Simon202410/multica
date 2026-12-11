@@ -25,6 +25,11 @@ describe("project API response boundaries", () => {
     expect(result).toMatchObject({ id: "project", creator_type: null, creator_id: null });
   });
 
+  it("falls back on malformed branch issue links", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([{ id: 42 }]), { headers: { "Content-Type": "application/json" } })));
+    expect(await new ApiClient("https://api.example.test").listProjectResourceBranchIssues("project", "folder")).toEqual([]);
+  });
+
   it.each(endpoints)("falls back on malformed %s responses", async (endpoint) => {
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async () =>
       new Response(JSON.stringify({ id: 42, projects: "invalid" }), { headers: { "Content-Type": "application/json" } }),

@@ -15,6 +15,7 @@ export interface LocalBranchFile {
 }
 
 export interface LocalBranch {
+  agent_id?: string;
   branch: string;
   state: LocalBranchState;
   target?: string;

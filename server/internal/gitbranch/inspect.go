@@ -63,6 +63,7 @@ type Branch struct {
 	// MergedInto names the branch that contains it, set for merged and unknown.
 	MergedInto     string `json:"merged_into,omitempty"`
 	Target         string `json:"target,omitempty"`
+	AgentID        string `json:"agent_id,omitempty"`
 	TaskID         string `json:"task_id,omitempty"`
 	WorkspaceID    string `json:"workspace_id,omitempty"`
 	ConversationID string `json:"conversation_id,omitempty"`
@@ -110,25 +111,25 @@ func List(ctx context.Context, repoPath string) ([]Branch, error) {
 
 	records, err := gitQuery(ctx, repoPath,
 		"for-each-ref",
-		"--format=%(refname)%00%(committerdate:iso-strict)%00%(trailers:key=Multica-Workspace,valueonly,separator=%x2C)%00%(trailers:key=Multica-Conversation,valueonly,separator=%x2C)%00%(trailers:key=Multica-Task,valueonly,separator=%x2C)",
+		"--format=%(refname)%00%(committerdate:iso-strict)%00%(trailers:key=Multica-Workspace,valueonly,separator=%x2C)%00%(trailers:key=Multica-Conversation,valueonly,separator=%x2C)%00%(trailers:key=Multica-Task,valueonly,separator=%x2C)%00%(trailers:key=Multica-Agent,valueonly,separator=%x2C)",
 		refPrefix,
 	)
 	if err != nil {
 		return nil, err
 	}
 
-	type record struct{ at, workspace, conversation, task string }
+	type record struct{ at, workspace, conversation, task, agent string }
 	delivered := make(map[string]record)
 	for _, line := range strings.Split(records, "\n") {
 		fields := strings.Split(strings.TrimRight(line, "\r"), "\x00")
-		if len(fields) < 5 {
+		if len(fields) < 6 {
 			continue
 		}
 		name := strings.TrimPrefix(fields[0], refPrefix+"/")
 		if name == "" || name == fields[0] {
 			continue
 		}
-		delivered[name] = record{at: fields[1], workspace: fields[2], conversation: fields[3], task: fields[4]}
+		delivered[name] = record{at: fields[1], workspace: fields[2], conversation: fields[3], task: fields[4], agent: fields[5]}
 	}
 	if len(delivered) == 0 {
 		return []Branch{}, nil
@@ -139,6 +140,7 @@ func List(ctx context.Context, repoPath string) ([]Branch, error) {
 		observation, ok := Inspect(ctx, repoPath, name)
 		item := Branch{
 			Name:           name,
+			AgentID:        rec.agent,
 			TaskID:         rec.task,
 			WorkspaceID:    rec.workspace,
 			ConversationID: rec.conversation,

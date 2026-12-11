@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { MERGED_BRANCH_LOOKUP_MAX, mergedPullRequestBranchesOptions } from "@multica/core/github";
+import { projectResourcesOptions, projectResourceBranchIssuesOptions } from "@multica/core/projects";
+import { useLocalDaemonStatus } from "../../platform/use-local-daemon-status";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { useCreateComment } from "@multica/core/issues/mutations";
 import { issueTasksOptions } from "@multica/core/issues/queries";
@@ -64,12 +66,16 @@ export function deliveredBranches(
  */
 export function IssueBranchesSection({
   issueId,
+  issueStatus,
+  projectId,
   resultTaskId,
   onComplete,
   assigneeType,
   assigneeId,
 }: {
   issueId: string;
+  issueStatus?: string;
+  projectId?: string | null;
   resultTaskId?: string;
   onComplete?: () => void;
   /** Who the issue is assigned to; only an agent or squad can be asked to merge. */
@@ -86,6 +92,11 @@ export function IssueBranchesSection({
   const [refreshing, setRefreshing] = useState(false);
   const { data: tasks } = useQuery(issueTasksOptions(issueId));
   const rows = useMemo(() => deliveredBranches(tasks), [tasks]);
+  const { daemonId } = useLocalDaemonStatus();
+  const resources = useQuery({ ...projectResourcesOptions(wsId, projectId ?? ""), enabled: !!projectId && rows.length > 0 && canInspectLocalBranches() });
+  const folder = resources.data?.find((resource) => resource.resource_type === "local_directory" && "daemon_id" in resource.resource_ref && resource.resource_ref.daemon_id === daemonId);
+  const folderPath = folder && "local_path" in folder.resource_ref ? folder.resource_ref.local_path : undefined;
+  const deliveries = useQuery({ ...projectResourceBranchIssuesOptions(wsId, projectId ?? "", folder?.id ?? ""), enabled: !!folder });
   // Work can land upstream before anyone merges locally; the merged PR is the
   // only thing that says so, and it is one name lookup for the whole section.
   const { data: upstreamMerged } = useQuery(
@@ -196,6 +207,8 @@ ${t(($) => $.detail.branches_agent_instruction, { branch, target })}`,
               )}
               <IssueBranchRow
                 onComplete={rows.length === 1 ? onComplete : undefined}
+                inProgress={issueStatus === "in_progress" || (row.path === folderPath && !!deliveries.data?.some((linked) => linked.branch === row.branch && linked.status === "in_progress"))}
+                checkingIssues={!!projectId && (resources.isPending || (row.path === folderPath && deliveries.isPending))}
                 row={row}
                 upstream={upstreamMerged?.[row.branch]}
                 onMerged={() => qc.invalidateQueries({ queryKey: ["local-branches", row.path] })}
@@ -214,6 +227,8 @@ ${t(($) => $.detail.branches_agent_instruction, { branch, target })}`,
 }
 
 function IssueBranchRow({
+  checkingIssues,
+  inProgress,
   issueId,
   resultTaskId,
   onComplete,
@@ -226,6 +241,8 @@ function IssueBranchRow({
 }: {
   issueId: string;
   resultTaskId?: string;
+  checkingIssues: boolean;
+  inProgress: boolean;
   row: IssueDeliveredBranch;
   onComplete?: () => void;
   upstream?: MergedPullRequestBranch;
@@ -236,6 +253,7 @@ function IssueBranchRow({
   onAskAgent?: (target: string) => void;
 }) {
   const wsId = useWorkspaceId();
+  const { t } = useT("projects");
   const { data: branch } = useQuery({
     queryKey: ["local-branches", row.path],
     queryFn: () => listLocalBranches(row.path),
@@ -254,6 +272,8 @@ function IssueBranchRow({
 
   return (
     <LocalBranchRow
+      mergeDisabled={inProgress || checkingIssues}
+      mergeHint={inProgress ? t(($) => $.resources.branch_task_in_progress) : undefined}
       onComplete={onComplete}
       path={row.path}
       branch={branch ?? { branch: row.branch }}

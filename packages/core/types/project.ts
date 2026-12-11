@@ -258,6 +258,17 @@ export type ProjectResourceRef =
   | LocalDirectoryResourceRef
   | Record<string, unknown>;
 
+export interface ProjectBranchIssue {
+  stage?: number | null;
+  assignee_type?: string | null;
+  assignee_id?: string | null;
+  branch: string;
+  id: string;
+  identifier: string;
+  title: string;
+  status: string;
+}
+
 export interface ProjectResource {
   id: string;
   project_id: string;

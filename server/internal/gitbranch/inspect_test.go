@@ -308,14 +308,14 @@ func TestListIdentifiesDeliveredChatTurn(t *testing.T) {
 	branch := "agent/chat"
 	commitOn(t, dir, branch, "change.txt", "new")
 	tip := strings.TrimSpace(testGit(t, dir, "rev-parse", branch))
-	record := strings.TrimSpace(testGit(t, dir, "commit-tree", tip+"^{tree}", "-p", tip, "-m", "delivery\n\nMultica-Workspace: space\nMultica-Conversation: chat\nMultica-Task: turn"))
+	record := strings.TrimSpace(testGit(t, dir, "commit-tree", tip+"^{tree}", "-p", tip, "-m", "delivery\n\nMultica-Workspace: space\nMultica-Conversation: chat\nMultica-Task: turn\nMultica-Agent: maintainer"))
 	testGit(t, dir, "update-ref", refPrefix+"/"+branch, record)
 	branches, err := List(context.Background(), dir)
 	if err != nil || len(branches) != 1 {
 		t.Fatalf("%v: %v", branches, err)
 	}
 	got := branches[0]
-	if got.WorkspaceID != "space" || got.ConversationID != "chat" || got.TaskID != "turn" || got.Commit != tip || got.Target != "main" {
+	if got.WorkspaceID != "space" || got.ConversationID != "chat" || got.AgentID != "maintainer" || got.TaskID != "turn" || got.Commit != tip || got.Target != "main" {
 		t.Fatalf("%+v", got)
 	}
 }

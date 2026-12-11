@@ -50,49 +50,10 @@ const FILE_STATUS: Record<string, { letter: string; tone: string }> = {
   other: { letter: "?", tone: "text-muted-foreground" },
 };
 
-/**
- * One delivered branch: its name, what it changes, where it stands, and the two
- * things a member can do about it — copy the merge command, or merge it here.
- *
- * Shared by the project resource row (a folder's branches) and the issue sidebar
- * (one issue's branches), which is why the state arrives as a prop instead of
- * being asked for here: each caller already knows where to look. The wording
- * lives in the `projects` namespace for the same reason — one place to change a
- * merge explanation that reads badly.
- *
- */
-export function LocalBranchRow({
-  path,
-  branch,
-  upstream,
-  onMerged,
-  onComplete,
-  agentName,
-  askingAgent = false,
-  onAskAgent,
-}: {
-  /** The folder holding the branch, as this computer sees it. */
-  path: string;
-  branch: LocalBranchRowBranch;
-  /** The merged PR that already carried this branch upstream, when one exists. */
-  upstream?: MergedPullRequestBranch;
-  onMerged: () => void;
-  onComplete?: () => void;
-  /** Who could resolve a merge this computer cannot finish, when anyone can. */
-  agentName?: string;
-  askingAgent?: boolean;
-  onAskAgent?: () => void;
-}) {
+export function useLocalBranchActions(path: string, branch: LocalBranchRowBranch, onMerged: () => void, onComplete?: () => void, mergeDisabled = false) {
   const { t } = useT("projects");
-  const [open, setOpen] = useState(false);
   const [merging, setMerging] = useState(false);
   const [failure, setFailure] = useState<LocalBranchMergeResult | null>(null);
-
-  const files = branch.files ?? [];
-  const fileCount = branch.files_total ?? files.length;
-  const additions = branch.additions ?? 0;
-  const deletions = branch.deletions ?? 0;
-  const mergeable = branch.state === "pending" && !!branch.target && !!branch.commit && !upstream;
 
   const copyMerge = async () => {
     // Enough to do it by hand; the button is the fast path, not the only one.
@@ -102,7 +63,7 @@ export function LocalBranchRow({
   };
 
   const merge = async (complete = false) => {
-    if (merging || !branch.target || !branch.commit) return;
+    if (mergeDisabled || merging || !branch.target || !branch.commit) return;
     setMerging(true);
     setFailure(null);
     try {
@@ -137,6 +98,55 @@ export function LocalBranchRow({
       setMerging(false);
     }
   };
+  return { merge, merging, failure, copyMerge };
+}
+
+/**
+ * One delivered branch: its name, what it changes, where it stands, and the two
+ * things a member can do about it — copy the merge command, or merge it here.
+ *
+ * Shared by the project resource row (a folder's branches) and the issue sidebar
+ * (one issue's branches), which is why the state arrives as a prop instead of
+ * being asked for here: each caller already knows where to look. The wording
+ * lives in the `projects` namespace for the same reason — one place to change a
+ * merge explanation that reads badly.
+ *
+ */
+export function LocalBranchRow({
+  path,
+  branch,
+  upstream,
+  onMerged,
+  onComplete,
+  mergeDisabled = false,
+  mergeHint,
+  agentName,
+  askingAgent = false,
+  onAskAgent,
+}: {
+  /** The folder holding the branch, as this computer sees it. */
+  path: string;
+  branch: LocalBranchRowBranch;
+  /** The merged PR that already carried this branch upstream, when one exists. */
+  upstream?: MergedPullRequestBranch;
+  onMerged: () => void;
+  onComplete?: () => void;
+  mergeDisabled?: boolean;
+  mergeHint?: string;
+  /** Who could resolve a merge this computer cannot finish, when anyone can. */
+  agentName?: string;
+  askingAgent?: boolean;
+  onAskAgent?: () => void;
+}) {
+  const { t } = useT("projects");
+  const [open, setOpen] = useState(false);
+  const { merge, merging, failure, copyMerge } = useLocalBranchActions(path, branch, onMerged, onComplete, mergeDisabled);
+  const files = branch.files ?? [];
+  const fileCount = branch.files_total ?? files.length;
+  const additions = branch.additions ?? 0;
+  const deletions = branch.deletions ?? 0;
+  const mergeable = branch.state === "pending" && !!branch.target && !!branch.commit && !upstream;
+
 
   return (
     <div className="group/branch-row flex flex-col gap-0.5 rounded-md px-2 py-1.5 transition-colors hover:bg-accent/50">
@@ -207,10 +217,10 @@ export function LocalBranchRow({
                 <Copy />
               </IconButton>
               {mergeable && onComplete && (
-                <Button size="xs" variant="secondary" onClick={() => void merge(true)}>{t(($) => $.resources.branches_merge_complete, { target: branch.target })}</Button>
+                <Button size="xs" variant="secondary" disabled={mergeDisabled} title={mergeHint} onClick={() => void merge(true)}>{t(($) => $.resources.branches_merge_complete, { target: branch.target })}</Button>
               )}
               {mergeable && (
-                <Button size="xs" variant="secondary" onClick={() => void merge()}>
+                <Button size="xs" variant="secondary" disabled={mergeDisabled} title={mergeHint} onClick={() => void merge()}>
                   {t(($) => $.resources.branches_merge_into, { target: branch.target })}
                 </Button>
               )}
@@ -219,6 +229,7 @@ export function LocalBranchRow({
         )}
       </div>
 
+      {mergeable && mergeHint && <p className="pl-[22px] text-caption text-muted-foreground">{mergeHint}</p>}
       {fileCount > 0 && (
         <div className="pl-[22px] text-micro text-muted-foreground">
           {t(($) => $.resources.branches_files_summary, {
@@ -304,7 +315,7 @@ export function LocalBranchRow({
  * Why a merge did not happen, in words the member can act on, with git's own
  * lines under it when they add something the sentence cannot.
  */
-function BranchMergeFailure({ result }: { result: LocalBranchMergeResult }) {
+export function BranchMergeFailure({ result }: { result: LocalBranchMergeResult }) {
   const { t } = useT("projects");
   const text = (() => {
     switch (result.reason) {

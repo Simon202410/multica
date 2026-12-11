@@ -164,6 +164,68 @@ func (q *Queries) GetProjectResourceInWorkspaceForUpdate(ctx context.Context, ar
 	return i, err
 }
 
+const listProjectResourceBranchIssues = `-- name: ListProjectResourceBranchIssues :many
+SELECT DISTINCT task.branch_name, i.id, i.number, i.title, i.status, i.stage, i.assignee_type, i.assignee_id
+FROM project_resource AS resource
+JOIN issue AS i ON i.project_id = resource.project_id AND i.workspace_id = resource.workspace_id
+JOIN agent_task_queue AS task ON task.issue_id = i.id
+JOIN agent_runtime AS runtime ON runtime.id = task.runtime_id
+WHERE resource.id = $1
+  AND resource.project_id = $2
+  AND resource.workspace_id = $3
+  AND resource.resource_type = 'local_directory'
+  AND runtime.daemon_id = resource.resource_ref->>'daemon_id'
+  AND COALESCE(task.durable_work_dir, task.work_dir) = resource.resource_ref->>'local_path'
+  AND task.branch_name IS NOT NULL
+ORDER BY task.branch_name, i.number
+`
+
+type ListProjectResourceBranchIssuesParams struct {
+	ResourceID  pgtype.UUID `json:"resource_id"`
+	ProjectID   pgtype.UUID `json:"project_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+type ListProjectResourceBranchIssuesRow struct {
+	BranchName   pgtype.Text `json:"branch_name"`
+	ID           pgtype.UUID `json:"id"`
+	Number       int32       `json:"number"`
+	Title        string      `json:"title"`
+	Status       string      `json:"status"`
+	Stage        pgtype.Int4 `json:"stage"`
+	AssigneeType pgtype.Text `json:"assignee_type"`
+	AssigneeID   pgtype.UUID `json:"assignee_id"`
+}
+
+func (q *Queries) ListProjectResourceBranchIssues(ctx context.Context, arg ListProjectResourceBranchIssuesParams) ([]ListProjectResourceBranchIssuesRow, error) {
+	rows, err := q.db.Query(ctx, listProjectResourceBranchIssues, arg.ResourceID, arg.ProjectID, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectResourceBranchIssuesRow{}
+	for rows.Next() {
+		var i ListProjectResourceBranchIssuesRow
+		if err := rows.Scan(
+			&i.BranchName,
+			&i.ID,
+			&i.Number,
+			&i.Title,
+			&i.Status,
+			&i.Stage,
+			&i.AssigneeType,
+			&i.AssigneeID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectResources = `-- name: ListProjectResources :many
 SELECT id, project_id, workspace_id, resource_type, resource_ref, label, position, created_at, created_by FROM project_resource
 WHERE project_id = $1

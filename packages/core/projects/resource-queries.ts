@@ -10,6 +10,8 @@ import type {
 export const projectResourceKeys = {
   list: (wsId: string, projectId: string) =>
     [...projectKeys.detail(wsId, projectId), "resources"] as const,
+  branchIssues: (wsId: string, projectId: string) =>
+    [...projectKeys.detail(wsId, projectId), "resources", "branch-issues"] as const,
 };
 
 export function projectResourcesOptions(wsId: string, projectId: string) {
@@ -17,6 +19,13 @@ export function projectResourcesOptions(wsId: string, projectId: string) {
     queryKey: projectResourceKeys.list(wsId, projectId),
     queryFn: () => api.listProjectResources(projectId),
     select: (data) => data.resources,
+  });
+}
+
+export function projectResourceBranchIssuesOptions(wsId: string, projectId: string, resourceId: string) {
+  return queryOptions({
+    queryKey: [...projectResourceKeys.branchIssues(wsId, projectId), resourceId],
+    queryFn: () => api.listProjectResourceBranchIssues(projectId, resourceId),
   });
 }
 

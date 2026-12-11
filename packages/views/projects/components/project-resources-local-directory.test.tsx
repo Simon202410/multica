@@ -97,6 +97,7 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 vi.mock("@multica/core/projects", () => ({
+  projectResourceBranchIssuesOptions: () => ({ queryKey: ["branch-issues"], queryFn: vi.fn() }),
   projectResourcesOptions: () => ({ queryKey: ["project-resources"], queryFn: vi.fn() }),
   useCreateProjectResource: () => ({ mutateAsync: state.createMock, isPending: false }),
   useUpdateProjectResource: () => ({ mutateAsync: state.updateMock }),

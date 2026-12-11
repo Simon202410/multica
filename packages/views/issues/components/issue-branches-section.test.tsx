@@ -39,6 +39,10 @@ vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: state.invalidateQueries }),
 }));
 
+vi.mock("@multica/core/projects", () => ({
+  projectResourcesOptions: () => ({ queryKey: ["folders"] }),
+  projectResourceBranchIssuesOptions: () => ({ queryKey: ["branch-issues"] }),
+}));
 vi.mock("@multica/core/issues/queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@multica/core/issues/queries")>()),
   issueTasksOptions: () => ({ queryKey: ["issue-tasks"], queryFn: vi.fn() }),

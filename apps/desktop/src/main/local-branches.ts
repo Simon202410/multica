@@ -17,6 +17,7 @@ const LIST_TIMEOUT_MS = 30_000;
 const MERGE_TIMEOUT_MS = 5 * 60_000;
 
 export interface LocalBranch {
+  agent_id?: string;
   branch: string;
   state: "pending" | "merged" | "missing" | "unknown";
   merged_into?: string;

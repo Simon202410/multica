@@ -1,22 +1,28 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderWithI18n } from "../test/i18n";
 import { ProjectBranches } from "./project-branches";
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), merge: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), merge: vi.fn(), deliveries: vi.fn() }));
+vi.mock("@multica/core/workspace/hooks", () => ({ useActorName: () => ({ getActorName: (_type: string, id: string) => "Name " + id, getActorAvatarUrl: (_type: string, id: string) => "https://example.test/avatars/" + id, getActorInitials: () => "A" }) }));
 vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "space" }));
-vi.mock("@multica/core/paths", () => ({ useWorkspacePaths: () => ({ chat: () => "/chat" }), issueRouteRef: vi.fn() }));
+vi.mock("@multica/core/paths", async (original) => ({ ...await original<typeof import("@multica/core/paths")>(), useWorkspacePaths: () => ({ chat: () => "/chat", issueDetail: (ref: string) => "/issues/" + ref }) }));
+vi.mock("@multica/core/chat/queries", () => ({ chatSessionsOptions: () => ({ queryKey: ["chats"], queryFn: async () => [] }) }));
+vi.mock("@multica/core/issues/queries", () => ({ issueListOptions: () => ({ queryKey: ["issues"], queryFn: async () => [{ id: "first", project_id: "project", title: "First change", identifier: "DEV-1", status: "done" }] }) }));
+vi.mock("../navigation", () => ({ AppLink: (props: React.ComponentProps<"a">) => <a {...props} /> }));
+vi.mock("@multica/core/issue-statuses/hooks", () => ({ useIssueStatuses: () => ({ categoryOf: () => "started", iconOf: () => null, colorOf: () => null }) }));
+vi.mock("../issues/utils/status-label", () => ({ useStatusLabel: () => (status: string) => status }));
 vi.mock("../platform", () => ({ useLocalDaemonStatus: () => ({ daemonId: "local" }) }));
 vi.mock("../platform/local-branches", () => ({ canInspectLocalBranches: () => true, listLocalBranches: mocks.list, mergeLocalBranch: mocks.merge }));
-vi.mock("@multica/core/projects", () => ({ projectResourcesOptions: () => ({ queryKey: ["folders"], queryFn: async () => [
+vi.mock("@multica/core/projects", () => ({ projectResourceBranchIssuesOptions: () => ({ queryKey: ["branch-issues"], queryFn: mocks.deliveries }), projectResourcesOptions: () => ({ queryKey: ["folders"], queryFn: async () => [
   { id: "folder", resource_type: "local_directory", resource_ref: { local_path: "/repo", daemon_id: "local" } },
   { id: "remote", resource_type: "local_directory", resource_ref: { local_path: "/other", daemon_id: "other" } },
 ] }) }));
 
 describe("chat branch delivery", () => {
   const branch = { branch: "agent/chat", workspace_id: "space", conversation_id: "chat", task_id: "latest", state: "pending", commit: "abc", target: "release" };
-  beforeEach(() => { vi.clearAllMocks(); });
+  beforeEach(() => { vi.clearAllMocks(); mocks.deliveries.mockResolvedValue([]); });
   function renderTurn() {
     return renderWithI18n(<QueryClientProvider client={new QueryClient()}><ProjectBranches projectId="project" conversationId="chat" taskId="latest" /></QueryClientProvider>);
   }
@@ -28,6 +34,64 @@ describe("chat branch delivery", () => {
     expect(mocks.merge).toHaveBeenCalledWith("/repo", "agent/chat", "release", "abc");
     expect(mocks.list).not.toHaveBeenCalledWith("/other");
     expect(screen.queryByText("previous")).not.toBeInTheDocument();
+  });
+  it("expands distinct related issues into links to their own details", async () => {
+    mocks.list.mockResolvedValue({ ok: true, branches: [{ ...branch, conversation_id: "first" }] });
+    mocks.deliveries.mockResolvedValue([
+      { branch: branch.branch, id: "first", identifier: "DEV-1", title: "First change", status: "done" },
+      { branch: branch.branch, id: "second", identifier: "DEV-2", title: "Second change", status: "in_review", stage: 2, assignee_type: "agent", assignee_id: "Reviewer" },
+      { branch: "another", id: "third", identifier: "DEV-3", title: "Unrelated", status: "done" },
+    ]);
+    renderWithI18n(<QueryClientProvider client={new QueryClient()}><ProjectBranches projectId="project" /></QueryClientProvider>);
+    const trigger = await screen.findByRole("button", { name: "Related issues (2)" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger);
+    expect(await screen.findByRole("link", { name: /First change/ })).toHaveAttribute("href", "/issues/DEV-1");
+    expect(screen.getByRole("link", { name: /Second change/ })).toHaveAttribute("href", "/issues/DEV-2");
+    expect(within(screen.getByRole("link", { name: /Second change/ })).getByText("Stage 2")).toBeInTheDocument();
+    expect(within(screen.getByRole("link", { name: /Second change/ })).getByText("Name Reviewer")).toBeInTheDocument();
+    expect(screen.queryByText("Unrelated")).not.toBeInTheDocument();
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+  it("groups deliveries by state and shows their actual agent, task owners and delivery time", async () => {
+    const name = "agent/worktree/keep-drafts-when-reconnecting-to-a-project";
+    mocks.list.mockResolvedValue({ ok: true, branches: [
+      { ...branch, branch: "agent/editor/restore-tabs", state: "merged", merged_into: "main", delivered_at: "2026-12-09T08:15:00Z", agent_id: "Editor" },
+      { ...branch, branch: name, target: "main", delivered_at: "2026-12-11T03:00:00Z", agent_id: "Editor", files_total: 2, files: [{ path: "src/drafts.ts", status: "modified" }, { path: "src/drafts.test.ts", status: "added" }], additions: 18, deletions: 4 },
+      { ...branch, branch: "agent/editor/recovered", state: "missing" },
+    ] });
+    mocks.deliveries.mockResolvedValue([
+      { branch: name, id: "drafts", title: "Restore drafts after reconnecting", identifier: "DEV-4", status: "in_review", assignee_type: "member", assignee_id: "Alex" },
+      { branch: name, id: "draft-tests", title: "Cover draft recovery", identifier: "DEV-5", status: "todo", assignee_type: "member", assignee_id: "Sam" },
+    ]);
+    renderWithI18n(<QueryClientProvider client={new QueryClient()}><ProjectBranches projectId="project" /></QueryClientProvider>);
+    await screen.findByText("Name Alex");
+    expect(screen.getByText("Name Sam")).toBeInTheDocument();
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(headings).toEqual(["Unmerged", "Needs review", "Merged"]);
+    expect(screen.getAllByRole("article")).toHaveLength(3);
+    expect(screen.getAllByText("Name Editor")).toHaveLength(2);
+    expect(document.querySelector('time[datetime="2026-12-11T03:00:00Z"]')).not.toBeNull();
+  });
+  it("blocks a shared branch until its last in-progress issue moves to review", async () => {
+    mocks.list.mockResolvedValue({ ok: true, branches: [branch] });
+    const linked = [
+      { branch: branch.branch, id: "first", identifier: "DEV-1", title: "First change", status: "done" },
+      { branch: branch.branch, id: "second", identifier: "DEV-2", title: "Second change", status: "in_progress" },
+    ];
+    mocks.deliveries.mockResolvedValue(linked);
+    const client = new QueryClient();
+    renderWithI18n(<QueryClientProvider client={client}><ProjectBranches projectId="project" /></QueryClientProvider>);
+    await screen.findByText("A related issue is in progress.");
+    const merge = screen.getByRole("button", { name: "Merge into release" });
+    expect(merge).toBeDisabled();
+    fireEvent.click(merge);
+    expect(mocks.merge).not.toHaveBeenCalled();
+    mocks.deliveries.mockResolvedValue(linked.map((issue) => ({ ...issue, status: "in_review" })));
+    await client.invalidateQueries({ queryKey: ["branch-issues"] });
+    await waitFor(() => expect(merge).toBeEnabled());
+    expect(screen.queryByText("A related issue is in progress.")).not.toBeInTheDocument();
   });
   it("shows no merge for a turn without a new delivery", async () => {
     mocks.list.mockResolvedValue({ ok: true, branches: [{ ...branch, task_id: "old" }] });

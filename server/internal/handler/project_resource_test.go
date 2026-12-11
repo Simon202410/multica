@@ -1895,3 +1895,41 @@ func TestProjectResourceRejectsInvalidCheckoutRef(t *testing.T) {
 		t.Fatalf("url after clearing the ref = %q, want it preserved", clearedRef.URL)
 	}
 }
+
+func TestResourceBranchIssuesDeduplicateDeliveries(t *testing.T) {
+	if testHandler == nil {
+		t.Skip("database not available")
+	}
+	ctx := context.Background()
+	project := createTestProjectForResources(t, "Branch issues")
+	agentID, runtimeID, daemonID := createRuntimeGuardAgent(t, ctx)
+	folder := createLocalDirectoryResourceFor(t, project.ID, map[string]any{"local_path": "/repo", "daemon_id": daemonID})
+	insert := func(title, path string, runs int) string {
+		id := createTestIssue(t, title, "todo", "none")
+		t.Cleanup(func() {
+			testPool.Exec(ctx, "DELETE FROM agent_task_queue WHERE issue_id=$1", id)
+			deleteTestIssue(t, id)
+		})
+		dbfx.Exec(t, "UPDATE issue SET project_id=$1 WHERE id=$2", project.ID, id)
+		for run := 0; run < runs; run++ {
+			dbfx.Exec(t, "INSERT INTO agent_task_queue (agent_id,runtime_id,issue_id,status,branch_name,durable_work_dir) VALUES ($1,$2,$3,'completed','agent/shared',$4)", agentID, runtimeID, id, path)
+		}
+		return id
+	}
+	first := insert("First change", "/repo", 2)
+	second := insert("Second change", "/repo", 1)
+	insert("Different repository", "/other", 1)
+	w := httptest.NewRecorder()
+	req := withURLParams(newRequest("GET", "/api/projects/"+project.ID+"/resources/"+folder.ID+"/branch-issues", nil), "id", project.ID, "resourceId", folder.ID)
+	testHandler.ListProjectResourceBranchIssues(w, req)
+	var got []projectBranchIssue
+	if w.Code != http.StatusOK {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ID != first || got[1].ID != second || got[1].Identifier == "" || got[1].Branch != "agent/shared" {
+		t.Fatalf("unexpected links: %+v", got)
+	}
+}

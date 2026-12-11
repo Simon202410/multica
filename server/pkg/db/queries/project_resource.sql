@@ -49,3 +49,18 @@ SELECT project_id, count(*)::bigint AS resource_count
 FROM project_resource
 WHERE project_id = ANY(sqlc.arg('project_ids')::uuid[])
 GROUP BY project_id;
+
+-- name: ListProjectResourceBranchIssues :many
+SELECT DISTINCT task.branch_name, i.id, i.number, i.title, i.status, i.stage, i.assignee_type, i.assignee_id
+FROM project_resource AS resource
+JOIN issue AS i ON i.project_id = resource.project_id AND i.workspace_id = resource.workspace_id
+JOIN agent_task_queue AS task ON task.issue_id = i.id
+JOIN agent_runtime AS runtime ON runtime.id = task.runtime_id
+WHERE resource.id = sqlc.arg(resource_id)
+  AND resource.project_id = sqlc.arg(project_id)
+  AND resource.workspace_id = sqlc.arg(workspace_id)
+  AND resource.resource_type = 'local_directory'
+  AND runtime.daemon_id = resource.resource_ref->>'daemon_id'
+  AND COALESCE(task.durable_work_dir, task.work_dir) = resource.resource_ref->>'local_path'
+  AND task.branch_name IS NOT NULL
+ORDER BY task.branch_name, i.number;

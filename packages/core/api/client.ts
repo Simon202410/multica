@@ -172,6 +172,7 @@ import type {
   CreateProjectResourceRequest,
   UpdateProjectResourceRequest,
   ListProjectResourcesResponse,
+  ProjectBranchIssue,
   Label,
   IssueProperty,
   IssuePropertyValue,
@@ -445,6 +446,7 @@ import {
   ArchiveProjectResponseSchema,
   ProjectProgressDetailSchema,
   EMPTY_PROJECT_PROGRESS_DETAIL,
+  ProjectBranchIssuesSchema,
   ProjectActivityPageSchema,
   EMPTY_PROJECT_ACTIVITY_PAGE,
   ListProjectMembersResponseSchema,
@@ -5337,6 +5339,11 @@ export class ApiClient {
     projectId: string,
   ): Promise<ListProjectResourcesResponse> {
     return this.fetch(`/api/projects/${projectId}/resources`);
+  }
+
+  async listProjectResourceBranchIssues(projectId: string, resourceId: string): Promise<ProjectBranchIssue[]> {
+    const raw = await this.fetch<unknown>(`/api/projects/${projectId}/resources/${resourceId}/branch-issues`);
+    return parseWithFallback<ProjectBranchIssue[]>(raw, ProjectBranchIssuesSchema, [], { endpoint: "GET /api/projects/:id/resources/:resourceId/branch-issues" });
   }
 
   async createProjectResource(
