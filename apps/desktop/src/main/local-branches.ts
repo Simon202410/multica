@@ -53,12 +53,12 @@ export function setupLocalBranches(): void {
     });
   });
 
-  ipcMain.handle("local-branches:merge", (_event, path: unknown, branch: unknown) => {
-    if (!isFolderArgument(path) || !isBranchArgument(branch)) {
+  ipcMain.handle("local-branches:merge", (_event, path: unknown, branch: unknown, target: unknown, commit: unknown) => {
+    if (!isFolderArgument(path) || !isBranchArgument(branch) || !isBranchArgument(target) || typeof commit !== "string" || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) {
       return { ok: false, reason: "invalid_request", error: "invalid folder or branch" };
     }
     return runBranchCli<LocalBranchMergeResult>(
-      ["merge", "--path", path, "--branch", branch, "--output", "json"],
+      ["merge", "--path", path, "--branch", branch, "--target", target, "--commit", commit, "--output", "json"],
       MERGE_TIMEOUT_MS,
       { ok: false },
     );

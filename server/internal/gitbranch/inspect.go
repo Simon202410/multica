@@ -61,7 +61,11 @@ type Branch struct {
 	// State is one of the State* constants.
 	State string `json:"state"`
 	// MergedInto names the branch that contains it, set for merged and unknown.
-	MergedInto string `json:"merged_into,omitempty"`
+	MergedInto     string `json:"merged_into,omitempty"`
+	Target         string `json:"target,omitempty"`
+	TaskID         string `json:"task_id,omitempty"`
+	WorkspaceID    string `json:"workspace_id,omitempty"`
+	ConversationID string `json:"conversation_id,omitempty"`
 	// Commit is the branch tip.
 	Commit string `json:"commit,omitempty"`
 	// DeliveredAt is when the branch tip was committed, i.e. the last time a run
@@ -106,25 +110,25 @@ func List(ctx context.Context, repoPath string) ([]Branch, error) {
 
 	records, err := gitQuery(ctx, repoPath,
 		"for-each-ref",
-		"--format=%(refname)%00%(objectname)%00%(committerdate:iso-strict)",
+		"--format=%(refname)%00%(committerdate:iso-strict)%00%(trailers:key=Multica-Workspace,valueonly,separator=%x2C)%00%(trailers:key=Multica-Conversation,valueonly,separator=%x2C)%00%(trailers:key=Multica-Task,valueonly,separator=%x2C)",
 		refPrefix,
 	)
 	if err != nil {
 		return nil, err
 	}
 
-	type record struct{ commit, at string }
+	type record struct{ at, workspace, conversation, task string }
 	delivered := make(map[string]record)
 	for _, line := range strings.Split(records, "\n") {
 		fields := strings.Split(strings.TrimRight(line, "\r"), "\x00")
-		if len(fields) < 3 {
+		if len(fields) < 5 {
 			continue
 		}
 		name := strings.TrimPrefix(fields[0], refPrefix+"/")
 		if name == "" || name == fields[0] {
 			continue
 		}
-		delivered[name] = record{commit: fields[1], at: fields[2]}
+		delivered[name] = record{at: fields[1], workspace: fields[2], conversation: fields[3], task: fields[4]}
 	}
 	if len(delivered) == 0 {
 		return []Branch{}, nil
@@ -134,12 +138,20 @@ func List(ctx context.Context, repoPath string) ([]Branch, error) {
 	for name, rec := range delivered {
 		observation, ok := Inspect(ctx, repoPath, name)
 		item := Branch{
-			Name:        name,
-			Commit:      rec.commit,
-			DeliveredAt: rec.at,
-			State:       StateMissing,
+			Name:           name,
+			TaskID:         rec.task,
+			WorkspaceID:    rec.workspace,
+			ConversationID: rec.conversation,
+			DeliveredAt:    rec.at,
+			State:          StateMissing,
 		}
 		if ok {
+			if observation.State == StatePending && strings.HasPrefix(observation.TargetRef, "refs/heads/") {
+				item.Target = observation.Target
+			}
+			if tip, err := gitQuery(ctx, repoPath, "rev-parse", "--verify", "refs/heads/"+name); err == nil {
+				item.Commit = strings.TrimSpace(tip)
+			}
 			item.State = observation.State
 			item.MergedInto = observation.MergedInto
 			// Only work still to come in needs a file list: a merged or missing

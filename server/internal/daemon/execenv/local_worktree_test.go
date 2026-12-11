@@ -1863,7 +1863,7 @@ func TestBranchRecordRoundTrips(t *testing.T) {
 	}
 	gitRun(t, repo, "branch", "agent/j/mul-6881")
 
-	recorded, err := writeBranchRecord(repo, "agent/j/mul-6881", snapshot, head, testBranchOwner)
+	recorded, err := writeBranchRecord(repo, "agent/j/mul-6881", snapshot, head, testBranchOwner, "test-task")
 	if err != nil {
 		t.Fatalf("writeBranchRecord: %v", err)
 	}
@@ -1982,7 +1982,7 @@ func TestPrepareLocalWorktreeRefusesABranchForceMovedOffItsRecord(t *testing.T) 
 	// The deterministic form of the same race: a record written while the ref
 	// already points somewhere else must still pin what was delivered, not
 	// whatever the ref says at the moment of writing.
-	written, err := writeBranchRecord(repo, "agent/j/mul-6881", record.state, delivered, testBranchOwner)
+	written, err := writeBranchRecord(repo, "agent/j/mul-6881", record.state, delivered, testBranchOwner, "test-task")
 	if err != nil {
 		t.Fatalf("writeBranchRecord: %v", err)
 	}

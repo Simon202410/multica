@@ -302,3 +302,20 @@ func TestListSkipsFileListsForMergedBranches(t *testing.T) {
 		t.Fatalf("files = %+v, want none for a merged branch", branches[0].Files)
 	}
 }
+
+func TestListIdentifiesDeliveredChatTurn(t *testing.T) {
+	dir := newTestRepo(t)
+	branch := "agent/chat"
+	commitOn(t, dir, branch, "change.txt", "new")
+	tip := strings.TrimSpace(testGit(t, dir, "rev-parse", branch))
+	record := strings.TrimSpace(testGit(t, dir, "commit-tree", tip+"^{tree}", "-p", tip, "-m", "delivery\n\nMultica-Workspace: space\nMultica-Conversation: chat\nMultica-Task: turn"))
+	testGit(t, dir, "update-ref", refPrefix+"/"+branch, record)
+	branches, err := List(context.Background(), dir)
+	if err != nil || len(branches) != 1 {
+		t.Fatalf("%v: %v", branches, err)
+	}
+	got := branches[0]
+	if got.WorkspaceID != "space" || got.ConversationID != "chat" || got.TaskID != "turn" || got.Commit != tip || got.Target != "main" {
+		t.Fatalf("%+v", got)
+	}
+}

@@ -28,6 +28,7 @@ import { ProjectPropertiesPanel } from "./project-properties";
 import { ProjectActivityPage } from "./project-activity";
 import { getIssueSurfaceViewStore } from "@multica/core/issues/stores";
 import { issueScopeKey } from "@multica/core/issues/surface/scope";
+import { ProjectBranches } from "../../common/project-branches";
 import { ProjectOverviewBody, ProjectOverviewHeader, ProjectTabs } from "./project-overview";
 import {
   defaultProjectTab,
@@ -613,7 +614,9 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
                 </div>
               )}
               {tab === "overview" ? (
-                <ProjectOverviewBody project={project} onUpdate={handleUpdateField} readOnly={guest} />
+                <ProjectOverviewBody onShowBranches={() => handleTabChange("branches")} project={project} onUpdate={handleUpdateField} readOnly={guest} />
+              ) : tab === "branches" ? (
+                <ProjectBranches projectId={project.id} />
               ) : (
                 <ProjectActivityPage projectId={project.id} />
               )}

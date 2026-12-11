@@ -53,6 +53,8 @@ func init() {
 
 	branchMergeCmd.Flags().String("path", "", "Folder inside the repository (required)")
 	branchMergeCmd.Flags().String("branch", "", "Branch to merge (required)")
+	branchMergeCmd.Flags().String("target", "", "Expected checked-out target branch")
+	branchMergeCmd.Flags().String("commit", "", "Expected source commit")
 	branchMergeCmd.Flags().String("output", "json", "Output format: table or json")
 
 	branchCmd.AddCommand(branchListCmd)
@@ -120,7 +122,14 @@ func runBranchMerge(cmd *cobra.Command, _ []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
-	result := gitbranch.Merge(ctx, path, branch)
+	target, _ := cmd.Flags().GetString("target")
+	commit, _ := cmd.Flags().GetString("commit")
+	var result gitbranch.Result
+	if target != "" || commit != "" {
+		result = gitbranch.MergeReviewed(ctx, path, branch, target, commit)
+	} else {
+		result = gitbranch.Merge(ctx, path, branch)
+	}
 	if output == "json" {
 		if err := cli.PrintJSON(os.Stdout, result); err != nil {
 			return err

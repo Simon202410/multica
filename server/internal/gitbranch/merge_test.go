@@ -415,3 +415,22 @@ func TestMergeUntrackedConflictCapsTheNamedFiles(t *testing.T) {
 		t.Fatalf("message = %q, want the number left out", result.Message)
 	}
 }
+
+func TestMergeReviewedRequiresDisplayedTargetAndSource(t *testing.T) {
+	dir := newTestRepo(t)
+	commitOn(t, dir, "agent/change", "change.txt", "new")
+	tip := strings.TrimSpace(testGit(t, dir, "rev-parse", "agent/change"))
+	before := strings.TrimSpace(testGit(t, dir, "rev-parse", "HEAD"))
+	for _, review := range []struct{ target, commit string }{{"release", tip}, {"main", before}} {
+		result := MergeReviewed(context.Background(), dir, "agent/change", review.target, review.commit)
+		if result.OK || result.Reason != "stale_review" {
+			t.Fatal(result)
+		}
+		if got := strings.TrimSpace(testGit(t, dir, "rev-parse", "HEAD")); got != before {
+			t.Fatal(got)
+		}
+	}
+	if result := MergeReviewed(context.Background(), dir, "agent/change", "main", tip); !result.OK || result.Commit != tip {
+		t.Fatal(result)
+	}
+}

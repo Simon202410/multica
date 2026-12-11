@@ -2,10 +2,10 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { defaultStorage } from "../platform/storage";
 
-export type ProjectTab = "overview" | "issues" | "activity";
+export type ProjectTab = "overview" | "issues" | "activity" | "branches";
 
 export function isProjectTab(value: unknown): value is ProjectTab {
-  return value === "overview" || value === "issues" || value === "activity";
+  return value === "overview" || value === "issues" || value === "activity" || value === "branches";
 }
 
 // Older entries are dropped past this many projects so the saved map stays small.
@@ -52,6 +52,6 @@ export const useProjectTabStore = create<ProjectTabState>()(
  * Overview, since its Issues tab would only show an empty state.
  */
 export function defaultProjectTab(remembered: ProjectTab | undefined, issueCount: number): ProjectTab {
-  if (issueCount === 0) return "overview";
+  if (issueCount === 0 && remembered !== "branches") return "overview";
   return remembered ?? "overview";
 }

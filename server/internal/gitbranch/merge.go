@@ -81,7 +81,7 @@ func Merge(ctx context.Context, repoPath, branch string) Result {
 	if branch == "" {
 		return failure(ReasonBranchMissing, "no branch given")
 	}
-	return mergeIntoHead(ctx, repoPath, branch)
+	return mergeIntoHead(ctx, repoPath, branch, "", "")
 }
 
 func failure(reason, message string) Result {
@@ -107,7 +107,14 @@ func summarizePaths(paths []string, limit int) string {
 	return fmt.Sprintf("%s, … (+%d)", strings.Join(paths[:limit], ", "), len(paths)-limit)
 }
 
-func mergeIntoHead(ctx context.Context, repoPath, branch string) Result {
+func MergeReviewed(ctx context.Context, repoPath, branch, target, commit string) Result {
+	if target == "" || commit == "" || !usablePath(repoPath) {
+		return failure("stale_review", "Refresh the branch before merging.")
+	}
+	return mergeIntoHead(ctx, repoPath, branch, target, commit)
+}
+
+func mergeIntoHead(ctx context.Context, repoPath, branch, target, commit string) Result {
 	ref := "refs/heads/" + branch
 	if _, err := gitQuery(ctx, repoPath, "rev-parse", "--verify", "--quiet", ref); err != nil {
 		if exitCode(err) == 1 {
@@ -124,6 +131,13 @@ func mergeIntoHead(ctx context.Context, repoPath, branch string) Result {
 			return failure(ReasonDetachedHead, "this folder is not on a branch")
 		}
 		return failure(ReasonGitError, err.Error())
+	}
+	if target != "" {
+		tip, err := gitQuery(ctx, repoPath, "rev-parse", "--verify", ref)
+		if err != nil || strings.TrimSpace(tip) != commit || strings.TrimSpace(current) != target {
+			return failure("stale_review", "The source or target changed. Review the branch again.")
+		}
+		ref = strings.TrimSpace(tip)
 	}
 	if strings.TrimSpace(current) == branch {
 		return failure(ReasonAlreadyMerged, "the folder is already on that branch")

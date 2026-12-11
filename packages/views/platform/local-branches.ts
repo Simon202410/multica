@@ -17,6 +17,10 @@ export interface LocalBranchFile {
 export interface LocalBranch {
   branch: string;
   state: LocalBranchState;
+  target?: string;
+  task_id?: string;
+  workspace_id?: string;
+  conversation_id?: string;
   merged_into?: string;
   commit?: string;
   delivered_at?: string;
@@ -67,6 +71,8 @@ interface DesktopLocalBranchesAPI {
   mergeLocalBranch?: (
     path: string,
     branch: string,
+    target: string,
+    commit: string,
   ) => Promise<{
     ok: boolean;
     reason?: string;
@@ -112,11 +118,13 @@ export async function listLocalBranches(path: string): Promise<LocalBranchesResu
 export async function mergeLocalBranch(
   path: string,
   branch: string,
+  target: string,
+  commit: string,
 ): Promise<LocalBranchMergeResult> {
   const call = api()?.mergeLocalBranch;
   if (!call) return { ok: false, reason: "invalid_request", error: "unsupported" };
   try {
-    const result = await call(path, branch);
+    const result = await call(path, branch, target, commit);
     if (result.ok) {
       return { ok: true, reason: result.reason ?? "merged", commit: result.commit, message: result.message };
     }

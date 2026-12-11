@@ -42,11 +42,12 @@ export function deliveredBranches(
     const branch = task.branch_name?.trim();
     const path = task.durable_work_dir?.trim() || task.work_dir?.trim() || "";
     if (!branch || !path) continue;
-    const existing = byBranch.get(branch);
+    const key = JSON.stringify([path, branch]);
+    const existing = byBranch.get(key);
     // The same branch can be delivered more than once; the row is one per
     // branch, dated by the last run that landed on it.
     if (!existing || task.created_at > existing.deliveredAt) {
-      byBranch.set(branch, { branch, path, deliveredAt: task.created_at });
+      byBranch.set(key, { branch, path, deliveredAt: task.created_at });
     }
   }
   return [...byBranch.values()].sort((a, b) => (a.deliveredAt < b.deliveredAt ? 1 : -1));
@@ -63,10 +64,14 @@ export function deliveredBranches(
  */
 export function IssueBranchesSection({
   issueId,
+  resultTaskId,
+  onComplete,
   assigneeType,
   assigneeId,
 }: {
   issueId: string;
+  resultTaskId?: string;
+  onComplete?: () => void;
   /** Who the issue is assigned to; only an agent or squad can be asked to merge. */
   assigneeType?: string | null;
   assigneeId?: string | null;
@@ -104,7 +109,9 @@ export function IssueBranchesSection({
     void qc.invalidateQueries({ queryKey: ["local-branches"] });
   }, [deliverySignature, qc]);
 
-  if (rows.length === 0) return null;
+  const resultTask = resultTaskId && tasks?.find((task) => task.id === resultTaskId);
+  const shown = resultTaskId ? rows.filter((row) => resultTask && row.branch === resultTask.branch_name && row.path === (resultTask.durable_work_dir || resultTask.work_dir) && row.deliveredAt === resultTask.created_at) : rows;
+  if (!shown.length) return null;
 
   // One folder needs no label; several do, or the branches blur together.
   const showFolder = new Set(rows.map((row) => row.path)).size > 1;
@@ -128,14 +135,14 @@ export function IssueBranchesSection({
     }
   };
 
-  const askAgent = (branch: string) => {
+  const askAgent = (branch: string, target: string) => {
     if (!agent || asking) return;
     setAsking(branch);
     const mention = `[@${escapeMarkdownLabel(agent.name)}](mention://${agent.type}/${agent.id})`;
     createComment.mutate(
       {
         content: `${mention}
-${t(($) => $.detail.branches_agent_instruction, { branch })}`,
+${t(($) => $.detail.branches_agent_instruction, { branch, target })}`,
       },
       {
         onSuccess: () => {
@@ -177,8 +184,8 @@ ${t(($) => $.detail.branches_agent_instruction, { branch })}`,
       />
       <IssueSidebarCollapsible open={open}>
         <ul className="flex flex-col gap-0.5 pb-1">
-          {rows.map((row) => (
-            <li key={row.branch} className="flex min-w-0 flex-col">
+          {shown.map((row) => (
+            <li key={JSON.stringify([row.path, row.branch])} className="flex min-w-0 flex-col">
               {showFolder && (
                 <span
                   className="truncate pt-1 pr-2 pl-[30px] text-micro text-muted-foreground"
@@ -188,12 +195,15 @@ ${t(($) => $.detail.branches_agent_instruction, { branch })}`,
                 </span>
               )}
               <IssueBranchRow
+                onComplete={rows.length === 1 ? onComplete : undefined}
                 row={row}
                 upstream={upstreamMerged?.[row.branch]}
                 onMerged={() => qc.invalidateQueries({ queryKey: ["local-branches", row.path] })}
                 agentName={agent?.name}
                 askingAgent={asking === row.branch}
-                onAskAgent={agent ? () => askAgent(row.branch) : undefined}
+                issueId={issueId}
+                resultTaskId={resultTaskId}
+                onAskAgent={agent ? (target) => askAgent(row.branch, target) : undefined}
               />
             </li>
           ))}
@@ -204,6 +214,9 @@ ${t(($) => $.detail.branches_agent_instruction, { branch })}`,
 }
 
 function IssueBranchRow({
+  issueId,
+  resultTaskId,
+  onComplete,
   row,
   upstream,
   onMerged,
@@ -211,14 +224,18 @@ function IssueBranchRow({
   askingAgent,
   onAskAgent,
 }: {
+  issueId: string;
+  resultTaskId?: string;
   row: IssueDeliveredBranch;
+  onComplete?: () => void;
   upstream?: MergedPullRequestBranch;
   onMerged: () => void;
   /** Who would resolve a merge this computer cannot finish, when anyone can. */
   agentName?: string;
   askingAgent?: boolean;
-  onAskAgent?: () => void;
+  onAskAgent?: (target: string) => void;
 }) {
+  const wsId = useWorkspaceId();
   const { data: branch } = useQuery({
     queryKey: ["local-branches", row.path],
     queryFn: () => listLocalBranches(row.path),
@@ -226,20 +243,25 @@ function IssueBranchRow({
     enabled: canInspectLocalBranches(),
     select: (result): LocalBranchRowBranch => {
       if (!result.ok) return { branch: row.branch, state: "unavailable" };
-      return result.branches.find((b) => b.branch === row.branch) ?? { branch: row.branch, state: "missing" };
+      const local = result.branches.find((candidate) => candidate.branch === row.branch);
+      if (!local) return { branch: row.branch, state: "missing" };
+      if ((local.workspace_id && local.workspace_id !== wsId) || (local.conversation_id && local.conversation_id !== issueId)) return { branch: row.branch, state: "unavailable" };
+      if (resultTaskId && local.task_id && local.task_id !== resultTaskId) return { branch: row.branch };
+      return local;
     },
     staleTime: 30_000,
   });
 
   return (
     <LocalBranchRow
+      onComplete={onComplete}
       path={row.path}
       branch={branch ?? { branch: row.branch }}
       upstream={upstream}
       onMerged={onMerged}
       agentName={agentName}
       askingAgent={askingAgent}
-      onAskAgent={onAskAgent}
+      onAskAgent={branch?.target && onAskAgent ? () => onAskAgent(branch.target!) : undefined}
     />
   );
 }

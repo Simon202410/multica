@@ -16,6 +16,7 @@ const CHAT_VIRTUOSO_INITIAL_FIRST_ITEM_INDEX = 1_000_000;
 
 /** Message-only observers leave with the fading list; the composer stays alive. */
 export function ChatWindowMessages({
+  projectId,
   sessionId,
   pendingTask,
   pendingTaskLoading,
@@ -28,6 +29,7 @@ export function ChatWindowMessages({
   annotations,
   children,
 }: {
+  projectId?: string | null;
   sessionId: string | null;
   pendingTask: ChatPendingTask | null | undefined;
   pendingTaskLoading: boolean;
@@ -90,6 +92,7 @@ export function ChatWindowMessages({
         <ChatMessageSkeleton />
       ) : showList ? (
         <ChatMessageList
+          projectId={projectId}
           key={sessionId}
           active={isPresent}
           revealKey={sessionId}

@@ -72,6 +72,9 @@ export function ProjectTabs({
           {t(($) => $.detail.tab_issues)}
           <span className="tabular-nums text-muted-foreground">{issueCount}</span>
         </TabsTrigger>
+        <TabsTrigger value="branches" className={TAB_TRIGGER_CLASS}>
+          {t(($) => $.detail.tab_branches)}
+        </TabsTrigger>
         <TabsTrigger value="activity" className={TAB_TRIGGER_CLASS}>
           {t(($) => $.detail.tab_activity)}
         </TabsTrigger>
@@ -132,10 +135,12 @@ export function ProjectOverviewHeader({
 export function ProjectOverviewBody({
   project,
   onUpdate,
+  onShowBranches,
   readOnly = false,
 }: {
   project: Project;
   onUpdate: (data: UpdateProjectRequest) => void;
+  onShowBranches?: () => void;
   /** A guest's view: the project as written, with nothing to edit. */
   readOnly?: boolean;
 }) {
@@ -159,7 +164,7 @@ export function ProjectOverviewBody({
             </ObjectSection>
           )}
 
-          <ProjectResourcesSection projectId={project.id} readOnly />
+          <ProjectResourcesSection onShowBranches={onShowBranches} projectId={project.id} readOnly />
         </div>
       </div>
     );
@@ -231,7 +236,7 @@ export function ProjectOverviewBody({
           />
         </ObjectSection>
 
-        <ProjectResourcesSection projectId={project.id} />
+        <ProjectResourcesSection onShowBranches={onShowBranches} projectId={project.id} />
       </div>
     </div>
   );

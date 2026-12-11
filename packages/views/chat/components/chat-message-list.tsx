@@ -73,6 +73,8 @@ import {
   extractCopyText,
   splitTimeline,
 } from "../lib/copy-text";
+import { ProjectBranches } from "../../common/project-branches";
+import { canInspectLocalBranches } from "../../platform/local-branches";
 import { stripChatQuickActionsProtocol } from "../lib/quick-actions";
 import { useLocale, useT } from "../../i18n";
 import { isAnnotatableChatMessage, type ChatAnnotations } from "./use-chat-annotations";
@@ -83,6 +85,7 @@ import { ChatWakeupCards, ChatWakeupDivider, useWakeupsBySourceTask } from "./ch
 export type ChatMessageEnterTransition = "next" | "prev" | "fade";
 
 interface ChatMessageListProps {
+  projectId?: string | null;
   /** Pause bottom-stick effects while a closing floating window fades out. */
   active?: boolean;
   /**
@@ -258,6 +261,7 @@ const LIST_COMPONENTS: Components<ChatRenderItem, ChatListContext> = {
 };
 
 export function ChatMessageList({
+  projectId,
   active = true,
   revealKey = null,
   enterTransition = null,
@@ -531,6 +535,10 @@ export function ChatMessageList({
                 : undefined}
               createdWakeups={item.taskId ? wakeupsBySourceTask.get(item.taskId) : undefined}
             />
+            {projectId && canInspectLocalBranches() && !pendingTaskId && item.kind === "message" && item.message.id === latestAssistantMessageId && (
+              <ProjectBranches key={item.message.id} projectId={projectId} conversationId={item.message.chat_session_id} taskId={item.taskId ?? undefined}
+                onAskAgent={!quickActionsDisabled && onQuickAction ? (prompt) => onQuickAction({ label: prompt, prompt }) : undefined} />
+            )}
           </div>
         )}
       />

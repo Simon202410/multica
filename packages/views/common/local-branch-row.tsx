@@ -27,6 +27,9 @@ export interface LocalBranchRowBranch {
   branch: string;
   /** Absent when nothing local can be asked — the web app has no filesystem. */
   state?: LocalBranchRowState;
+  target?: string;
+  commit?: string;
+  merged_into?: string;
   /** What merging would bring in, against the branch it would land in. */
   files?: LocalBranchFile[];
   files_total?: number;
@@ -57,16 +60,13 @@ const FILE_STATUS: Record<string, { letter: string; tone: string }> = {
  * lives in the `projects` namespace for the same reason — one place to change a
  * merge explanation that reads badly.
  *
- * Layout follows the sidebar's run rows: one line per branch with its state on
- * the right, and on hover-capable surfaces that state gives way in place to the
- * actions. The file list is one click away rather than always open, because a
- * branch can touch fifty files and the state is the thing being scanned for.
  */
 export function LocalBranchRow({
   path,
   branch,
   upstream,
   onMerged,
+  onComplete,
   agentName,
   askingAgent = false,
   onAskAgent,
@@ -77,6 +77,7 @@ export function LocalBranchRow({
   /** The merged PR that already carried this branch upstream, when one exists. */
   upstream?: MergedPullRequestBranch;
   onMerged: () => void;
+  onComplete?: () => void;
   /** Who could resolve a merge this computer cannot finish, when anyone can. */
   agentName?: string;
   askingAgent?: boolean;
@@ -91,7 +92,7 @@ export function LocalBranchRow({
   const fileCount = branch.files_total ?? files.length;
   const additions = branch.additions ?? 0;
   const deletions = branch.deletions ?? 0;
-  const mergeable = branch.state === "pending";
+  const mergeable = branch.state === "pending" && !!branch.target && !!branch.commit && !upstream;
 
   const copyMerge = async () => {
     // Enough to do it by hand; the button is the fast path, not the only one.
@@ -100,14 +101,15 @@ export function LocalBranchRow({
     }
   };
 
-  const merge = async () => {
-    if (merging) return;
+  const merge = async (complete = false) => {
+    if (merging || !branch.target || !branch.commit) return;
     setMerging(true);
     setFailure(null);
     try {
-      const result = await mergeLocalBranch(path, branch.branch);
+      const result = await mergeLocalBranch(path, branch.branch, branch.target, branch.commit);
       if (result.ok) {
         onMerged();
+        if (complete && result.reason !== "merged_stash_conflict") onComplete?.();
         if (result.reason === "merged_stash_conflict") {
           // The branch is in, so this is not a failure — but the member's own
           // edits are sitting in a conflict now, and a row that simply vanished
@@ -129,6 +131,7 @@ export function LocalBranchRow({
         }
         return;
       }
+      if (result.reason === "stale_review") onMerged();
       setFailure(result);
     } finally {
       setMerging(false);
@@ -137,7 +140,7 @@ export function LocalBranchRow({
 
   return (
     <div className="group/branch-row flex flex-col gap-0.5 rounded-md px-2 py-1.5 transition-colors hover:bg-accent/50">
-      <div className="flex min-h-5 items-center gap-1.5">
+      <div className="flex min-h-5 flex-wrap items-center gap-1.5">
         <button
           type="button"
           aria-expanded={open}
@@ -178,15 +181,13 @@ export function LocalBranchRow({
           </span>
         ) : (
           <>
-            {/* The state keeps the right column while the row is at rest. */}
             <span
               className={cn(
                 "flex h-5 shrink-0 items-center whitespace-nowrap text-micro",
-                "[@media(hover:hover)]:group-hover/branch-row:hidden",
                 branch.state === "pending" ? "text-warning" : "text-muted-foreground",
               )}
             >
-              {branch.state === "pending"
+              {branch.state === "merged" ? t(($) => $.resources.branches_merged, { branch: branch.merged_into ?? branch.branch }) : branch.state === "pending"
                 ? t(($) => $.resources.branches_state_pending)
                 : branch.state === "unknown"
                   ? t(($) => $.resources.branches_state_unknown)
@@ -196,8 +197,7 @@ export function LocalBranchRow({
                       ? t(($) => $.resources.branches_state_missing)
                       : null}
             </span>
-            {/* …and gives way in place to the actions on hover. Touch keeps them. */}
-            <div className="flex h-5 shrink-0 items-center gap-0.5 [@media(hover:hover)]:hidden [@media(hover:hover)]:group-hover/branch-row:flex">
+            <div className="flex h-5 shrink-0 items-center gap-0.5">
               <IconButton
                 label={t(($) => $.resources.branches_copy_merge, { branch: branch.branch })}
                 size="icon-xs"
@@ -206,9 +206,12 @@ export function LocalBranchRow({
               >
                 <Copy />
               </IconButton>
+              {mergeable && onComplete && (
+                <Button size="xs" variant="secondary" onClick={() => void merge(true)}>{t(($) => $.resources.branches_merge_complete, { target: branch.target })}</Button>
+              )}
               {mergeable && (
                 <Button size="xs" variant="secondary" onClick={() => void merge()}>
-                  {t(($) => $.resources.branches_merge)}
+                  {t(($) => $.resources.branches_merge_into, { target: branch.target })}
                 </Button>
               )}
             </div>
@@ -305,6 +308,8 @@ function BranchMergeFailure({ result }: { result: LocalBranchMergeResult }) {
   const { t } = useT("projects");
   const text = (() => {
     switch (result.reason) {
+      case "stale_review":
+        return t(($) => $.resources.branches_stale);
       case "detached_head":
         return t(($) => $.resources.branches_merge_failed_detached);
       case "conflict":

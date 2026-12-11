@@ -171,9 +171,11 @@ const chipClassName = cn(
 
 export function ProjectResourcesSection({
   projectId,
+  onShowBranches,
   readOnly = false,
 }: {
   projectId: string;
+  onShowBranches?: () => void;
   /** Lists the resources without adding, editing or removing (a guest's view). */
   readOnly?: boolean;
 }) {
@@ -276,6 +278,7 @@ export function ProjectResourcesSection({
           ))}
           {orderedFolders.map((folder) => (
             <LocalFolderRow
+              onShowBranches={onShowBranches}
               key={folder.id}
               resource={folder}
               current={isCurrent(folder)}
@@ -736,6 +739,7 @@ function GithubRepoRow({
 }
 
 function LocalFolderRow({
+  onShowBranches,
   resource,
   current,
   currentMachineTitle,
@@ -743,6 +747,7 @@ function LocalFolderRow({
   serverValidatesWorktree,
   readOnly,
 }: {
+  onShowBranches?: () => void;
   resource: LocalDirectoryResource;
   current: boolean;
   currentMachineTitle?: string;
@@ -794,7 +799,7 @@ function LocalFolderRow({
               Web has neither, so it renders nothing rather than a count nobody
               could act on. */}
           {current && canInspectLocalBranches() && (
-            <BranchStatusChip path={path} folderName={display} />
+            <BranchStatusChip onShowBranches={onShowBranches} path={path} folderName={display} />
           )}
         </>
       }
@@ -1272,11 +1277,13 @@ const BRANCH_CHIP_MAX_ROWS = 12;
  * which is why nothing renders there.
  */
 function BranchStatusChip({
+  onShowBranches,
   path,
   folderName,
 }: {
   path: string;
   folderName: string;
+  onShowBranches?: () => void;
 }) {
   const { t } = useT("projects");
   const qc = useQueryClient();
@@ -1351,6 +1358,7 @@ function BranchStatusChip({
             </li>
           ))}
         </ul>
+        {onShowBranches && <Button size="xs" variant="ghost" onClick={onShowBranches}>{t(($) => $.detail.tab_branches)}</Button>}
         {hidden > 0 && (
           <p className="px-1 text-caption text-muted-foreground">
             {t(($) => $.resources.branches_more, { count: hidden })}

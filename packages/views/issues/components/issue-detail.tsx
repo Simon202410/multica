@@ -144,7 +144,9 @@ import { WakeupsSection } from "./wakeups-section";
 import { QuickActionsSection } from "./quick-actions-section";
 import { PluginPanelSection } from "../../plugins";
 import { PullRequestsSection } from "./pull-requests-section";
-import { IssueBranchesSection } from "./issue-branches-section";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@multica/ui/components/ui/dialog";
+import { canInspectLocalBranches, type LocalBranchesResult } from "../../platform/local-branches";
+import { deliveredBranches, IssueBranchesSection } from "./issue-branches-section";
 import { IssueEnvironmentsSection } from "./issue-environments-section";
 import { useGitHubSettings } from "@multica/core/github";
 import { useFeatureEnabled } from "@multica/core/config";
@@ -1276,7 +1278,7 @@ export function IssueDetail({ issueId, onDelete, inbox, defaultSidebarOpen = tru
   const resolveStatusLabel = useStatusLabel(wsId);
   // Activity and issue visuals share the catalog's custom geometry and color;
   // built-ins keep their fixed glyph and semantic token.
-  const { categoryOf: resolveStatusCategory, colorOf: resolveStatusColor, iconOf: resolveStatusIcon } =
+  const { categoryOf: resolveStatusCategory, colorOf: resolveStatusColor, iconOf: resolveStatusIcon, inCategory } =
     useIssueStatuses(wsId);
   // Description autosave is deliberately NOT gated (no explicit submit; the
   // editor already strips `blob:` before serializing and binds ids on the
@@ -3178,7 +3180,21 @@ export function IssueDetail({ issueId, onDelete, inbox, defaultSidebarOpen = tru
   // Shared issue actions (mutations, pin, copy-link, modal dispatch, etc.).
   // Called before the `if (!issue)` early return so hook order stays stable.
   const actions = useIssueActions(issue);
-  const handleUpdateField = actions.updateField;
+  const branchCache = useOptionalQueryClient();
+  const [completion, setCompletion] = useState<{ issueId: string; apply: () => void } | null>(null);
+  const handleUpdateField: typeof actions.updateField = (updates, options) => {
+    if (updates.status && updates.status !== issue?.status && resolveStatusCategory(updates.status) === "done" && canInspectLocalBranches()) {
+      const pending = deliveredBranches(commentTasks).some(({ path, branch }) => {
+        const result = branchCache?.getQueryData<LocalBranchesResult>(["local-branches", path]);
+        return result?.ok && result.branches.some((row) => row.branch === branch && row.state === "pending" && row.target);
+      });
+      if (pending) {
+        setCompletion({ issueId: id, apply: () => actions.updateField(updates, options) });
+        return;
+      }
+    }
+    actions.updateField(updates, options);
+  };
   // The Inbox page owns archive and restore for the notification it has open.
   const archivedInboxItemId = useArchivedInboxItemId(id, !inbox);
   const pageMenu = useIssuePageMenu();
@@ -3828,6 +3844,11 @@ export function IssueDetail({ issueId, onDelete, inbox, defaultSidebarOpen = tru
             runs: commentRuns.get(reply.id) ?? EMPTY_COMMENT_RUNS,
             enteringRunIds: enteringRunIdsByThread.get(reply.id),
           } : undefined} />}
+        {!guest && item.run.task.branch_name && (
+          <IssueBranchesSection issueId={id} resultTaskId={item.run.task.id} assigneeId={issue.assignee_id} assigneeType={issue.assignee_type}
+            onComplete={resolveStatusCategory(issue.status) !== "done" && inCategory("done").length === 1
+              ? () => actions.updateField({ status: inCategory("done")[0]!.key }) : undefined} />
+        )}
       </div>;
     }
     if (item.kind === "resolved-bar") {
@@ -3980,6 +4001,14 @@ export function IssueDetail({ issueId, onDelete, inbox, defaultSidebarOpen = tru
 
   const detailContent = (
     <CurrentIssueRenderContextProvider value={currentIssueRenderContext}>
+    <Dialog open={completion?.issueId === id} onOpenChange={(open) => { if (!open) setCompletion(null); }}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>{t(($) => $.detail.complete_pending_branches)}</DialogTitle></DialogHeader>
+        <IssueBranchesSection issueId={id} assigneeId={issue.assignee_id} assigneeType={issue.assignee_type}
+          onComplete={() => { completion?.apply(); setCompletion(null); }} />
+        <Button variant="secondary" onClick={() => { completion?.apply(); setCompletion(null); }}>{t(($) => $.detail.complete_only)}</Button>
+      </DialogContent>
+    </Dialog>
     <div
       data-mc="issue-detail"
       data-status={issue.status}

@@ -1376,12 +1376,12 @@ type branchRecord struct {
 // and can move between the delivery and this write. Recording what we delivered
 // means a branch that moved in that window simply fails the ancestor test next
 // time, which is the safe direction.
-func writeBranchRecord(gitRoot, branch, userState, checkpoint string, owner branchOwner) (string, error) {
+func writeBranchRecord(gitRoot, branch, userState, checkpoint string, owner branchOwner, taskID string) (string, error) {
 	if checkpoint == "" {
 		return "", fmt.Errorf("no checkpoint to record for branch %s", branch)
 	}
 	args := append(commitIdentityArgs(gitRoot), "commit-tree", userState+"^{tree}",
-		"-p", userState, "-p", checkpoint, "-m", branchRecordMessage(owner))
+		"-p", userState, "-p", checkpoint, "-m", branchRecordMessage(owner)+"Multica-Task: "+taskID+"\n")
 	record, err := runGitTrimmed(gitRoot, args...)
 	if err != nil {
 		return "", fmt.Errorf("git commit-tree: %w", err)
@@ -2362,7 +2362,7 @@ func (w *LocalWorktree) recordState(checkpoint string, logger *slog.Logger) erro
 	if w == nil || !w.tracksState || w.Branch == "" || w.userState == "" {
 		return nil
 	}
-	if _, err := writeBranchRecord(w.GitRoot, w.Branch, w.userState, checkpoint, w.owner); err != nil {
+	if _, err := writeBranchRecord(w.GitRoot, w.Branch, w.userState, checkpoint, w.owner, w.taskID); err != nil {
 		return err
 	}
 	if logger != nil {

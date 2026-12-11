@@ -128,7 +128,7 @@ describe("IssueBranchesSection", () => {
     state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
     state.branches = {
       ok: true,
-      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending", target: "main", commit: "abc" }],
     };
     renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
 
@@ -141,14 +141,14 @@ describe("IssueBranchesSection", () => {
     state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
     state.branches = {
       ok: true,
-      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending", target: "main", commit: "abc" }],
     };
     renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
 
-    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge }));
+    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge_into.replace("{{target}}", "main") }));
 
     await waitFor(() =>
-      expect(state.mergeBranch).toHaveBeenCalledWith("/work/site", "agent/eng-1/fix-pricing"),
+      expect(state.mergeBranch).toHaveBeenCalledWith("/work/site", "agent/eng-1/fix-pricing", "main", "abc"),
     );
   });
 
@@ -162,7 +162,7 @@ describe("IssueBranchesSection", () => {
     expect(screen.getByText("agent/eng-1/fix-pricing")).toBeInTheDocument();
     expect(screen.queryByText(projectStrings.resources.branches_state_pending)).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: projectStrings.resources.branches_merge }),
+      screen.queryByRole("button", { name: projectStrings.resources.branches_merge_into.replace("{{target}}", "main") }),
     ).not.toBeInTheDocument();
 
     fireEvent.click(
@@ -187,7 +187,7 @@ describe("IssueBranchesSection", () => {
       branches: [
         {
           branch: "agent/eng-1/fix-pricing",
-          state: "pending",
+          state: "pending", target: "main", commit: "abc",
           files: [
             { path: "src/pricing.ts", status: "added" },
             { path: "README.md", status: "modified" },
@@ -228,7 +228,7 @@ describe("IssueBranchesSection", () => {
     state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
     state.branches = {
       ok: true,
-      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending", target: "main", commit: "abc" }],
     };
     state.mergeBranch.mockResolvedValueOnce({
       ok: true,
@@ -237,7 +237,7 @@ describe("IssueBranchesSection", () => {
     });
     renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
 
-    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge }));
+    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge_into.replace("{{target}}", "main") }));
 
     await waitFor(() =>
       expect(state.toastWarning).toHaveBeenCalledWith(
@@ -253,7 +253,7 @@ describe("IssueBranchesSection", () => {
     state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
     state.branches = {
       ok: true,
-      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending", target: "main", commit: "abc" }],
     };
     state.mergeBranch.mockResolvedValueOnce({
       ok: true,
@@ -262,7 +262,7 @@ describe("IssueBranchesSection", () => {
     });
     renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
 
-    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge }));
+    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge_into.replace("{{target}}", "main") }));
 
     await waitFor(() =>
       expect(state.toastInfo).toHaveBeenCalledWith(
@@ -276,7 +276,7 @@ describe("IssueBranchesSection", () => {
     state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
     state.branches = {
       ok: true,
-      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending", target: "main", commit: "abc" }],
     };
     state.mergeBranch.mockResolvedValueOnce({
       ok: false,
@@ -285,7 +285,7 @@ describe("IssueBranchesSection", () => {
     });
     renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
 
-    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge }));
+    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge_into.replace("{{target}}", "main") }));
 
     expect(
       await screen.findByText(
@@ -300,7 +300,7 @@ describe("IssueBranchesSection", () => {
     state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
     state.branches = {
       ok: true,
-      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending", target: "main", commit: "abc" }],
     };
     state.mergeBranch.mockResolvedValueOnce({
       ok: false,
@@ -310,7 +310,7 @@ describe("IssueBranchesSection", () => {
     });
     renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
 
-    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge }));
+    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge_into.replace("{{target}}", "main") }));
 
     expect(
       await screen.findByText(
@@ -334,7 +334,7 @@ describe("IssueBranchesSection", () => {
     state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
     state.branches = {
       ok: true,
-      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending", target: "main", commit: "abc" }],
     };
     state.mergeBranch.mockResolvedValueOnce({
       ok: false,
@@ -348,7 +348,7 @@ describe("IssueBranchesSection", () => {
     const askName = projectStrings.resources.branches_ask_agent.replace("{{name}}", "Dr-设计师");
     expect(screen.queryByRole("button", { name: askName })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge }));
+    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge_into.replace("{{target}}", "main") }));
 
     const ask = await screen.findByRole("button", { name: askName });
     fireEvent.click(ask);
@@ -359,7 +359,7 @@ describe("IssueBranchesSection", () => {
     expect(content).toContain("mention://agent/agent-1");
     expect(content).toContain("agent/eng-1/fix-pricing");
     expect(content).toContain(
-      detail.branches_agent_instruction.replace("{{branch}}", "agent/eng-1/fix-pricing"),
+      detail.branches_agent_instruction.replace("{{branch}}", "agent/eng-1/fix-pricing").replace("{{target}}", "main"),
     );
   });
 
@@ -368,14 +368,14 @@ describe("IssueBranchesSection", () => {
     state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
     state.branches = {
       ok: true,
-      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending", target: "main", commit: "abc" }],
     };
     state.mergeBranch.mockResolvedValueOnce({ ok: false, reason: "conflict" });
     renderWithI18n(
       <IssueBranchesSection issueId="issue-1" assigneeType="member" assigneeId="user-1" />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge }));
+    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge_into.replace("{{target}}", "main") }));
 
     expect(
       await screen.findByText(projectStrings.resources.branches_merge_failed_conflict),
@@ -393,7 +393,7 @@ describe("IssueBranchesSection", () => {
     state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
     state.branches = {
       ok: true,
-      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending", target: "main", commit: "abc" }],
     };
     const { rerender } = renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
     state.invalidateQueries.mockClear();
@@ -411,7 +411,7 @@ describe("IssueBranchesSection", () => {
     state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
     state.branches = {
       ok: true,
-      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending" }],
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending", target: "main", commit: "abc" }],
     };
     renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
     state.invalidateQueries.mockClear();

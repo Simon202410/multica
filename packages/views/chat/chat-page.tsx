@@ -422,6 +422,7 @@ export function ChatPage() {
         <ChatMessageSkeleton />
       ) : c.hasMessages ? (
         <ChatMessageList
+          projectId={c.currentSession?.project_id}
           key={c.activeSessionId}
           revealKey={c.activeSessionId}
           enterTransition={activeTransition}

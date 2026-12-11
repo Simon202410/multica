@@ -376,6 +376,7 @@ export function ChatWindow() {
       <AnimatePresence initial={false}>
         {isOpen && (
           <ChatWindowMessages
+            projectId={c.currentSession?.project_id}
             sessionId={activeSessionId}
             pendingTask={pendingTask}
             pendingTaskLoading={c.pendingTaskLoading}

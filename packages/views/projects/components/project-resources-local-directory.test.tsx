@@ -54,6 +54,8 @@ function deliveredBranch(
     resource_id: resourceId,
     branch: name,
     state: branchState,
+    target: "main",
+    commit: "abc",
     run_count: 1,
     first_delivered_at: new Date(NOW - 3_600_000).toISOString(),
     last_delivered_at: new Date(NOW - 3_600_000).toISOString(),
@@ -450,12 +452,12 @@ describe("ProjectResourcesSection — local folders", () => {
     renderWithI18n(<ProjectResourcesSection projectId="p1" />);
 
     fireEvent.click(screen.getByRole("button", { name: /1 unmerged/ }));
-    fireEvent.click(await screen.findByRole("button", { name: strings.branches_merge }));
+    fireEvent.click(await screen.findByRole("button", { name: strings.branches_merge_into.replace("{{target}}", "main") }));
 
     await waitFor(() =>
       expect(state.mergeBranch).toHaveBeenCalledWith(
         "/Users/dev/work/game-client",
-        "agent/x/fix-pricing",
+        "agent/x/fix-pricing", "main", "abc",
       ),
     );
   });
@@ -497,7 +499,7 @@ describe("ProjectResourcesSection — local folders", () => {
     renderWithI18n(<ProjectResourcesSection projectId="p1" />);
 
     fireEvent.click(screen.getByRole("button", { name: /1 unmerged/ }));
-    fireEvent.click(await screen.findByRole("button", { name: strings.branches_merge }));
+    fireEvent.click(await screen.findByRole("button", { name: strings.branches_merge_into.replace("{{target}}", "main") }));
 
     expect(await screen.findByText(strings.branches_merge_failed_conflict)).toBeInTheDocument();
   });
