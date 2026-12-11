@@ -4,13 +4,15 @@
  * Read-mostly timeline with an inline comment composer pinned to the
  * bottom (`<InlineCommentComposer>`). The composer is a single
  * `<TextInput>` + mention suggestion bar — no modal route, no toolbar,
- * no draft persistence. Sticks to the keyboard via `KeyboardStickyView`.
+ * no draft persistence. The screen's `KeyboardAvoidingView` lifts it above
+ * the keyboard — see `keyboardVerticalOffset` below for why a pushed screen
+ * needs to tell it where the screen starts.
  *
  * Header note: the parent _layout.tsx already declares the `issue/[id]`
  * Stack.Screen with title "Issue". We override that here once the data
  * lands so the navigation bar shows `MUL-123` (Linear-style).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ActionSheetIOS,
@@ -115,6 +117,24 @@ export default function IssueDetail() {
   // already lifts it by the keyboard height and an inset would leave a gap.
   const insets = useSafeAreaInsets();
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+  // `KeyboardAvoidingView` measures its own `onLayout` frame, which is
+  // relative to this screen's content view, but compares it against the
+  // keyboard's *window* position. A pushed Stack screen starts below the
+  // native header, so without an offset the computed lift comes out short by
+  // exactly the header height and the composer stays under the keyboard.
+  // (`chat.tsx` is a tab root that starts at the window top and needs none.)
+  // Measure the screen's window position instead of hard-coding the header
+  // height, so this holds across headers, sheets, and rotations.
+  const screenRef = useRef<View>(null);
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
+  const measureKeyboardOffset = useCallback(() => {
+    requestAnimationFrame(() => {
+      screenRef.current?.measureInWindow((_x, y) => {
+        const next = Math.max(0, Math.round(y));
+        setKeyboardOffset((prev) => (prev === next ? prev : next));
+      });
+    });
+  }, []);
   useEffect(() => {
     const show = Keyboard.addListener("keyboardWillShow", () =>
       setKeyboardVisible(true),
@@ -208,7 +228,11 @@ export default function IssueDetail() {
   }, [issue, wsSlug, deleteIssue, isPinned, createPin, deletePin, guest, t]);
 
   return (
-    <View className="flex-1 bg-background">
+    <View
+      ref={screenRef}
+      onLayout={measureKeyboardOffset}
+      className="flex-1 bg-background"
+    >
       <Stack.Screen
         options={{
           title: issue?.identifier ?? t("navigation:routes.issue"),
@@ -255,6 +279,7 @@ export default function IssueDetail() {
            behind the glass instead of stopping on a bottom bar. */
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
+          keyboardVerticalOffset={keyboardOffset}
           className="flex-1"
         >
           <View className="flex-1">
