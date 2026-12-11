@@ -136,7 +136,9 @@ Une exécution qui a échoué en cours de route indique tout de même sa branche
 </Accordion>
 <Accordion title="Une branche oubliée apparaît sur la ligne du dossier" id="unmerged-branches-are-visible">
 
-Dans **Fusionnées**, choisissez la branche avec la flèche à côté de **Pousser vers main**. Cette action publie toutes les livraisons en attente déjà fusionnées dans cette branche. Chaque carte propose aussi une seule action pour la branche sélectionnée. Elle rejoint **Fusionnées et poussées** lorsque toutes les références de suivi distantes contiennent le commit livré. Un git fetch actualise ces références.
+Dans **Fusionnées**, choisissez la branche avec la flèche à côté de **Pousser vers main**. Cette action publie toutes les livraisons en attente déjà fusionnées dans cette branche. Chaque carte propose aussi une seule action pour la branche sélectionnée. La carte rejoint **Fusionnées et poussées** lorsque la branche distante de la cible sélectionnée contient la livraison.
+
+À l’ouverture, la page vérifie la branche amont de la branche active. Si des commits sont disponibles, choisissez **Récupérer les mises à jour** au-dessus des cartes. En cas de conflit, vous pouvez confier à un agent une tâche contenant les deux révisions et les fichiers en conflit.
 
 En cas de conflit, choisissez **Confier le conflit à un agent…** près du message d’erreur. Le ticket reprend les branches, le diagnostic Git et les fichiers en conflit. Choisissez le responsable avant de le créer.
 

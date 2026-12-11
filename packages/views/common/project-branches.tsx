@@ -25,7 +25,8 @@ import { canInspectLocalBranches, listLocalBranches, pushLocalBranch, type Local
 import { OBJECT_PAGE_BODY, ObjectSection } from "../layout/object-page";
 import { cn } from "@multica/ui/lib/utils";
 import { BranchPushControl } from "./branch-push-control";
-import { ProjectBranchCard } from "./project-branch-card";
+import { UpstreamCard } from "./upstream-card";
+import { cardPushTarget, ProjectBranchCard } from "./project-branch-card";
 import { LocalBranchRow } from "./local-branch-row";
 
 interface BranchViewProps {
@@ -55,6 +56,7 @@ export function ProjectBranches(props: BranchViewProps) {
         if (inline && !local) return null;
         return <section key={folder.id} className={inline ? undefined : "space-y-4"}>
           {!inline && <h3 className="flex items-center gap-2 text-title font-semibold"><FolderGit className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />{folder.label || folder.resource_ref.local_path.split(/[/\\]/).filter(Boolean).at(-1)}</h3>}
+          {local && !inline && <UpstreamCard projectId={props.projectId} path={folder.resource_ref.local_path} />}
           {local ? <FolderBranches {...props} resourceId={folder.id} path={folder.resource_ref.local_path} /> : <p className="text-caption text-muted-foreground">{t(($) => $.resources.branches_state_elsewhere)}</p>}
         </section>;
       })}
@@ -69,6 +71,7 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
   const qc = useQueryClient();
   const paths = useWorkspacePaths();
   const [asking, setAsking] = useState(false);
+  const [selections, setSelections] = useState<Record<string, string>>({});
   const [bulkTarget, setBulkTarget] = useState("main");
   const [pushing, setPushing] = useState<LocalPushTarget | null>(null);
   const branches = useQuery({ queryKey: ["local-branches", path], queryFn: () => listLocalBranches(path), refetchOnMount: "always" });
@@ -109,7 +112,8 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
     ))}</ul>;
   }
 
-  const merged = rows.filter((row) => row.state === "merged" && !row.pushed);
+  const merged = rows.filter((row) => row.state === "merged");
+  const isPushed = (row: LocalBranch) => cardPushTarget(row, selections[row.branch] ?? "")?.pushed ?? (!selections[row.branch] && row.pushed);
   const pendingPushes = merged.flatMap((source) => source.push_targets?.filter((target) => !target.pushed)
     .map((destination) => ({ source, destination })) ?? []);
   const targetNames = [...new Set(merged.flatMap((row) => row.push_targets?.map((target) => target.branch) ?? []))];
@@ -121,8 +125,8 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
   const groups = [
     { key: "pending", title: t(($) => $.resources.branch_group_pending), rows: rows.filter((row) => row.state === "pending") },
     { key: "check", title: t(($) => $.resources.branch_group_check), rows: rows.filter((row) => row.state === "missing" || row.state === "unknown") },
-    { key: "merged", title: t(($) => $.resources.branch_group_merged), rows: merged },
-    { key: "pushed", title: t(($) => $.resources.branch_group_pushed), rows: rows.filter((row) => row.state === "merged" && row.pushed) },
+    { key: "merged", title: t(($) => $.resources.branch_group_merged), rows: merged.filter((row) => !isPushed(row)) },
+    { key: "pushed", title: t(($) => $.resources.branch_group_pushed), rows: merged.filter(isPushed) },
   ];
   return <div className="space-y-6">{groups.filter((group) => group.rows.length > 0).map((group) => (
     <ObjectSection key={group.key} title={group.title} count={group.rows.length} collapsible
@@ -137,7 +141,9 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
           const related = issue && !linked.some((delivery) => delivery.id === issue.id) ? [...linked, issue] : linked;
           const source = chat ? { title: chat.title || row.branch, href: paths.chat() + "?session=" + encodeURIComponent(chat.id) } : undefined;
           return <li key={row.branch}>
-            <ProjectBranchCard projectId={projectId} checkingIssues={deliveries.isPending} branch={row} path={path} issues={related} chat={source} onMerged={refresh} pushing={pushing} onPush={(destination) => void push(row, destination)}>
+            <ProjectBranchCard projectId={projectId} checkingIssues={deliveries.isPending}
+              selection={{ selected: selections[row.branch] ?? "", select: (target) => setSelections((prev) => ({ ...prev, [row.branch]: target })) }}
+              branch={row} path={path} issues={related} chat={source} onMerged={refresh} pushing={pushing} onPush={(destination) => void push(row, destination)}>
               {related.length > 0 && <RelatedBranchIssues issues={related} />}
             </ProjectBranchCard>
           </li>;

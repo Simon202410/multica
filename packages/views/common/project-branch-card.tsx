@@ -19,11 +19,18 @@ const fileStatusLetters: Record<string, string> = { added: "A", modified: "M", d
 
 type BranchIssue = Pick<ProjectBranchIssue, "assignee_type" | "assignee_id" | "title" | "status">;
 
-export function ProjectBranchCard({ projectId, branch: delivered, path, issues, chat, onMerged, checkingIssues, pushing, onPush, children }: {
+export function cardPushTarget(row: LocalBranch, selected: string) {
+  const targets = row.push_targets ?? [];
+  if (selected) return targets.find((target) => target.branch === selected);
+  return targets.find((target) => target.branch === row.merged_into) ?? targets[0];
+}
+
+export function ProjectBranchCard({ projectId, branch: delivered, path, issues, chat, onMerged, checkingIssues, pushing, onPush, selection, children }: {
   projectId: string;
   branch: LocalBranch;
   path: string;
   issues: BranchIssue[];
+  selection: { selected: string; select: (target: string) => void };
   checkingIssues?: boolean;
   chat?: { title: string; href: string };
   onMerged: () => void;
@@ -36,15 +43,14 @@ export function ProjectBranchCard({ projectId, branch: delivered, path, issues, 
   const timeAgo = useTimeAgo();
   const locale = useLocale();
   const { getActorName } = useActorName();
-  const choice = useBranchTarget(path, delivered);
+  const choice = useBranchTarget(path, delivered, selection);
   const { branch } = choice;
   const inProgress = issues.some((issue) => issue.status === "in_progress");
   const mergeDisabled = inProgress || checkingIssues || choice.waiting;
   const { merge, merging, failure, copyMerge } = useLocalBranchActions(path, branch, onMerged, undefined, mergeDisabled);
   const pushTargets = delivered.push_targets ?? [];
-  const initialPushTarget = pushTargets.find((item) => item.branch === branch.merged_into) ?? pushTargets[0];
-  const target = choice.selected || initialPushTarget?.branch || branch.merged_into || branch.target;
-  const destination = branch.state === "merged" && pushTargets.find((item) => item.branch === target);
+  const destination = branch.state === "merged" && cardPushTarget(delivered, choice.selected);
+  const target = choice.selected || (destination && destination.branch) || branch.merged_into || branch.target;
   const targetNames = delivered.targets?.filter((name) => name !== delivered.branch) ?? pushTargets.map((item) => item.branch);
   const mergedLabel = t(($) => $.resources.branch_merged_into, { branch: choice.mergedTargets.join(", ") || target });
   const heading = chat?.title || (issues.length === 1 ? issues[0]?.title : undefined);

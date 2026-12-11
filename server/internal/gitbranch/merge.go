@@ -115,7 +115,10 @@ func MergeReviewed(ctx context.Context, repoPath, branch, target, commit string)
 }
 
 func mergeIntoHead(ctx context.Context, repoPath, branch, target, commit, targetCommit string) Result {
-	ref := "refs/heads/" + branch
+	return mergeRefIntoHead(ctx, repoPath, "refs/heads/"+branch, branch, target, commit, targetCommit)
+}
+
+func mergeRefIntoHead(ctx context.Context, repoPath, ref, branch, target, commit, targetCommit string) Result {
 	if _, err := gitQuery(ctx, repoPath, "rev-parse", "--verify", "--quiet", ref); err != nil {
 		if exitCode(err) == 1 {
 			return failure(ReasonBranchMissing, "the branch no longer exists in this folder")
@@ -217,6 +220,7 @@ func mergeIntoHead(ctx context.Context, repoPath, branch, target, commit, target
 			Reason:  ReasonMergedStashConflict,
 			Commit:  after,
 			Message: strings.Join(files, ", "),
+			Paths:   files,
 		}
 	}
 	return Result{OK: true, Reason: ReasonMerged, Commit: after}

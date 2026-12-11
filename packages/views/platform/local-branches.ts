@@ -80,7 +80,18 @@ export type LocalBranchMergeResult =
       error?: string;
     };
 
+export interface Upstream {
+  branch: string;
+  upstream: string;
+  localCommit: string;
+  commit: string;
+  behind: number;
+  conflicts?: string[];
+}
+
 interface DesktopLocalBranchesAPI {
+  inspectUpstream?: (path: string) => Promise<{ ok: boolean; upstream?: Upstream | null }>;
+  pullUpstream?: (path: string, branch: string, upstream: string, localCommit: string, commit: string) => Promise<LocalBranchMergeResult>;
   listLocalBranches?: (path: string, branch?: string, target?: string) => Promise<{ ok: boolean; targets?: string[]; branches: LocalBranch[]; error?: string }>;
   pushLocalBranch?: (path: string, branch: string, commit: string, target: LocalPushTarget) => Promise<{ ok: boolean; reason?: string }>;
   mergeLocalBranch?: (
@@ -129,6 +140,20 @@ export async function listLocalBranches(path: string, branch?: string, target?: 
       error: err instanceof Error ? err.message : String(err),
     };
   }
+}
+
+export async function inspectUpstream(path: string) {
+  const call = api()?.inspectUpstream;
+  if (!call) return null;
+  const result = await call(path);
+  if (!result.ok) throw new Error("Upstream check failed");
+  return result.upstream ?? null;
+}
+
+export async function pullUpstream(path: string, review: Upstream): Promise<LocalBranchMergeResult> {
+  const call = api()?.pullUpstream;
+  if (!call) return { ok: false, reason: "unsupported" };
+  return call(path, review.branch, review.upstream, review.localCommit, review.commit);
 }
 
 export async function pushLocalBranch(path: string, branch: string, commit: string, target: LocalPushTarget) {

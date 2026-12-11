@@ -64,7 +64,45 @@ var branchPushCmd = &cobra.Command{
 	},
 }
 
+var upstreamCmd = &cobra.Command{
+	Use: "upstream", Short: "Fetch and inspect the checked-out branch's upstream", Args: cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		path, _ := cmd.Flags().GetString("path")
+		ctx, cancel := context.WithTimeout(cmd.Context(), 60*time.Second)
+		defer cancel()
+		upstream, err := gitbranch.InspectUpstream(ctx, path, true)
+		if err != nil {
+			return err
+		}
+		return cli.PrintJSON(cmd.OutOrStdout(), map[string]any{"ok": true, "upstream": upstream})
+	},
+}
+
+var pullCmd = &cobra.Command{
+	Use: "pull", Short: "Pull a reviewed upstream revision into the checked-out branch", Args: cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		flag := func(name string) string { value, _ := cmd.Flags().GetString(name); return value }
+		ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Minute)
+		defer cancel()
+		result := gitbranch.PullUpstream(ctx, flag("path"), gitbranch.Upstream{Branch: flag("branch"), Upstream: flag("upstream"), Commit: flag("commit"), LocalCommit: flag("local-commit")})
+		if err := cli.PrintJSON(cmd.OutOrStdout(), result); err != nil {
+			return err
+		}
+		if !result.OK {
+			return errors.New(result.Message)
+		}
+		return nil
+	},
+}
+
 func init() {
+	upstreamCmd.Flags().String("path", "", "Repository folder")
+	_ = upstreamCmd.MarkFlagRequired("path")
+	for _, name := range []string{"path", "branch", "upstream", "commit", "local-commit"} {
+		pullCmd.Flags().String(name, "", "Reviewed "+name)
+		_ = pullCmd.MarkFlagRequired(name)
+	}
+	branchCmd.AddCommand(upstreamCmd, pullCmd)
 	for _, name := range []string{"path", "branch", "commit", "target", "target-commit", "remote", "destination"} {
 		branchPushCmd.Flags().String(name, "", "Reviewed "+name)
 		_ = branchPushCmd.MarkFlagRequired(name)

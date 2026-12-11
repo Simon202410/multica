@@ -362,6 +362,9 @@ const desktopAPI = {
   validateLocalDirectory: (path: string) =>
     ipcRenderer.invoke("local-directory:validate", path),
   /** Branches the runs delivered into this folder, with where each one stands. */
+  inspectUpstream: (path: string) => ipcRenderer.invoke("local-branches:upstream", path),
+  pullUpstream: (path: string, branch: string, upstream: string, localCommit: string, commit: string) =>
+    ipcRenderer.invoke("local-branches:pull", path, branch, upstream, localCommit, commit),
   listLocalBranches: (path: string, branch?: string, target?: string) =>
     ipcRenderer.invoke("local-branches:list", path, branch, target),
   /** Merge one of them into the branch the folder is checked out on. */

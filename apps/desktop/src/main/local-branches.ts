@@ -46,6 +46,16 @@ export interface LocalBranchMergeResult {
 }
 
 export function setupLocalBranches(): void {
+  ipcMain.handle("local-branches:upstream", (_event, path: unknown) => {
+    if (!isFolderArgument(path)) return { ok: false };
+    return runBranchCli(["upstream", "--path", path], 65_000, { ok: false });
+  });
+  ipcMain.handle("local-branches:pull", (_event, path: unknown, branch: unknown, upstream: unknown, local: unknown, commit: unknown) => {
+    if (!isFolderArgument(path) || !isBranchArgument(branch) || !isBranchArgument(upstream) || !isCommit(local) || !isCommit(commit)) {
+      return { ok: false, reason: "invalid_request" };
+    }
+    return runBranchCli<LocalBranchMergeResult>(["pull", "--path", path, "--branch", branch, "--upstream", upstream, "--local-commit", local, "--commit", commit], MERGE_TIMEOUT_MS, { ok: false });
+  });
   ipcMain.handle("local-branches:list", (_event, path: unknown, branch?: unknown, target?: unknown) => {
     if (!isFolderArgument(path)) return { ok: false, branches: [], error: "invalid folder" };
     const args = ["list", "--path", path, "--output", "json"];

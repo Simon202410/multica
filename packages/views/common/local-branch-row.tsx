@@ -365,6 +365,8 @@ export function BranchMergeFailure({ result, projectId, agentId }: {
         return t(($) => $.resources.branches_stale);
       case "detached_head":
         return t(($) => $.resources.branches_merge_failed_detached);
+      case "working_tree_conflict":
+        return t(($) => $.resources.upstream_conflict);
       case "conflict":
         return t(($) => $.resources.branches_merge_failed_conflict);
       case "untracked_conflict": {
@@ -413,7 +415,7 @@ export function BranchMergeFailure({ result, projectId, agentId }: {
           {detail}
         </pre>
       )}
-      {(result.reason === "conflict" || result.reason === "untracked_conflict") && (
+      {(result.reason === "conflict" || result.reason === "untracked_conflict" || result.reason === "working_tree_conflict") && (
         <Button size="sm" variant="secondary" className="mt-1 self-start" onClick={() => {
           const diagnostics = mergeDiagnostics(result);
           const fence = "~".repeat(Math.max(3, ...(diagnostics.match(/~+/g) ?? []).map((run) => run.length + 1)));

@@ -9,8 +9,10 @@ import { listLocalBranches } from "../platform/local-branches";
 import { useT } from "../i18n";
 import type { LocalBranchRowBranch } from "./local-branch-row";
 
-export function useBranchTarget<T extends LocalBranchRowBranch>(path: string, delivered: T) {
-  const [selected, setSelected] = useState("");
+export function useBranchTarget<T extends LocalBranchRowBranch>(path: string, delivered: T, control?: { selected: string; select: (target: string) => void }) {
+  const [localSelection, setLocalSelection] = useState("");
+  const selected = control?.selected ?? localSelection;
+  const setSelected = control?.select ?? setLocalSelection;
   const query = useQuery({
     queryKey: ["local-branches", path, "review", delivered.branch, selected, delivered.commit],
     queryFn: () => listLocalBranches(path, delivered.branch, selected),
