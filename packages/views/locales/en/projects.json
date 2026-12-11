@@ -232,7 +232,7 @@
     "branches_merged_cleaned": "Merged; cleared untracked copies of the branch's own files",
     "branches_merged_already": "Already merged",
     "branches_merged_edits_conflict": "Merged, but your uncommitted changes conflict here",
-    "branches_merging": "Merging…",
+    "branches_merging": "Merging...",
     "branches_merge_failed_detached": "This folder is not on a branch. Check one out, then merge again.",
     "branches_merge_failed_untracked": "These files already exist with different content: {{files}}. Move or remove them, then merge again.",
     "branches_merge_failed_untracked_more": "{{count}} more files are also in the way.",

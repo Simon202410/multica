@@ -232,7 +232,7 @@
     "branches_merged_cleaned": "Fusionada; se quitaron las copias sin seguimiento idénticas a la rama",
     "branches_merged_already": "Ya fusionada",
     "branches_merged_edits_conflict": "Fusionada, pero tus cambios sin commit entran en conflicto aquí",
-    "branches_merging": "Fusionando…",
+    "branches_merging": "Fusionando...",
     "branches_merge_failed_detached": "Esta carpeta no está en ninguna rama. Cambia a una rama y vuelve a fusionar.",
     "branches_merge_failed_untracked": "Estos archivos ya existen con contenido distinto: {{files}}. Muévelos o bórralos y vuelve a fusionar.",
     "branches_merge_failed_untracked_more": "Otros {{count}} archivos también están en medio.",

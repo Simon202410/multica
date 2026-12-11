@@ -232,7 +232,7 @@
     "branches_merged_cleaned": "Fusionnée ; les copies non suivies identiques à la branche ont été retirées",
     "branches_merged_already": "Déjà fusionnée",
     "branches_merged_edits_conflict": "Fusionnée, mais vos modifications non validées entrent en conflit ici",
-    "branches_merging": "Fusion en cours…",
+    "branches_merging": "Fusion en cours...",
     "branches_merge_failed_detached": "Ce dossier n'est sur aucune branche. Basculez sur une branche, puis relancez la fusion.",
     "branches_merge_failed_untracked": "Ces fichiers existent déjà avec un contenu différent : {{files}}. Déplacez-les ou supprimez-les, puis fusionnez à nouveau.",
     "branches_merge_failed_untracked_more": "{{count}} autres fichiers sont également en travers du chemin.",

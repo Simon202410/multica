@@ -228,7 +228,7 @@
     "branches_merged_cleaned": "マージしました。ブランチと同じ内容の未追跡ファイルは整理しました",
     "branches_merged_already": "すでにマージ済みです",
     "branches_merged_edits_conflict": "マージしましたが、未コミットの変更がここで衝突しています",
-    "branches_merging": "マージ中…",
+    "branches_merging": "マージ中...",
     "branches_merge_failed_detached": "このフォルダーはブランチ上にありません。ブランチを checkout してからマージしてください。",
     "branches_merge_failed_untracked": "次のファイルは既にあり、内容がブランチと異なります: {{files}}。移動するか削除してから、もう一度マージしてください。",
     "branches_merge_failed_untracked_more": "ほかにも {{count}} 個のファイルが妨げています。",

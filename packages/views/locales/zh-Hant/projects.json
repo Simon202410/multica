@@ -228,7 +228,7 @@
     "branches_merged_cleaned": "已合併；順手清掉了和分支內容相同的未追蹤檔案",
     "branches_merged_already": "已經在目前分支裡",
     "branches_merged_edits_conflict": "已合併，但你未提交的改動在這裡衝突了",
-    "branches_merging": "合併中…",
+    "branches_merging": "合併中...",
     "branches_merge_failed_detached": "這個資料夾不在任何分支上。先切到一個分支，再合併。",
     "branches_merge_failed_untracked": "這些檔案已經存在，內容與分支不同：{{files}}。把它們移走或刪除後再合併。",
     "branches_merge_failed_untracked_more": "另有 {{count}} 個檔案也在擋路。",

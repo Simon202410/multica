@@ -240,7 +240,7 @@
     "branches_merged_cleaned": "Слита; копии, совпадающие с веткой, убраны из неотслеживаемых",
     "branches_merged_already": "Уже слита",
     "branches_merged_edits_conflict": "Слита, но ваши незакоммиченные изменения конфликтуют здесь",
-    "branches_merging": "Слияние…",
+    "branches_merging": "Слияние...",
     "branches_merge_failed_detached": "Эта папка не на ветке. Переключитесь на ветку и повторите слияние.",
     "branches_merge_failed_untracked": "Эти файлы уже есть с другим содержимым: {{files}}. Уберите или удалите их и повторите слияние.",
     "branches_merge_failed_untracked_more": "Ещё {{count}} файлов также мешают.",

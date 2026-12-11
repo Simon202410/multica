@@ -228,7 +228,7 @@
     "branches_merged_cleaned": "已合并；顺手清掉了和分支内容相同的未跟踪文件",
     "branches_merged_already": "已经在当前分支里",
     "branches_merged_edits_conflict": "已合并，但你未提交的改动在这里冲突了",
-    "branches_merging": "合并中…",
+    "branches_merging": "合并中...",
     "branches_merge_failed_detached": "这个文件夹不在任何分支上。先切到一个分支，再合并。",
     "branches_merge_failed_untracked": "这些文件已经存在，内容与分支不同：{{files}}。把它们移走或删除后再合并。",
     "branches_merge_failed_untracked_more": "另有 {{count}} 个文件也在挡路。",
