@@ -1,11 +1,12 @@
 /**
- * Tappable title control for the Chat tab header: the agent's avatar, its name,
- * the open conversation's title as a quiet secondary label, then the chevron
- * that marks the row as the entry to the sessions + agent picker sheet.
+ * Tappable title control for the Chat tab header: the agent's avatar, then a
+ * two-line text column with the agent's name above the open conversation's
+ * title as a quiet secondary label, and the chevron that marks the row as the
+ * entry to the sessions + agent picker sheet.
  *
- * Reads left to right on one line — avatar → name → conversation → chevron —
- * inside the header's left-aligned title slot, truncating before it can reach
- * the trailing actions.
+ * The avatar stays on the left; the name and conversation title stack beneath
+ * each other and the chevron trails the name's line, so the header keeps its
+ * height while both lines truncate before reaching the trailing actions.
  */
 import { Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -49,24 +50,26 @@ export function ChatTitleButton({
         size={32}
         showPresence
       />
-      <View className="min-w-0 shrink flex-row items-center gap-1.5">
+      <View className="min-w-0 shrink flex-col items-start">
+        <View className="max-w-full flex-row items-center gap-1">
+          <Text
+            className="min-w-0 shrink text-body font-semibold leading-tight text-foreground"
+            numberOfLines={1}
+          >
+            {agentName}
+          </Text>
+          <Ionicons
+            name="chevron-down"
+            size={12}
+            color={THEME[colorScheme].textTertiary}
+          />
+        </View>
         <Text
-          className="shrink text-body font-semibold text-foreground"
-          numberOfLines={1}
-        >
-          {agentName}
-        </Text>
-        <Text
-          className="shrink text-caption text-tertiary"
+          className="max-w-full shrink text-caption leading-tight text-tertiary"
           numberOfLines={1}
         >
           {subtitle}
         </Text>
-        <Ionicons
-          name="chevron-down"
-          size={12}
-          color={THEME[colorScheme].textTertiary}
-        />
       </View>
     </Pressable>
   );
