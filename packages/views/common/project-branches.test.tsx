@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderWithI18n } from "../test/i18n";
 import { ProjectBranches } from "./project-branches";
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), merge: vi.fn(), deliveries: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), merge: vi.fn(), push: vi.fn(), deliveries: vi.fn() }));
 vi.mock("@multica/core/workspace/hooks", () => ({ useActorName: () => ({ getActorName: (_type: string, id: string) => "Name " + id, getActorAvatarUrl: (_type: string, id: string) => "https://example.test/avatars/" + id, getActorInitials: () => "A" }) }));
 vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "space" }));
 vi.mock("@multica/core/paths", async (original) => ({ ...await original<typeof import("@multica/core/paths")>(), useWorkspacePaths: () => ({ chat: () => "/chat", issueDetail: (ref: string) => "/issues/" + ref }) }));
@@ -15,7 +15,7 @@ vi.mock("../navigation", () => ({ AppLink: (props: React.ComponentProps<"a">) =>
 vi.mock("@multica/core/issue-statuses/hooks", () => ({ useIssueStatuses: () => ({ categoryOf: () => "started", iconOf: () => null, colorOf: () => null }) }));
 vi.mock("../issues/utils/status-label", () => ({ useStatusLabel: () => (status: string) => status }));
 vi.mock("../platform", () => ({ useLocalDaemonStatus: () => ({ daemonId: "local" }) }));
-vi.mock("../platform/local-branches", () => ({ canInspectLocalBranches: () => true, listLocalBranches: mocks.list, mergeLocalBranch: mocks.merge }));
+vi.mock("../platform/local-branches", () => ({ canInspectLocalBranches: () => true, listLocalBranches: mocks.list, mergeLocalBranch: mocks.merge, pushLocalBranch: mocks.push }));
 vi.mock("@multica/core/projects", () => ({ projectResourceBranchIssuesOptions: () => ({ queryKey: ["branch-issues"], queryFn: mocks.deliveries }), projectResourcesOptions: () => ({ queryKey: ["folders"], queryFn: async () => [
   { id: "folder", resource_type: "local_directory", resource_ref: { local_path: "/repo", daemon_id: "local" } },
   { id: "remote", resource_type: "local_directory", resource_ref: { local_path: "/other", daemon_id: "other" } },
@@ -121,6 +121,22 @@ describe("chat branch delivery", () => {
     expect(mocks.merge).not.toHaveBeenCalled();
     fireEvent.click(merge);
     expect(mocks.merge).toHaveBeenCalledWith("/repo", branch.branch, "release", "abc", "reviewed-release");
+  });
+  it("pushes the reviewed target and moves the card into Merged & pushed", async () => {
+    const target = { branch: "main", remote: "origin", destination: "main", commit: "main-tip", pushed: false };
+    const merged = { ...branch, state: "merged", merged_into: "main", push_targets: [target] };
+    mocks.list.mockResolvedValue({ ok: true, branches: [merged] });
+    mocks.push.mockImplementation(async () => {
+      mocks.list.mockResolvedValue({ ok: true, branches: [{ ...merged, pushed: true, push_targets: [{ ...target, pushed: true }] }] });
+      return { ok: true };
+    });
+    renderWithI18n(<QueryClientProvider client={new QueryClient()}><ProjectBranches projectId="project" /></QueryClientProvider>);
+    const push = await screen.findByRole("button", { name: "Push to origin/main" });
+    expect(mocks.push).not.toHaveBeenCalled();
+    fireEvent.click(push);
+    expect(mocks.push).toHaveBeenCalledWith("/repo", branch.branch, branch.commit, target);
+    expect(await screen.findByRole("heading", { name: "Merged & pushed" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Push to origin/main" })).not.toBeInTheDocument();
   });
   it("shows no merge for a turn without a new delivery", async () => {
     mocks.list.mockResolvedValue({ ok: true, branches: [{ ...branch, task_id: "old" }] });

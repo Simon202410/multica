@@ -96,7 +96,8 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
   const groups = [
     { key: "pending", title: t(($) => $.resources.branch_group_pending), rows: rows.filter((row) => row.state === "pending") },
     { key: "check", title: t(($) => $.resources.branch_group_check), rows: rows.filter((row) => row.state === "missing" || row.state === "unknown") },
-    { key: "merged", title: t(($) => $.resources.branch_group_merged), rows: rows.filter((row) => row.state === "merged") },
+    { key: "merged", title: t(($) => $.resources.branch_group_merged), rows: rows.filter((row) => row.state === "merged" && !row.pushed) },
+    { key: "pushed", title: t(($) => $.resources.branch_group_pushed), rows: rows.filter((row) => row.state === "merged" && row.pushed) },
   ];
   return <div className="space-y-6">{groups.filter((group) => group.rows.length > 0).map((group) => (
     <ObjectSection key={group.key} title={group.title} count={group.rows.length} collapsible>

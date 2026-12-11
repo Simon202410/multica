@@ -59,6 +59,18 @@ export function setupLocalBranches(): void {
     });
   });
 
+  ipcMain.handle("local-branches:push", (_event, path: unknown, branch: unknown, commit: unknown, target: unknown) => {
+    if (!isFolderArgument(path) || !isBranchArgument(branch) || !isCommit(commit) || !target || typeof target !== "object" ||
+        !("branch" in target && isBranchArgument(target.branch)) || !("commit" in target && isCommit(target.commit)) ||
+        !("remote" in target && isBranchArgument(target.remote)) || !("destination" in target && isBranchArgument(target.destination))) {
+      return { ok: false, reason: "invalid_request" };
+    }
+    return runBranchCli<LocalBranchMergeResult>([
+      "push", "--path", path, "--branch", branch, "--commit", commit,
+      "--target", target.branch, "--target-commit", target.commit, "--remote", target.remote, "--destination", target.destination,
+    ], MERGE_TIMEOUT_MS, { ok: false });
+  });
+
   ipcMain.handle("local-branches:merge", (_event, path: unknown, branch: unknown, target: unknown, commit: unknown, targetCommit?: unknown) => {
     if (!isFolderArgument(path) || !isBranchArgument(branch) || !isBranchArgument(target) || typeof commit !== "string" || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) {
       return { ok: false, reason: "invalid_request", error: "invalid folder or branch" };
@@ -81,6 +93,10 @@ export function setupLocalBranches(): void {
  * absolute path is refused before a process starts. The branch is a ref name;
  * one that starts with a dash would be read as a flag.
  */
+function isCommit(value: unknown): value is string {
+  return typeof value === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value);
+}
+
 function isFolderArgument(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && isAbsolute(value) && !value.startsWith("-");
 }

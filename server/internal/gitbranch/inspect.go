@@ -61,14 +61,16 @@ type Branch struct {
 	// State is one of the State* constants.
 	State string `json:"state"`
 	// MergedInto names the branch that contains it, set for merged and unknown.
-	MergedTargets  []string `json:"merged_targets,omitempty"`
-	TargetCommit   string   `json:"target_commit,omitempty"`
-	MergedInto     string   `json:"merged_into,omitempty"`
-	Target         string   `json:"target,omitempty"`
-	AgentID        string   `json:"agent_id,omitempty"`
-	TaskID         string   `json:"task_id,omitempty"`
-	WorkspaceID    string   `json:"workspace_id,omitempty"`
-	ConversationID string   `json:"conversation_id,omitempty"`
+	PushTargets    []PushTarget `json:"push_targets,omitempty"`
+	Pushed         bool         `json:"pushed,omitempty"`
+	MergedTargets  []string     `json:"merged_targets,omitempty"`
+	TargetCommit   string       `json:"target_commit,omitempty"`
+	MergedInto     string       `json:"merged_into,omitempty"`
+	Target         string       `json:"target,omitempty"`
+	AgentID        string       `json:"agent_id,omitempty"`
+	TaskID         string       `json:"task_id,omitempty"`
+	WorkspaceID    string       `json:"workspace_id,omitempty"`
+	ConversationID string       `json:"conversation_id,omitempty"`
 	// Commit is the branch tip.
 	Commit string `json:"commit,omitempty"`
 	// DeliveredAt is when the branch tip was committed, i.e. the last time a run
@@ -137,6 +139,10 @@ func List(ctx context.Context, repoPath string) ([]Branch, error) {
 		return []Branch{}, nil
 	}
 
+	pushByBranch, err := pushTargets(ctx, repoPath)
+	if err != nil {
+		return nil, err
+	}
 	branches := make([]Branch, 0, len(delivered))
 	for name, rec := range delivered {
 		observation, ok := Inspect(ctx, repoPath, name)
@@ -188,6 +194,29 @@ func List(ctx context.Context, repoPath string) ([]Branch, error) {
 				item.State = StateMerged
 				item.MergedInto = item.MergedTargets[0]
 				item.Files, item.FilesTotal, item.Additions, item.Deletions = nil, 0, 0, 0
+			}
+		}
+		if item.State == StateMerged {
+			if len(item.MergedTargets) == 0 {
+				item.Pushed = strings.HasPrefix(observation.TargetRef, "refs/remotes/")
+			} else {
+				remoteRefs, err := gitQuery(ctx, repoPath, "for-each-ref", "--contains", item.Commit, "--format=%(refname)", "refs/remotes/")
+				if err != nil {
+					return nil, err
+				}
+				known := make(map[string]bool)
+				for _, ref := range strings.Split(remoteRefs, "\n") {
+					if ref != "" {
+						known[ref] = true
+					}
+				}
+				item.Pushed = true
+				for _, name := range item.MergedTargets {
+					target := pushByBranch[name]
+					target.Pushed = known[target.tracking]
+					item.PushTargets = append(item.PushTargets, target)
+					item.Pushed = item.Pushed && target.Pushed
+				}
 			}
 		}
 		branches = append(branches, item)

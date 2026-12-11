@@ -136,6 +136,8 @@ A run that failed partway still reports its branch: the agent's commits are on i
 </Accordion>
 <Accordion title="A branch you forgot to merge shows on the folder row" id="unmerged-branches-are-visible">
 
+Merged cards show a push action for each target whose remote branch still needs the delivered commit. Pushing publishes the selected target branch at its displayed revision. A delivery moves to **Merged & pushed** once every target’s local remote-tracking ref contains the delivery. Fetch to refresh remote changes made elsewhere.
+
 If the merge conflicts, choose **Assign conflict to an agent…** next to the error. The new task includes the branches, Git diagnostics, and conflicting files. Choose its assignee before submitting it.
 
 Merge is disabled while any linked issue is In Progress.

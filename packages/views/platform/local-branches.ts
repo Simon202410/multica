@@ -14,7 +14,17 @@ export interface LocalBranchFile {
   status: string;
 }
 
+export interface LocalPushTarget {
+  branch: string;
+  commit: string;
+  remote?: string;
+  destination?: string;
+  pushed: boolean;
+}
+
 export interface LocalBranch {
+  push_targets?: LocalPushTarget[];
+  pushed?: boolean;
   agent_id?: string;
   branch: string;
   state: LocalBranchState;
@@ -72,6 +82,7 @@ export type LocalBranchMergeResult =
 
 interface DesktopLocalBranchesAPI {
   listLocalBranches?: (path: string, branch?: string, target?: string) => Promise<{ ok: boolean; targets?: string[]; branches: LocalBranch[]; error?: string }>;
+  pushLocalBranch?: (path: string, branch: string, commit: string, target: LocalPushTarget) => Promise<{ ok: boolean; reason?: string }>;
   mergeLocalBranch?: (
     path: string,
     branch: string,
@@ -117,6 +128,16 @@ export async function listLocalBranches(path: string, branch?: string, target?: 
       reason: "failed",
       error: err instanceof Error ? err.message : String(err),
     };
+  }
+}
+
+export async function pushLocalBranch(path: string, branch: string, commit: string, target: LocalPushTarget) {
+  const call = api()?.pushLocalBranch;
+  if (!call) return { ok: false, reason: "unsupported" };
+  try {
+    return await call(path, branch, commit, target);
+  } catch {
+    return { ok: false, reason: "push_failed" };
   }
 }
 

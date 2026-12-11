@@ -1,15 +1,15 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useActorName } from "@multica/core/workspace/hooks";
 import type { ProjectBranchIssue } from "@multica/core/types";
-import { ArrowRight, Check, ChevronRight, Clock, Copy, GitBranch, GitMerge, CircleHelp } from "@multica/ui/icons";
+import { ArrowRight, Check, ChevronRight, Clock, Copy, Upload, GitBranch, GitMerge, CircleHelp } from "@multica/ui/icons";
 import { IconButton } from "@multica/ui/components/common/icon-button";
 import { Button } from "@multica/ui/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@multica/ui/components/ui/collapsible";
 import { useLocale, useT, useTimeAgo } from "../i18n";
 import { AppLink } from "../navigation";
-import type { LocalBranch } from "../platform/local-branches";
+import { pushLocalBranch, type LocalPushTarget, type LocalBranch } from "../platform/local-branches";
 import { ActorAvatar } from "./actor-avatar";
 import { BranchTargetMenu, useBranchTarget } from "./local-branch-target";
 import { BranchMergeFailure, useLocalBranchActions } from "./local-branch-row";
@@ -30,6 +30,8 @@ export function ProjectBranchCard({ projectId, branch: delivered, path, issues, 
 }) {
   const { t } = useT("projects");
   const { t: ti } = useT("issues");
+  const [pushing, setPushing] = useState<string | null>(null);
+  const [pushError, setPushError] = useState<string | null>(null);
   const timeAgo = useTimeAgo();
   const locale = useLocale();
   const { getActorName } = useActorName();
@@ -53,6 +55,18 @@ export function ProjectBranchCard({ projectId, branch: delivered, path, issues, 
   const date = branch.delivered_at && Number.isFinite(Date.parse(branch.delivered_at)) ? branch.delivered_at : null;
   const count = branch.files_total ?? branch.files?.length ?? 0;
   const canMerge = branch.state === "pending" && branch.target && branch.commit;
+  const push = async (destination: LocalPushTarget) => {
+    if (pushing || !delivered.commit || !destination.remote || !destination.destination) return;
+    setPushing(destination.branch);
+    setPushError(null);
+    try {
+      const result = await pushLocalBranch(path, delivered.branch, delivered.commit, destination);
+      if (!result.ok) setPushError(result.reason === "stale_review" ? t(($) => $.resources.branches_stale) : t(($) => $.resources.branch_push_failed));
+      await onMerged();
+    } finally {
+      setPushing(null);
+    }
+  };
   const StateIcon = branch.state === "merged" ? GitMerge : GitBranch;
   return (
     <article className="min-w-0 divide-y rounded-lg border bg-card">
@@ -81,6 +95,16 @@ export function ProjectBranchCard({ projectId, branch: delivered, path, issues, 
             )}
             <BranchTargetMenu branch={delivered} selected={target || ""} onSelect={choice.select} disabled={merging} label={branch.state === "merged" ? mergedLabel : undefined} />
             </div>
+            {branch.state === "merged" && delivered.push_targets?.map((destination) => {
+              const remote = destination.remote && destination.destination ? destination.remote + "/" + destination.destination : null;
+              if (!remote) return <span key={destination.branch} className="text-caption text-muted-foreground">{t(($) => $.resources.branch_no_push_remote, { branch: destination.branch })}</span>;
+              if (destination.pushed) return <span key={destination.branch} className="break-all text-caption text-muted-foreground">{t(($) => $.resources.branch_pushed_to, { remote })}</span>;
+              const label = t(($) => $.resources.branch_push_to, { remote });
+              return <Button key={destination.branch} size="sm" variant="secondary" className="max-w-full" title={destination.branch + " → " + remote} disabled={!!pushing || !delivered.commit} aria-busy={pushing === destination.branch} onClick={() => void push(destination)}>
+                <Upload aria-hidden="true" className="size-3.5" /><span className="truncate">{label}</span>
+              </Button>;
+            })}
+            {pushError && <span role="alert" className="text-caption text-destructive">{pushError}</span>}
             {branch.state !== "merged" && choice.mergedTargets.length > 0 && <span className="break-all text-caption text-muted-foreground">{mergedLabel}</span>}
             {choice.failed && <span role="alert" className="text-caption text-destructive">{t(($) => $.resources.branches_stale)}</span>}
             {canMerge && inProgress && <span className="text-caption text-muted-foreground">{t(($) => $.resources.branch_task_in_progress)}</span>}

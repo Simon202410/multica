@@ -47,7 +47,29 @@ var branchMergeCmd = &cobra.Command{
 	RunE: runBranchMerge,
 }
 
+var branchPushCmd = &cobra.Command{
+	Use: "push", Short: "Push a reviewed merge target to its configured remote", Args: cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		flag := func(name string) string { v, _ := cmd.Flags().GetString(name); return v }
+		ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Minute)
+		defer cancel()
+		result := gitbranch.PushMerged(ctx, flag("path"), flag("branch"), flag("commit"), gitbranch.PushTarget{Branch: flag("target"), Commit: flag("target-commit"), Remote: flag("remote"), Destination: flag("destination")})
+		if err := cli.PrintJSON(cmd.OutOrStdout(), result); err != nil {
+			return err
+		}
+		if !result.OK {
+			return errors.New(result.Message)
+		}
+		return nil
+	},
+}
+
 func init() {
+	for _, name := range []string{"path", "branch", "commit", "target", "target-commit", "remote", "destination"} {
+		branchPushCmd.Flags().String(name, "", "Reviewed "+name)
+		_ = branchPushCmd.MarkFlagRequired(name)
+	}
+	branchCmd.AddCommand(branchPushCmd)
 	branchListCmd.Flags().String("path", "", "Folder inside the repository (required)")
 	branchListCmd.Flags().String("branch", "", "Source branch to preview")
 	branchListCmd.Flags().String("target", "", "Local target branch to preview")

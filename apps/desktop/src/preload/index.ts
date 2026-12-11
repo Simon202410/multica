@@ -367,6 +367,8 @@ const desktopAPI = {
   /** Merge one of them into the branch the folder is checked out on. */
   mergeLocalBranch: (path: string, branch: string, target: string, commit: string, targetCommit?: string) =>
     ipcRenderer.invoke("local-branches:merge", path, branch, target, commit, targetCommit),
+  pushLocalBranch: (path: string, branch: string, commit: string, target: { branch: string; commit: string; remote?: string; destination?: string }) =>
+    ipcRenderer.invoke("local-branches:push", path, branch, commit, target),
   /** Read every theme in the themes folder, and start watching it. */
   readThemeFolder: (): Promise<ThemeFolderSnapshot> =>
     ipcRenderer.invoke(THEME_FOLDER_READ_CHANNEL),

@@ -137,6 +137,8 @@ import { LocalDirModeDemo } from "@/components/demos/local-dir-mode-demo";
 </Accordion>
 <Accordion title="漏掉的合并会显示在资源行上" id="unmerged-branches-are-visible">
 
+已合并的卡片会为每个待推送的目标显示 **推送到远端分支** 按钮，例如「推送到 origin/main」。推送发布的是该目标分支当前显示的版本。所有目标的远端跟踪引用都包含这次交付后，卡片进入 **已合并且已推送**。在其他电脑推送后，可通过 Git fetch 更新本机记录。
+
 合并冲突时，点报错旁的 **交给 Agent 解决…**。新任务会带上源分支、目标分支、Git 报错和冲突文件。确认或切换负责人后提交即可。
 
 只要有一个关联任务处于「进行中」，合并按钮就会置灰，并显示「任务正在进行中」。
