@@ -217,6 +217,8 @@
     "branches_stale": "分支已变化，请重新检查。",
     "branches_no_folder": "这个项目还没有关联本地目录。",
     "branch_task_in_progress": "任务正在进行中",
+    "branch_merged_into": "已合入 {{branch}}",
+    "branch_select_target": "选择合并目标分支",
     "branch_group_pending": "未合并",
     "branch_group_check": "待核对",
     "branch_group_merged": "已合并",

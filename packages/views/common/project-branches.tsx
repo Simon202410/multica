@@ -83,10 +83,10 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
         <LocalBranchRow path={path} branch={row} mergeDisabled={deliveries.isPending || activeBranches.has(row.branch)}
           mergeHint={activeBranches.has(row.branch) ? t(($) => $.resources.branch_task_in_progress) : undefined} onMerged={refresh} askingAgent={asking}
           agentName={onAskAgent ? t(($) => $.resources.branch_agent) : undefined}
-          onAskAgent={onAskAgent && row.target ? async () => {
+          onAskAgent={onAskAgent ? async (target) => {
             if (asking) return;
             setAsking(true);
-            try { await onAskAgent(t(($) => $.resources.branch_resolve_prompt, { branch: row.branch, target: row.target! })); }
+            try { await onAskAgent(t(($) => $.resources.branch_resolve_prompt, { branch: row.branch, target })); }
             finally { setAsking(false); }
           } : undefined} />
       </li>

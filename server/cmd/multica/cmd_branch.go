@@ -49,11 +49,14 @@ var branchMergeCmd = &cobra.Command{
 
 func init() {
 	branchListCmd.Flags().String("path", "", "Folder inside the repository (required)")
+	branchListCmd.Flags().String("branch", "", "Source branch to preview")
+	branchListCmd.Flags().String("target", "", "Local target branch to preview")
 	branchListCmd.Flags().String("output", "table", "Output format: table or json")
 
 	branchMergeCmd.Flags().String("path", "", "Folder inside the repository (required)")
 	branchMergeCmd.Flags().String("branch", "", "Branch to merge (required)")
 	branchMergeCmd.Flags().String("target", "", "Expected checked-out target branch")
+	branchMergeCmd.Flags().String("target-commit", "", "Reviewed target commit for an explicit local destination")
 	branchMergeCmd.Flags().String("commit", "", "Expected source commit")
 	branchMergeCmd.Flags().String("output", "json", "Output format: table or json")
 
@@ -66,6 +69,7 @@ func init() {
 type branchListResult struct {
 	OK       bool               `json:"ok"`
 	Path     string             `json:"path"`
+	Targets  []string           `json:"targets,omitempty"`
 	Branches []gitbranch.Branch `json:"branches"`
 	Error    string             `json:"error,omitempty"`
 }
@@ -80,7 +84,17 @@ func runBranchList(cmd *cobra.Command, _ []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	branches, err := gitbranch.List(ctx, path)
+	source, _ := cmd.Flags().GetString("branch")
+	target, _ := cmd.Flags().GetString("target")
+	var branches []gitbranch.Branch
+	var err error
+	if target != "" || source != "" {
+		var review gitbranch.Branch
+		review, err = gitbranch.ReviewTarget(ctx, path, source, target)
+		branches = []gitbranch.Branch{review}
+	} else {
+		branches, err = gitbranch.List(ctx, path)
+	}
 	if err != nil {
 		if output == "json" {
 			_ = cli.PrintJSON(os.Stdout, branchListResult{Path: path, Branches: []gitbranch.Branch{}, Error: err.Error()})
@@ -89,7 +103,11 @@ func runBranchList(cmd *cobra.Command, _ []string) error {
 	}
 
 	if output == "json" {
-		return cli.PrintJSON(os.Stdout, branchListResult{OK: true, Path: path, Branches: branches})
+		targets, err := gitbranch.Targets(ctx, path)
+		if err != nil {
+			return err
+		}
+		return cli.PrintJSON(os.Stdout, branchListResult{OK: true, Path: path, Branches: branches, Targets: targets})
 	}
 
 	rows := make([][]string, 0, len(branches))
@@ -125,7 +143,10 @@ func runBranchMerge(cmd *cobra.Command, _ []string) error {
 	target, _ := cmd.Flags().GetString("target")
 	commit, _ := cmd.Flags().GetString("commit")
 	var result gitbranch.Result
-	if target != "" || commit != "" {
+	targetCommit, _ := cmd.Flags().GetString("target-commit")
+	if targetCommit != "" {
+		result = gitbranch.MergeIntoTarget(ctx, path, branch, target, commit, targetCommit)
+	} else if target != "" || commit != "" {
 		result = gitbranch.MergeReviewed(ctx, path, branch, target, commit)
 	} else {
 		result = gitbranch.Merge(ctx, path, branch)

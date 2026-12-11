@@ -281,7 +281,7 @@ function IssueBranchRow({
       onMerged={onMerged}
       agentName={agentName}
       askingAgent={askingAgent}
-      onAskAgent={branch?.target && onAskAgent ? () => onAskAgent(branch.target!) : undefined}
+      onAskAgent={onAskAgent}
     />
   );
 }

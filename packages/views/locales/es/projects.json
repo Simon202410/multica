@@ -221,6 +221,8 @@
     "branches_stale": "La rama cambió. Revísala de nuevo.",
     "branches_no_folder": "El proyecto no tiene carpetas locales vinculadas.",
     "branch_task_in_progress": "Hay una tarea relacionada en curso.",
+    "branch_merged_into": "Fusionada en {{branch}}",
+    "branch_select_target": "Seleccionar rama de destino",
     "branch_group_pending": "Sin fusionar",
     "branch_group_check": "Por revisar",
     "branch_group_merged": "Fusionadas",

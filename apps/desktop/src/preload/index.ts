@@ -362,11 +362,11 @@ const desktopAPI = {
   validateLocalDirectory: (path: string) =>
     ipcRenderer.invoke("local-directory:validate", path),
   /** Branches the runs delivered into this folder, with where each one stands. */
-  listLocalBranches: (path: string) =>
-    ipcRenderer.invoke("local-branches:list", path),
+  listLocalBranches: (path: string, branch?: string, target?: string) =>
+    ipcRenderer.invoke("local-branches:list", path, branch, target),
   /** Merge one of them into the branch the folder is checked out on. */
-  mergeLocalBranch: (path: string, branch: string, target: string, commit: string) =>
-    ipcRenderer.invoke("local-branches:merge", path, branch, target, commit),
+  mergeLocalBranch: (path: string, branch: string, target: string, commit: string, targetCommit?: string) =>
+    ipcRenderer.invoke("local-branches:merge", path, branch, target, commit, targetCommit),
   /** Read every theme in the themes folder, and start watching it. */
   readThemeFolder: (): Promise<ThemeFolderSnapshot> =>
     ipcRenderer.invoke(THEME_FOLDER_READ_CHANNEL),

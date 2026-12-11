@@ -221,6 +221,8 @@
     "branches_stale": "The branch changed. Review it again.",
     "branches_no_folder": "No local folder is linked to this project.",
     "branch_task_in_progress": "A related issue is in progress.",
+    "branch_merged_into": "Merged into {{branch}}",
+    "branch_select_target": "Select merge target",
     "branch_group_pending": "Unmerged",
     "branch_group_check": "Needs review",
     "branch_group_merged": "Merged",

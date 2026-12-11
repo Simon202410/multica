@@ -46,20 +46,30 @@ export interface LocalBranchMergeResult {
 }
 
 export function setupLocalBranches(): void {
-  ipcMain.handle("local-branches:list", (_event, path: unknown) => {
+  ipcMain.handle("local-branches:list", (_event, path: unknown, branch?: unknown, target?: unknown) => {
     if (!isFolderArgument(path)) return { ok: false, branches: [], error: "invalid folder" };
-    return runBranchCli<LocalBranchListResult>(["list", "--path", path, "--output", "json"], LIST_TIMEOUT_MS, {
+    const args = ["list", "--path", path, "--output", "json"];
+    if (branch !== undefined || target !== undefined) {
+      if (!isBranchArgument(branch) || !isBranchArgument(target)) return { ok: false, branches: [], error: "invalid branch" };
+      args.push("--branch", branch, "--target", target);
+    }
+    return runBranchCli<LocalBranchListResult>(args, LIST_TIMEOUT_MS, {
       ok: false,
       branches: [],
     });
   });
 
-  ipcMain.handle("local-branches:merge", (_event, path: unknown, branch: unknown, target: unknown, commit: unknown) => {
+  ipcMain.handle("local-branches:merge", (_event, path: unknown, branch: unknown, target: unknown, commit: unknown, targetCommit?: unknown) => {
     if (!isFolderArgument(path) || !isBranchArgument(branch) || !isBranchArgument(target) || typeof commit !== "string" || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) {
       return { ok: false, reason: "invalid_request", error: "invalid folder or branch" };
     }
+    const args = ["merge", "--path", path, "--branch", branch, "--target", target, "--commit", commit, "--output", "json"];
+    if (targetCommit !== undefined) {
+      if (typeof targetCommit !== "string" || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(targetCommit)) return { ok: false, reason: "invalid_request" };
+      args.push("--target-commit", targetCommit);
+    }
     return runBranchCli<LocalBranchMergeResult>(
-      ["merge", "--path", path, "--branch", branch, "--target", target, "--commit", commit, "--output", "json"],
+      args,
       MERGE_TIMEOUT_MS,
       { ok: false },
     );

@@ -221,6 +221,8 @@
     "branches_stale": "La branche a changé. Vérifiez-la à nouveau.",
     "branches_no_folder": "Aucun dossier local associé au projet.",
     "branch_task_in_progress": "Un ticket associé est en cours.",
+    "branch_merged_into": "Fusionnée dans {{branch}}",
+    "branch_select_target": "Choisir la branche cible",
     "branch_group_pending": "À fusionner",
     "branch_group_check": "À vérifier",
     "branch_group_merged": "Fusionnées",

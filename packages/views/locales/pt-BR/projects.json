@@ -221,6 +221,8 @@
     "branches_stale": "A branch mudou. Revise-a novamente.",
     "branches_no_folder": "Nenhuma pasta local vinculada ao projeto.",
     "branch_task_in_progress": "Uma tarefa relacionada está em andamento.",
+    "branch_merged_into": "Mesclada em {{branch}}",
+    "branch_select_target": "Selecionar branch de destino",
     "branch_group_pending": "Não mescladas",
     "branch_group_check": "Para conferir",
     "branch_group_merged": "Mescladas",

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { BranchTargetMenu, useBranchTarget } from "./local-branch-target";
 import { Bot, ChevronRight, Copy } from "@multica/ui/icons";
 import { Button } from "@multica/ui/components/ui/button";
 import { Spinner } from "@multica/ui/components/ui/spinner";
@@ -30,6 +31,9 @@ export interface LocalBranchRowBranch {
   target?: string;
   commit?: string;
   merged_into?: string;
+  targets?: string[];
+  target_commit?: string;
+  merged_targets?: string[];
   /** What merging would bring in, against the branch it would land in. */
   files?: LocalBranchFile[];
   files_total?: number;
@@ -57,7 +61,9 @@ export function useLocalBranchActions(path: string, branch: LocalBranchRowBranch
 
   const copyMerge = async () => {
     // Enough to do it by hand; the button is the fast path, not the only one.
-    if (await copyText(`git merge ${branch.branch}`)) {
+    const quote = (name: string) => "'" + name.replaceAll("'", "'\\''") + "'";
+    const command = branch.target_commit && branch.target ? `git switch -- ${quote(branch.target)} && git merge -- ${quote(branch.branch)}` : `git merge ${branch.branch}`;
+    if (await copyText(command)) {
       toast.success(t(($) => $.resources.branches_merge_copied));
     }
   };
@@ -67,7 +73,9 @@ export function useLocalBranchActions(path: string, branch: LocalBranchRowBranch
     setMerging(true);
     setFailure(null);
     try {
-      const result = await mergeLocalBranch(path, branch.branch, branch.target, branch.commit);
+      const result = branch.target_commit
+        ? await mergeLocalBranch(path, branch.branch, branch.target, branch.commit, branch.target_commit)
+        : await mergeLocalBranch(path, branch.branch, branch.target, branch.commit);
       if (result.ok) {
         onMerged();
         if (complete && result.reason !== "merged_stash_conflict") onComplete?.();
@@ -114,7 +122,7 @@ export function useLocalBranchActions(path: string, branch: LocalBranchRowBranch
  */
 export function LocalBranchRow({
   path,
-  branch,
+  branch: delivered,
   upstream,
   onMerged,
   onComplete,
@@ -136,16 +144,21 @@ export function LocalBranchRow({
   /** Who could resolve a merge this computer cannot finish, when anyone can. */
   agentName?: string;
   askingAgent?: boolean;
-  onAskAgent?: () => void;
+  onAskAgent?: (target: string) => void;
 }) {
   const { t } = useT("projects");
   const [open, setOpen] = useState(false);
+  const choice = useBranchTarget(path, delivered);
+  const { branch } = choice;
+  mergeDisabled ||= choice.waiting;
   const { merge, merging, failure, copyMerge } = useLocalBranchActions(path, branch, onMerged, onComplete, mergeDisabled);
   const files = branch.files ?? [];
   const fileCount = branch.files_total ?? files.length;
   const additions = branch.additions ?? 0;
   const deletions = branch.deletions ?? 0;
-  const mergeable = branch.state === "pending" && !!branch.target && !!branch.commit && !upstream;
+  const mergedLabel = t(($) => $.resources.branch_merged_into, { branch: choice.mergedTargets.join(", ") || branch.merged_into || branch.branch });
+  const mergedPicker = branch.state === "merged" && delivered.targets?.some((name) => name !== branch.branch);
+  const mergeable = branch.state === "pending" && !!branch.target && !!branch.commit && (!upstream || !!choice.selected);
 
 
   return (
@@ -197,7 +210,7 @@ export function LocalBranchRow({
                 branch.state === "pending" ? "text-warning" : "text-muted-foreground",
               )}
             >
-              {branch.state === "merged" ? t(($) => $.resources.branches_merged, { branch: branch.merged_into ?? branch.branch }) : branch.state === "pending"
+              {branch.state === "merged" ? (mergedPicker ? null : mergedLabel) : branch.state === "pending"
                 ? t(($) => $.resources.branches_state_pending)
                 : branch.state === "unknown"
                   ? t(($) => $.resources.branches_state_unknown)
@@ -224,11 +237,14 @@ export function LocalBranchRow({
                   {t(($) => $.resources.branches_merge_into, { target: branch.target })}
                 </Button>
               )}
+              <BranchTargetMenu branch={delivered} label={mergedPicker ? mergedLabel : undefined} selected={choice.selected || branch.target || branch.merged_into || ""} onSelect={choice.select} disabled={merging} />
             </div>
           </>
         )}
       </div>
 
+      {choice.failed && <p role="alert" className="text-caption text-destructive">{t(($) => $.resources.branches_stale)}</p>}
+      {branch.state !== "merged" && choice.mergedTargets.length > 0 && <p className="text-caption text-muted-foreground">{t(($) => $.resources.branch_merged_into, { branch: choice.mergedTargets.join(", ") })}</p>}
       {mergeable && mergeHint && <p className="pl-[22px] text-caption text-muted-foreground">{mergeHint}</p>}
       {fileCount > 0 && (
         <div className="pl-[22px] text-micro text-muted-foreground">
@@ -288,11 +304,11 @@ export function LocalBranchRow({
           <BranchMergeFailure result={failure} />
           {/* Git could not finish this one. Whoever is assigned can: the work is
               ordinary conflict resolution, and it happens in their own run. */}
-          {onAskAgent && agentName && (
+          {onAskAgent && agentName && branch.target && (
             <Button
               size="xs"
               variant="ghost"
-              onClick={onAskAgent}
+              onClick={() => onAskAgent(branch.target!)}
               disabled={askingAgent}
               aria-busy={askingAgent || undefined}
               className="-ml-1.5 h-6 justify-start self-start px-1.5 text-micro text-muted-foreground hover:text-foreground"

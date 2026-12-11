@@ -11,13 +11,14 @@ import { useLocale, useT, useTimeAgo } from "../i18n";
 import { AppLink } from "../navigation";
 import type { LocalBranch } from "../platform/local-branches";
 import { ActorAvatar } from "./actor-avatar";
+import { BranchTargetMenu, useBranchTarget } from "./local-branch-target";
 import { BranchMergeFailure, useLocalBranchActions } from "./local-branch-row";
 
 const fileStatusLetters: Record<string, string> = { added: "A", modified: "M", deleted: "D", renamed: "R" };
 
 type BranchIssue = Pick<ProjectBranchIssue, "assignee_type" | "assignee_id" | "title" | "status">;
 
-export function ProjectBranchCard({ branch, path, issues, chat, onMerged, checkingIssues, children }: {
+export function ProjectBranchCard({ branch: delivered, path, issues, chat, onMerged, checkingIssues, children }: {
   branch: LocalBranch;
   path: string;
   issues: BranchIssue[];
@@ -31,10 +32,13 @@ export function ProjectBranchCard({ branch, path, issues, chat, onMerged, checki
   const timeAgo = useTimeAgo();
   const locale = useLocale();
   const { getActorName } = useActorName();
+  const choice = useBranchTarget(path, delivered);
+  const { branch } = choice;
   const inProgress = issues.some((issue) => issue.status === "in_progress");
-  const mergeDisabled = inProgress || checkingIssues;
+  const mergeDisabled = inProgress || checkingIssues || choice.waiting;
   const { merge, merging, failure, copyMerge } = useLocalBranchActions(path, branch, onMerged, undefined, mergeDisabled);
-  const target = branch.merged_into || branch.target;
+  const target = choice.selected || branch.merged_into || branch.target;
+  const mergedLabel = t(($) => $.resources.branch_merged_into, { branch: choice.mergedTargets.join(", ") || target });
   const heading = chat?.title || (issues.length === 1 ? issues[0]?.title : undefined);
   const owners = new Map<string, { type: string; id: string; name: string }>();
   const hasUnassigned = issues.some((issue) => issue.assignee_id === null);
@@ -67,12 +71,17 @@ export function ProjectBranchCard({ branch, path, issues, chat, onMerged, checki
             </div>
           </div>
           <div className="flex min-w-0 flex-col items-end gap-1.5 text-right">
-            {canMerge ? <Button size="sm" variant="secondary" disabled={merging || mergeDisabled} title={inProgress ? t(($) => $.resources.branch_task_in_progress) : undefined} onClick={() => void merge()} className="max-w-full"><GitMerge className="size-3.5" /><span className="truncate">{merging ? t(($) => $.resources.branches_merging) : t(($) => $.resources.branches_merge_into, { target: branch.target })}</span></Button> : (
+            <div className="flex min-w-0 max-w-full items-center gap-0.5">
+            {canMerge ? <Button size="sm" variant="secondary" disabled={merging || mergeDisabled} title={inProgress ? t(($) => $.resources.branch_task_in_progress) : undefined} onClick={() => void merge()} className="max-w-full"><GitMerge className="size-3.5" /><span className="truncate">{merging ? t(($) => $.resources.branches_merging) : t(($) => $.resources.branches_merge_into, { target })}</span></Button> : branch.state === "merged" && delivered.targets?.some((name) => name !== delivered.branch) ? null : (
               <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-caption font-medium">
                 {branch.state === "merged" ? <Check className="size-3.5 text-success" aria-hidden="true" /> : <CircleHelp className="size-3.5 text-muted-foreground" aria-hidden="true" />}
-                {branch.state === "merged" ? t(($) => $.resources.branch_group_merged) : branch.state === "pending" ? t(($) => $.resources.branch_group_pending) : t(($) => $.resources.branch_group_check)}
+                {branch.state === "merged" ? mergedLabel : branch.state === "pending" ? t(($) => $.resources.branch_group_pending) : t(($) => $.resources.branch_group_check)}
               </span>
             )}
+            <BranchTargetMenu branch={delivered} selected={target || ""} onSelect={choice.select} disabled={merging} label={branch.state === "merged" ? mergedLabel : undefined} />
+            </div>
+            {branch.state !== "merged" && choice.mergedTargets.length > 0 && <span className="break-all text-caption text-muted-foreground">{mergedLabel}</span>}
+            {choice.failed && <span role="alert" className="text-caption text-destructive">{t(($) => $.resources.branches_stale)}</span>}
             {canMerge && inProgress && <span className="text-caption text-muted-foreground">{t(($) => $.resources.branch_task_in_progress)}</span>}
             {date && <time dateTime={date} title={t(($) => $.resources.branch_delivered_at) + " · " + new Date(date).toLocaleString(locale)} className="inline-flex flex-wrap items-center justify-end gap-1 text-caption text-muted-foreground">
               <Clock className="size-3 shrink-0" aria-hidden="true" />

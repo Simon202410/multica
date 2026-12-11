@@ -61,12 +61,14 @@ type Branch struct {
 	// State is one of the State* constants.
 	State string `json:"state"`
 	// MergedInto names the branch that contains it, set for merged and unknown.
-	MergedInto     string `json:"merged_into,omitempty"`
-	Target         string `json:"target,omitempty"`
-	AgentID        string `json:"agent_id,omitempty"`
-	TaskID         string `json:"task_id,omitempty"`
-	WorkspaceID    string `json:"workspace_id,omitempty"`
-	ConversationID string `json:"conversation_id,omitempty"`
+	MergedTargets  []string `json:"merged_targets,omitempty"`
+	TargetCommit   string   `json:"target_commit,omitempty"`
+	MergedInto     string   `json:"merged_into,omitempty"`
+	Target         string   `json:"target,omitempty"`
+	AgentID        string   `json:"agent_id,omitempty"`
+	TaskID         string   `json:"task_id,omitempty"`
+	WorkspaceID    string   `json:"workspace_id,omitempty"`
+	ConversationID string   `json:"conversation_id,omitempty"`
 	// Commit is the branch tip.
 	Commit string `json:"commit,omitempty"`
 	// DeliveredAt is when the branch tip was committed, i.e. the last time a run
@@ -147,15 +149,19 @@ func List(ctx context.Context, repoPath string) ([]Branch, error) {
 			DeliveredAt:    rec.at,
 			State:          StateMissing,
 		}
+		if tip, err := gitQuery(ctx, repoPath, "rev-parse", "--verify", "refs/heads/"+name); err == nil {
+			item.Commit = strings.TrimSpace(tip)
+			item.State = StateUnknown
+		}
 		if ok {
 			if observation.State == StatePending && strings.HasPrefix(observation.TargetRef, "refs/heads/") {
 				item.Target = observation.Target
 			}
-			if tip, err := gitQuery(ctx, repoPath, "rev-parse", "--verify", "refs/heads/"+name); err == nil {
-				item.Commit = strings.TrimSpace(tip)
-			}
 			item.State = observation.State
 			item.MergedInto = observation.MergedInto
+			if observation.MergedInto != "" && strings.HasPrefix(observation.TargetRef, "refs/remotes/") {
+				item.MergedInto = strings.TrimPrefix(observation.TargetRef, "refs/remotes/")
+			}
 			// Only work still to come in needs a file list: a merged or missing
 			// branch has nothing left to review, and the diff would cost three
 			// git calls apiece for an answer nobody reads.
@@ -166,6 +172,22 @@ func List(ctx context.Context, repoPath string) ([]Branch, error) {
 					item.Additions = changes.Additions
 					item.Deletions = changes.Deletions
 				}
+			}
+		}
+		if item.Commit != "" {
+			containing, err := localTargets(ctx, repoPath, item.Commit)
+			if err != nil {
+				return nil, err
+			}
+			for _, target := range containing {
+				if target != name {
+					item.MergedTargets = append(item.MergedTargets, target)
+				}
+			}
+			if len(item.MergedTargets) > 0 && item.State != StateMerged {
+				item.State = StateMerged
+				item.MergedInto = item.MergedTargets[0]
+				item.Files, item.FilesTotal, item.Additions, item.Deletions = nil, 0, 0, 0
 			}
 		}
 		branches = append(branches, item)

@@ -148,7 +148,7 @@ The branches a folder received, and whether each one is merged, are read straigh
 
 Each branch row also says what merging would bring in — how many files, and how many lines — and lists them, with git's own A/M/D letters, one click away.
 
-Each unmerged branch has a **Merge** button: it merges the branch into the branch that folder is checked out on. Your uncommitted edits are carried across the merge rather than blocking it, so nothing has to be committed first; it only stops for an untracked file whose content differs from the branch's (an identical leftover is cleared, since the merge would recreate it), and a merge that hits a conflict is undone, leaving the folder as it was. Nothing is pushed to a remote and no pull request is opened.
+Use the arrow beside **Merge** to choose an existing local target. Review the changes, then merge. The merged status lists branches containing the delivered commit. Click it to select another target. Your uncommitted edits are carried across the merge rather than blocking it, so nothing has to be committed first; it only stops for an untracked file whose content differs from the branch's (an identical leftover is cleared, since the merge would recreate it), and a merge that hits a conflict is undone, leaving the folder as it was. Nothing is pushed to a remote and no pull request is opened.
 
 When the workspace is connected to its code host, a branch whose pull request was already merged upstream says so, with a link to that pull request. Until someone pulls, the branch still looks unmerged here, and merging it again would bring in work that already landed.
 

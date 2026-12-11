@@ -93,6 +93,19 @@ describe("chat branch delivery", () => {
     await waitFor(() => expect(merge).toBeEnabled());
     expect(screen.queryByText("A related issue is in progress.")).not.toBeInTheDocument();
   });
+  it("previews a second target before merging an already merged branch", async () => {
+    const delivered = { ...branch, state: "merged", merged_into: "main", merged_targets: ["main"], targets: ["main", "release", branch.branch] };
+    mocks.list.mockImplementation(async (_path, _source, target) => ({ ok: true, branches: [target ? { ...branch, target, target_commit: "reviewed-release" } : delivered] }));
+    mocks.merge.mockResolvedValue({ ok: true, reason: "merged" });
+    renderWithI18n(<QueryClientProvider client={new QueryClient()}><ProjectBranches projectId="project" /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: /Merged.*main/i }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "release" }));
+    const merge = await screen.findByRole("button", { name: "Merge into release" });
+    await waitFor(() => expect(merge).toBeEnabled());
+    expect(mocks.merge).not.toHaveBeenCalled();
+    fireEvent.click(merge);
+    expect(mocks.merge).toHaveBeenCalledWith("/repo", branch.branch, "release", "abc", "reviewed-release");
+  });
   it("shows no merge for a turn without a new delivery", async () => {
     mocks.list.mockResolvedValue({ ok: true, branches: [{ ...branch, task_id: "old" }] });
     renderTurn();

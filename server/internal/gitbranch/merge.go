@@ -81,7 +81,7 @@ func Merge(ctx context.Context, repoPath, branch string) Result {
 	if branch == "" {
 		return failure(ReasonBranchMissing, "no branch given")
 	}
-	return mergeIntoHead(ctx, repoPath, branch, "", "")
+	return mergeIntoHead(ctx, repoPath, branch, "", "", "")
 }
 
 func failure(reason, message string) Result {
@@ -111,10 +111,10 @@ func MergeReviewed(ctx context.Context, repoPath, branch, target, commit string)
 	if target == "" || commit == "" || !usablePath(repoPath) {
 		return failure("stale_review", "Refresh the branch before merging.")
 	}
-	return mergeIntoHead(ctx, repoPath, branch, target, commit)
+	return mergeIntoHead(ctx, repoPath, branch, target, commit, "")
 }
 
-func mergeIntoHead(ctx context.Context, repoPath, branch, target, commit string) Result {
+func mergeIntoHead(ctx context.Context, repoPath, branch, target, commit, targetCommit string) Result {
 	ref := "refs/heads/" + branch
 	if _, err := gitQuery(ctx, repoPath, "rev-parse", "--verify", "--quiet", ref); err != nil {
 		if exitCode(err) == 1 {
@@ -152,6 +152,9 @@ func mergeIntoHead(ctx context.Context, repoPath, branch, target, commit string)
 		return failure(ReasonGitError, err.Error())
 	}
 	before = strings.TrimSpace(before)
+	if targetCommit != "" && before != targetCommit {
+		return failure("stale_review", "The target changed. Review the branch again.")
+	}
 
 	if _, err := gitQuery(ctx, repoPath, "merge-base", "--is-ancestor", ref, "HEAD"); err == nil {
 		return Result{OK: true, Reason: ReasonAlreadyMerged, Commit: before}

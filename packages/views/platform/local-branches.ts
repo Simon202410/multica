@@ -19,6 +19,9 @@ export interface LocalBranch {
   branch: string;
   state: LocalBranchState;
   target?: string;
+  targets?: string[];
+  target_commit?: string;
+  merged_targets?: string[];
   task_id?: string;
   workspace_id?: string;
   conversation_id?: string;
@@ -68,12 +71,13 @@ export type LocalBranchMergeResult =
     };
 
 interface DesktopLocalBranchesAPI {
-  listLocalBranches?: (path: string) => Promise<{ ok: boolean; branches: LocalBranch[]; error?: string }>;
+  listLocalBranches?: (path: string, branch?: string, target?: string) => Promise<{ ok: boolean; targets?: string[]; branches: LocalBranch[]; error?: string }>;
   mergeLocalBranch?: (
     path: string,
     branch: string,
     target: string,
     commit: string,
+    targetCommit?: string,
   ) => Promise<{
     ok: boolean;
     reason?: string;
@@ -97,15 +101,15 @@ export function canInspectLocalBranches(): boolean {
   return typeof api()?.listLocalBranches === "function";
 }
 
-export async function listLocalBranches(path: string): Promise<LocalBranchesResult> {
+export async function listLocalBranches(path: string, branch?: string, target?: string): Promise<LocalBranchesResult> {
   const call = api()?.listLocalBranches;
   if (!call) return { ok: false, branches: [], reason: "unsupported" };
   try {
-    const result = await call(path);
+    const result = await call(path, branch, target);
     if (!result.ok) {
       return { ok: false, branches: [], reason: "failed", error: result.error };
     }
-    return { ok: true, branches: result.branches ?? [] };
+    return { ok: true, branches: (result.branches ?? []).map((row) => ({ ...row, targets: result.targets })) };
   } catch (err) {
     return {
       ok: false,
@@ -121,11 +125,12 @@ export async function mergeLocalBranch(
   branch: string,
   target: string,
   commit: string,
+  targetCommit?: string,
 ): Promise<LocalBranchMergeResult> {
   const call = api()?.mergeLocalBranch;
   if (!call) return { ok: false, reason: "invalid_request", error: "unsupported" };
   try {
-    const result = await call(path, branch, target, commit);
+    const result = await call(path, branch, target, commit, targetCommit);
     if (result.ok) {
       return { ok: true, reason: result.reason ?? "merged", commit: result.commit, message: result.message };
     }

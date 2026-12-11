@@ -229,6 +229,8 @@
     "branches_stale": "Ветка изменилась. Проверьте её снова.",
     "branches_no_folder": "К проекту не привязана локальная папка.",
     "branch_task_in_progress": "Связанная задача в работе.",
+    "branch_merged_into": "Влито в {{branch}}",
+    "branch_select_target": "Выбрать целевую ветку",
     "branch_group_pending": "Не слиты",
     "branch_group_check": "Требуют проверки",
     "branch_group_merged": "Слиты",

@@ -217,6 +217,8 @@
     "branches_stale": "分支已變更，請重新檢查。",
     "branches_no_folder": "這個專案尚未關聯本機目錄。",
     "branch_task_in_progress": "任務進行中",
+    "branch_merged_into": "已合入 {{branch}}",
+    "branch_select_target": "選擇合併目標分支",
     "branch_group_pending": "未合併",
     "branch_group_check": "待確認",
     "branch_group_merged": "已合併",
