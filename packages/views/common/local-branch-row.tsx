@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useModalStore } from "@multica/core/modals";
 import { toast } from "sonner";
 import { BranchTargetMenu, useBranchTarget } from "./local-branch-target";
 import { Bot, ChevronRight, Copy } from "@multica/ui/icons";
@@ -31,6 +32,7 @@ export interface LocalBranchRowBranch {
   target?: string;
   commit?: string;
   merged_into?: string;
+  agent_id?: string;
   targets?: string[];
   target_commit?: string;
   merged_targets?: string[];
@@ -54,10 +56,27 @@ const FILE_STATUS: Record<string, { letter: string; tone: string }> = {
   other: { letter: "?", tone: "text-muted-foreground" },
 };
 
+type FailedMerge = Extract<LocalBranchMergeResult, { ok: false }> & {
+  source: string;
+  target: string;
+  sourceCommit: string;
+  targetCommit?: string;
+};
+
+function mergeDiagnostics(failure: FailedMerge) {
+  return [
+    failure.source + " @ " + failure.sourceCommit + " → " + failure.target + (failure.targetCommit ? " @ " + failure.targetCommit : ""),
+    failure.reason,
+    failure.message,
+    failure.error !== failure.message ? failure.error : undefined,
+    ...(failure.paths ?? []),
+  ].filter(Boolean).join("\n");
+}
+
 export function useLocalBranchActions(path: string, branch: LocalBranchRowBranch, onMerged: () => void, onComplete?: () => void, mergeDisabled = false) {
   const { t } = useT("projects");
   const [merging, setMerging] = useState(false);
-  const [failure, setFailure] = useState<LocalBranchMergeResult | null>(null);
+  const [failure, setFailure] = useState<FailedMerge | null>(null);
 
   const copyMerge = async () => {
     // Enough to do it by hand; the button is the fast path, not the only one.
@@ -101,12 +120,13 @@ export function useLocalBranchActions(path: string, branch: LocalBranchRowBranch
         return;
       }
       if (result.reason === "stale_review") onMerged();
-      setFailure(result);
+      setFailure({ ...result, source: branch.branch, target: branch.target, sourceCommit: branch.commit, targetCommit: branch.target_commit });
     } finally {
       setMerging(false);
     }
   };
-  return { merge, merging, failure, copyMerge };
+  const currentFailure = failure?.source === branch.branch && failure.target === branch.target && failure.sourceCommit === branch.commit ? failure : null;
+  return { merge, merging, failure: currentFailure, copyMerge };
 }
 
 /**
@@ -121,6 +141,7 @@ export function useLocalBranchActions(path: string, branch: LocalBranchRowBranch
  *
  */
 export function LocalBranchRow({
+  projectId,
   path,
   branch: delivered,
   upstream,
@@ -132,6 +153,7 @@ export function LocalBranchRow({
   askingAgent = false,
   onAskAgent,
 }: {
+  projectId?: string | null;
   /** The folder holding the branch, as this computer sees it. */
   path: string;
   branch: LocalBranchRowBranch;
@@ -144,7 +166,7 @@ export function LocalBranchRow({
   /** Who could resolve a merge this computer cannot finish, when anyone can. */
   agentName?: string;
   askingAgent?: boolean;
-  onAskAgent?: (target: string) => void;
+  onAskAgent?: (target: string, diagnostics: string) => void;
 }) {
   const { t } = useT("projects");
   const [open, setOpen] = useState(false);
@@ -301,14 +323,14 @@ export function LocalBranchRow({
 
       {failure && (
         <div className="flex flex-col gap-1 pl-[22px]">
-          <BranchMergeFailure result={failure} />
+          <BranchMergeFailure result={failure} projectId={projectId} agentId={delivered.agent_id} />
           {/* Git could not finish this one. Whoever is assigned can: the work is
               ordinary conflict resolution, and it happens in their own run. */}
           {onAskAgent && agentName && branch.target && (
             <Button
               size="xs"
               variant="ghost"
-              onClick={() => onAskAgent(branch.target!)}
+              onClick={() => onAskAgent(failure.target, mergeDiagnostics(failure))}
               disabled={askingAgent}
               aria-busy={askingAgent || undefined}
               className="-ml-1.5 h-6 justify-start self-start px-1.5 text-micro text-muted-foreground hover:text-foreground"
@@ -331,7 +353,11 @@ export function LocalBranchRow({
  * Why a merge did not happen, in words the member can act on, with git's own
  * lines under it when they add something the sentence cannot.
  */
-export function BranchMergeFailure({ result }: { result: LocalBranchMergeResult }) {
+export function BranchMergeFailure({ result, projectId, agentId }: {
+  result: FailedMerge;
+  projectId?: string | null;
+  agentId?: string | null;
+}) {
   const { t } = useT("projects");
   const text = (() => {
     switch (result.reason) {
@@ -386,6 +412,22 @@ export function BranchMergeFailure({ result }: { result: LocalBranchMergeResult 
         <pre className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words font-mono text-micro text-muted-foreground">
           {detail}
         </pre>
+      )}
+      {(result.reason === "conflict" || result.reason === "untracked_conflict") && (
+        <Button size="sm" variant="secondary" className="mt-1 self-start" onClick={() => {
+          const diagnostics = mergeDiagnostics(result);
+          const fence = "~".repeat(Math.max(3, ...(diagnostics.match(/~+/g) ?? []).map((run) => run.length + 1)));
+          useModalStore.getState().open("create-issue", {
+            isolated_draft: true,
+            project_id: projectId ?? null,
+            assignee_type: agentId ? "agent" : null,
+            assignee_id: agentId ?? null,
+            initial_title: t(($) => $.resources.branch_conflict_title, { branch: result.source, target: result.target }),
+            initial_description: [t(($) => $.resources.branch_resolve_prompt, { branch: result.source, target: result.target }), "", fence + "text", diagnostics, fence].join("\n"),
+          });
+        }}>
+          <Bot aria-hidden="true" />{t(($) => $.resources.branch_conflict_task)}
+        </Button>
       )}
     </div>
   );

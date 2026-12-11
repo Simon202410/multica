@@ -233,6 +233,8 @@
     "branch_related_issues": "Tickets associés",
     "branches_empty": "Aucune branche livrée dans ce dossier.",
     "branch_agent": "l’agent",
+    "branch_conflict_task": "Confier le conflit à un agent…",
+    "branch_conflict_title": "Résoudre le conflit de fusion entre {{branch}} et {{target}}",
     "branch_resolve_prompt": "Résous les conflits entre {{branch}} et {{target}} dans ton worktree, vérifie le résultat et réponds. Ne pousse rien.",
     "branches_hint": "Les exécutions rendent leur travail sous forme de branches. Rien ne les fusionne à votre place.",
     "branches_state_pending": "Non fusionnée",

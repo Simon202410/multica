@@ -1357,6 +1357,7 @@ function BranchStatusChip({
           {visible.map((branch) => (
             <li key={branch.branch}>
               <LocalBranchRow
+                projectId={projectId}
                 path={path}
                 branch={branch}
                 mergeDisabled={deliveries.isPending || activeBranches.has(branch.branch)}

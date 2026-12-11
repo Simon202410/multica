@@ -146,14 +146,16 @@ export function IssueBranchesSection({
     }
   };
 
-  const askAgent = (branch: string, target: string) => {
+  const askAgent = (branch: string, target: string, diagnostics: string) => {
     if (!agent || asking) return;
     setAsking(branch);
     const mention = `[@${escapeMarkdownLabel(agent.name)}](mention://${agent.type}/${agent.id})`;
     createComment.mutate(
       {
         content: `${mention}
-${t(($) => $.detail.branches_agent_instruction, { branch, target })}`,
+${t(($) => $.detail.branches_agent_instruction, { branch, target })}
+
+${diagnostics}`,
       },
       {
         onSuccess: () => {
@@ -206,6 +208,7 @@ ${t(($) => $.detail.branches_agent_instruction, { branch, target })}`,
                 </span>
               )}
               <IssueBranchRow
+                projectId={projectId}
                 onComplete={rows.length === 1 ? onComplete : undefined}
                 inProgress={issueStatus === "in_progress" || (row.path === folderPath && !!deliveries.data?.some((linked) => linked.branch === row.branch && linked.status === "in_progress"))}
                 checkingIssues={!!projectId && (resources.isPending || (row.path === folderPath && deliveries.isPending))}
@@ -216,7 +219,7 @@ ${t(($) => $.detail.branches_agent_instruction, { branch, target })}`,
                 askingAgent={asking === row.branch}
                 issueId={issueId}
                 resultTaskId={resultTaskId}
-                onAskAgent={agent ? (target) => askAgent(row.branch, target) : undefined}
+                onAskAgent={agent ? (target, diagnostics) => askAgent(row.branch, target, diagnostics) : undefined}
               />
             </li>
           ))}
@@ -227,6 +230,7 @@ ${t(($) => $.detail.branches_agent_instruction, { branch, target })}`,
 }
 
 function IssueBranchRow({
+  projectId,
   checkingIssues,
   inProgress,
   issueId,
@@ -242,6 +246,7 @@ function IssueBranchRow({
   issueId: string;
   resultTaskId?: string;
   checkingIssues: boolean;
+  projectId?: string | null;
   inProgress: boolean;
   row: IssueDeliveredBranch;
   onComplete?: () => void;
@@ -250,7 +255,7 @@ function IssueBranchRow({
   /** Who would resolve a merge this computer cannot finish, when anyone can. */
   agentName?: string;
   askingAgent?: boolean;
-  onAskAgent?: (target: string) => void;
+  onAskAgent?: (target: string, diagnostics: string) => void;
 }) {
   const wsId = useWorkspaceId();
   const { t } = useT("projects");
@@ -272,6 +277,7 @@ function IssueBranchRow({
 
   return (
     <LocalBranchRow
+      projectId={projectId}
       mergeDisabled={inProgress || checkingIssues}
       mergeHint={inProgress ? t(($) => $.resources.branch_task_in_progress) : undefined}
       onComplete={onComplete}

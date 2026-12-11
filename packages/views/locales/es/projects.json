@@ -233,6 +233,8 @@
     "branch_related_issues": "Tareas relacionadas",
     "branches_empty": "No hay ramas entregadas en esta carpeta.",
     "branch_agent": "agente",
+    "branch_conflict_task": "Asignar el conflicto a un agente…",
+    "branch_conflict_title": "Resolver conflicto de fusión de {{branch}} en {{target}}",
     "branch_resolve_prompt": "Resuelve los conflictos de {{branch}} con {{target}} en tu worktree, verifica el resultado e informa. No hagas push.",
     "branches_hint": "Las ejecuciones devuelven su trabajo como ramas. Nada las fusiona por ti.",
     "branches_state_pending": "Sin fusionar",

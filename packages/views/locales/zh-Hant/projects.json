@@ -229,6 +229,8 @@
     "branch_related_issues": "關聯任務",
     "branches_empty": "這個目錄尚無交付分支。",
     "branch_agent": "智慧體",
+    "branch_conflict_task": "交給 Agent 解決…",
+    "branch_conflict_title": "解決合併衝突：{{branch}} → {{target}}",
     "branch_resolve_prompt": "請在獨立工作樹中解決 {{branch}} 與 {{target}} 的衝突，驗證結果後回覆。不要推送。",
     "branches_hint": "這些執行以分支形式交回工作，Multica 不會替你合併。",
     "branches_state_pending": "未合併",

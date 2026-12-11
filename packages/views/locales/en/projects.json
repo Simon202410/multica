@@ -233,6 +233,8 @@
     "branch_related_issues": "Related issues",
     "branches_empty": "No delivered branches in this folder.",
     "branch_agent": "agent",
+    "branch_conflict_task": "Assign conflict to an agent…",
+    "branch_conflict_title": "Resolve merge conflict: {{branch}} → {{target}}",
     "branch_resolve_prompt": "Resolve conflicts for {{branch}} against {{target}} in your worktree, verify the result and report back. Do not push.",
     "branches_hint": "Runs handed their work back as branches. Nothing merges them for you.",
     "branches_state_pending": "Not merged",

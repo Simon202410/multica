@@ -229,6 +229,8 @@
     "branch_related_issues": "关联任务",
     "branches_empty": "这个目录还没有交付分支。",
     "branch_agent": "智能体",
+    "branch_conflict_task": "交给 Agent 解决…",
+    "branch_conflict_title": "解决合并冲突：{{branch}} → {{target}}",
     "branch_resolve_prompt": "请在独立工作树中解决 {{branch}} 与 {{target}} 的冲突，验证结果后回复。不要推送。",
     "branches_hint": "这些运行以分支形式交回工作，Multica 不会替你合并。",
     "branches_state_pending": "未合入",

@@ -80,13 +80,13 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
     const activeBranches = new Set(deliveries.data?.filter((linked) => linked.status === "in_progress").map((linked) => linked.branch));
     return <ul className="space-y-2">{rows.map((row) => (
       <li key={row.branch}>
-        <LocalBranchRow path={path} branch={row} mergeDisabled={deliveries.isPending || activeBranches.has(row.branch)}
+        <LocalBranchRow projectId={projectId} path={path} branch={row} mergeDisabled={deliveries.isPending || activeBranches.has(row.branch)}
           mergeHint={activeBranches.has(row.branch) ? t(($) => $.resources.branch_task_in_progress) : undefined} onMerged={refresh} askingAgent={asking}
           agentName={onAskAgent ? t(($) => $.resources.branch_agent) : undefined}
-          onAskAgent={onAskAgent ? async (target) => {
+          onAskAgent={onAskAgent ? async (target, diagnostics) => {
             if (asking) return;
             setAsking(true);
-            try { await onAskAgent(t(($) => $.resources.branch_resolve_prompt, { branch: row.branch, target })); }
+            try { await onAskAgent(t(($) => $.resources.branch_resolve_prompt, { branch: row.branch, target }) + "\n\n" + diagnostics); }
             finally { setAsking(false); }
           } : undefined} />
       </li>
@@ -108,7 +108,7 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
           const related = issue && !linked.some((delivery) => delivery.id === issue.id) ? [...linked, issue] : linked;
           const source = chat ? { title: chat.title || row.branch, href: paths.chat() + "?session=" + encodeURIComponent(chat.id) } : undefined;
           return <li key={row.branch}>
-            <ProjectBranchCard checkingIssues={deliveries.isPending} branch={row} path={path} issues={related} chat={source} onMerged={refresh}>
+            <ProjectBranchCard projectId={projectId} checkingIssues={deliveries.isPending} branch={row} path={path} issues={related} chat={source} onMerged={refresh}>
               {related.length > 0 && <RelatedBranchIssues issues={related} />}
             </ProjectBranchCard>
           </li>;

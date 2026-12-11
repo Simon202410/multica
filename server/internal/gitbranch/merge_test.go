@@ -169,6 +169,9 @@ func TestMergeRollsBackAConflict(t *testing.T) {
 	if result.OK || result.Reason != ReasonConflict {
 		t.Fatalf("result = %+v, want a conflict failure", result)
 	}
+	if len(result.Paths) != 1 || result.Paths[0] != "shared.txt" || !strings.Contains(result.Message, "shared.txt") {
+		t.Fatalf("missing conflict diagnostics: %+v", result)
+	}
 	if got := headSHA(t, dir); got != before {
 		t.Fatalf("HEAD moved from %s to %s; the conflict was not rolled back", before, got)
 	}

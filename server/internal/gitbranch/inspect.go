@@ -440,7 +440,7 @@ func gitQuery(ctx context.Context, dir string, args ...string) (string, error) {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return "", &gitError{err: err, stderr: strings.TrimSpace(stderr.String())}
+		return stdout.String(), &gitError{err: err, stderr: strings.TrimSpace(stderr.String())}
 	}
 	return stdout.String(), nil
 }

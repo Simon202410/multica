@@ -229,6 +229,8 @@
     "branch_related_issues": "関連タスク",
     "branches_empty": "このフォルダには成果ブランチがありません。",
     "branch_agent": "エージェント",
+    "branch_conflict_task": "エージェントに解決を依頼…",
+    "branch_conflict_title": "{{branch}} → {{target}} のマージ競合を解決",
     "branch_resolve_prompt": "作業ツリーで {{branch}} と {{target}} の競合を解決し、検証結果を報告してください。プッシュしないでください。",
     "branches_hint": "実行はブランチとして作業を返します。マージは自動では行われません。",
     "branches_state_pending": "未マージ",

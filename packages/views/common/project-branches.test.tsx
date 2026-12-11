@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useModalStore } from "@multica/core/modals";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderWithI18n } from "../test/i18n";
 import { ProjectBranches } from "./project-branches";
@@ -92,6 +93,21 @@ describe("chat branch delivery", () => {
     await client.invalidateQueries({ queryKey: ["branch-issues"] });
     await waitFor(() => expect(merge).toBeEnabled());
     expect(screen.queryByText("A related issue is in progress.")).not.toBeInTheDocument();
+  });
+  it("hands the failed merge to an editable task with its agent and Git diagnostics", async () => {
+    mocks.list.mockResolvedValue({ ok: true, branches: [{ ...branch, agent_id: "editor" }] });
+    mocks.merge.mockResolvedValue({ ok: false, reason: "conflict", message: "CONFLICT (content)", paths: ["draft.ts"] });
+    const open = vi.spyOn(useModalStore.getState(), "open").mockImplementation(() => {});
+    try {
+      renderWithI18n(<QueryClientProvider client={new QueryClient()}><ProjectBranches projectId="project" /></QueryClientProvider>);
+      fireEvent.click(await screen.findByRole("button", { name: "Merge into release" }));
+      fireEvent.click(await screen.findByRole("button", { name: /Assign conflict to an agent/ }));
+      expect(open).toHaveBeenCalledWith("create-issue", expect.objectContaining({
+        isolated_draft: true, project_id: "project", assignee_type: "agent", assignee_id: "editor",
+        initial_title: expect.stringContaining("agent/chat → release"),
+        initial_description: expect.stringContaining("agent/chat @ abc → release\nconflict\nCONFLICT (content)\ndraft.ts"),
+      }));
+    } finally { open.mockRestore(); }
   });
   it("previews a second target before merging an already merged branch", async () => {
     const delivered = { ...branch, state: "merged", merged_into: "main", merged_targets: ["main"], targets: ["main", "release", branch.branch] };

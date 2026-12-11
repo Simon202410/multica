@@ -229,7 +229,10 @@ func runMerge(ctx context.Context, repoPath, ref string) error {
 	if _, err := gitQuery(ctx, repoPath, mergeArgs("--ff-only", ref)...); err == nil {
 		return nil
 	}
-	_, err := gitQuery(ctx, repoPath, mergeArgs("--no-ff", ref)...)
+	output, err := gitQuery(ctx, repoPath, mergeArgs("--no-ff", ref)...)
+	if err != nil && strings.TrimSpace(output) != "" {
+		return fmt.Errorf("%s\n%w", strings.TrimSpace(output), err)
+	}
 	return err
 }
 
@@ -411,16 +414,15 @@ func lockPath(repoPath string) (string, error) {
 func rollBack(ctx context.Context, repoPath, before string, mergeErr error) Result {
 	// Read the unmerged paths BEFORE aborting: --abort clears them, and they are
 	// what makes the failure actionable.
-	conflicted := false
-	if conflicts, err := gitQuery(ctx, repoPath, "ls-files", "-u"); err == nil {
-		conflicted = strings.TrimSpace(conflicts) != ""
-	}
+	conflicts, _ := unmergedPaths(ctx, repoPath)
 	// Only a merge git actually started has something to abort. When it refused
 	// up front (untracked files standing in the way), the folder is untouched and
 	// --abort would just add noise to the report.
 	started, _ := mergeInProgress(ctx, repoPath)
 	if started {
-		_, _ = gitQuery(ctx, repoPath, "merge", "--abort")
+		if _, abortErr := gitQuery(ctx, repoPath, "merge", "--abort"); abortErr != nil {
+			return Result{Reason: ReasonRollbackFail, Message: mergeErr.Error() + "\n" + abortErr.Error(), Paths: conflicts}
+		}
 	}
 
 	after, err := gitQuery(ctx, repoPath, "rev-parse", "HEAD")
@@ -436,8 +438,8 @@ func rollBack(ctx context.Context, repoPath, before string, mergeErr error) Resu
 	if paths := untrackedOverwritePaths(mergeErr.Error()); len(paths) > 0 {
 		return untrackedConflict(paths)
 	}
-	if conflicted {
-		return failure(ReasonConflict, firstLines(mergeErr.Error(), 3)+note)
+	if len(conflicts) > 0 {
+		return Result{Reason: ReasonConflict, Message: firstLines(mergeErr.Error(), 20) + note, Paths: conflicts}
 	}
 	return failure(ReasonGitError, firstLines(mergeErr.Error(), 3)+note)
 }
@@ -456,17 +458,14 @@ func mergeInProgress(ctx context.Context, repoPath string) (bool, error) {
 
 // unmergedPaths lists the paths left with conflicts in the working copy.
 func unmergedPaths(ctx context.Context, repoPath string) ([]string, error) {
-	out, err := gitQuery(ctx, repoPath, "diff", "--name-only", "--diff-filter=U")
+	out, err := gitQuery(ctx, repoPath, "diff", "--name-only", "-z", "--diff-filter=U")
 	if err != nil {
 		return nil, err
 	}
-	var paths []string
-	for _, line := range strings.Split(out, "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			paths = append(paths, line)
-		}
+	if out == "" {
+		return nil, nil
 	}
-	return paths, nil
+	return strings.Split(strings.TrimSuffix(out, "\x00"), "\x00"), nil
 }
 
 // stashNote says where the member's uncommitted changes went when git could not

@@ -233,6 +233,8 @@
     "branch_related_issues": "Tarefas relacionadas",
     "branches_empty": "Nenhuma branch entregue nesta pasta.",
     "branch_agent": "agente",
+    "branch_conflict_task": "Atribuir conflito a um agente…",
+    "branch_conflict_title": "Resolver conflito de merge de {{branch}} em {{target}}",
     "branch_resolve_prompt": "Resolva os conflitos de {{branch}} com {{target}} no seu worktree, verifique o resultado e responda. Não faça push.",
     "branches_hint": "As execuções devolvem o trabalho como branches. Nada faz o merge por você.",
     "branches_state_pending": "Sem merge",

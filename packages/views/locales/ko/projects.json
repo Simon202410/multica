@@ -229,6 +229,8 @@
     "branch_related_issues": "관련 작업",
     "branches_empty": "이 폴더에 전달된 브랜치가 없습니다.",
     "branch_agent": "에이전트",
+    "branch_conflict_task": "에이전트에게 해결 요청…",
+    "branch_conflict_title": "{{branch}} → {{target}} 병합 충돌 해결",
     "branch_resolve_prompt": "작업 트리에서 {{branch}}와 {{target}}의 충돌을 해결하고 검증 결과를 알려주세요. 푸시하지 마세요.",
     "branches_hint": "실행이 브랜치로 작업을 전달했습니다. 병합은 자동으로 되지 않습니다.",
     "branches_state_pending": "병합 안 됨",

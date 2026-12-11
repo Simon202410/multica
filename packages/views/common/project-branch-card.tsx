@@ -18,7 +18,8 @@ const fileStatusLetters: Record<string, string> = { added: "A", modified: "M", d
 
 type BranchIssue = Pick<ProjectBranchIssue, "assignee_type" | "assignee_id" | "title" | "status">;
 
-export function ProjectBranchCard({ branch: delivered, path, issues, chat, onMerged, checkingIssues, children }: {
+export function ProjectBranchCard({ projectId, branch: delivered, path, issues, chat, onMerged, checkingIssues, children }: {
+  projectId: string;
   branch: LocalBranch;
   path: string;
   issues: BranchIssue[];
@@ -116,7 +117,7 @@ export function ProjectBranchCard({ branch: delivered, path, issues, chat, onMer
             </dd>
           </div>
         </dl>
-        {failure && <BranchMergeFailure result={failure} />}
+        {failure && <BranchMergeFailure result={failure} projectId={projectId} agentId={delivered.agent_id} />}
       </div>
       {(children || count > 0) && <div className="space-y-1 px-4 py-2">
         {children}
