@@ -21,6 +21,10 @@ import { useChatSessionPickerResetOnWorkspaceChange } from "@/data/stores/chat-s
 import { useChatAgentPickerResetOnWorkspaceChange } from "@/data/stores/chat-agent-picker-store";
 import { useT } from "@/lib/i18n";
 
+// A screen that throws inside a workspace shows Retry and a way back to the
+// inbox instead of taking down the whole app.
+export { WorkspaceErrorBoundary as ErrorBoundary } from "@/components/workspace-error-boundary";
+
 /**
  * Shared Stack.Screen options for every iOS formSheet-presented sheet route.
  *

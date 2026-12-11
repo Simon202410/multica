@@ -29,6 +29,7 @@ import { WorkspaceAvatar } from "@/components/workspace/workspace-avatar";
 import { workspaceListOptions } from "@/data/queries/workspaces";
 import { useAuthStore } from "@/data/auth-store";
 import { useWorkspaceStore } from "@/data/workspace-store";
+import { resolveAttachmentUrl } from "@/lib/attachment-url";
 import { useT } from "@/lib/i18n";
 import { useColorScheme } from "@/lib/use-color-scheme";
 import { THEME } from "@/lib/theme";
@@ -63,6 +64,7 @@ export default function MorePage() {
   const workspaceName =
     currentWorkspace?.name ?? tSettings("account.workspace");
   const initial = (user?.name ?? user?.email ?? "U").charAt(0).toUpperCase();
+  const avatarUrl = resolveAttachmentUrl(user?.avatar_url);
 
   const push = (path: string) => {
     if (wsSlug) router.push(`/${wsSlug}${path}`);
@@ -80,8 +82,8 @@ export default function MorePage() {
             chevronTint={theme.mutedForeground}
             leading={
               <Avatar alt={user?.name ?? ""} className="size-9">
-                {user?.avatar_url ? (
-                  <AvatarImage source={{ uri: user.avatar_url }} />
+                {avatarUrl ? (
+                  <AvatarImage source={{ uri: avatarUrl }} />
                 ) : null}
                 <AvatarFallback>
                   <Text className="text-xs font-semibold text-muted-foreground">
