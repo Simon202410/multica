@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "sonner";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { chatSessionsOptions } from "@multica/core/chat/queries";
@@ -20,9 +21,10 @@ import { useStatusLabel } from "../issues/utils/status-label";
 import { Spinner } from "@multica/ui/components/ui/spinner";
 import { useT } from "../i18n";
 import { useLocalDaemonStatus } from "../platform";
-import { canInspectLocalBranches, listLocalBranches } from "../platform/local-branches";
+import { canInspectLocalBranches, listLocalBranches, pushLocalBranch, type LocalBranch, type LocalPushTarget } from "../platform/local-branches";
 import { OBJECT_PAGE_BODY, ObjectSection } from "../layout/object-page";
 import { cn } from "@multica/ui/lib/utils";
+import { BranchPushControl } from "./branch-push-control";
 import { ProjectBranchCard } from "./project-branch-card";
 import { LocalBranchRow } from "./local-branch-row";
 
@@ -67,11 +69,25 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
   const qc = useQueryClient();
   const paths = useWorkspacePaths();
   const [asking, setAsking] = useState(false);
+  const [bulkTarget, setBulkTarget] = useState("main");
+  const [pushing, setPushing] = useState<LocalPushTarget | null>(null);
   const branches = useQuery({ queryKey: ["local-branches", path], queryFn: () => listLocalBranches(path), refetchOnMount: "always" });
   const deliveries = useQuery(projectResourceBranchIssuesOptions(wsId, projectId, resourceId));
   const issues = useQuery({ ...issueListOptions(wsId), enabled: !conversationId });
   const chats = useQuery({ ...chatSessionsOptions(wsId), enabled: !conversationId });
   const refresh = () => qc.invalidateQueries({ queryKey: ["local-branches", path] });
+  const push = async (source: LocalBranch, destination: LocalPushTarget) => {
+    if (pushing || !source.commit || destination.pushed || !destination.remote || !destination.destination) return;
+    setPushing(destination);
+    try {
+      const result = await pushLocalBranch(path, source.branch, source.commit, destination);
+      if (result.ok) toast.success(t(($) => $.resources.branch_pushed_to, { remote: destination.remote + "/" + destination.destination }));
+      else toast.error(result.reason === "stale_review" ? t(($) => $.resources.branches_stale) : t(($) => $.resources.branch_push_failed));
+      await refresh();
+    } finally {
+      setPushing(null);
+    }
+  };
   if (branches.isPending) return conversationId ? null : <Spinner />;
   if (!branches.data?.ok) return conversationId ? null : <Button onClick={() => void refresh()}>{t(($) => $.access.retry)}</Button>;
   const rows = branches.data.branches.filter((row) => row.workspace_id === wsId && (!conversationId || (row.conversation_id === conversationId && (!row.task_id || row.task_id === taskId))));
@@ -93,14 +109,26 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
     ))}</ul>;
   }
 
+  const merged = rows.filter((row) => row.state === "merged" && !row.pushed);
+  const pendingPushes = merged.flatMap((source) => source.push_targets?.filter((target) => !target.pushed)
+    .map((destination) => ({ source, destination })) ?? []);
+  const targetNames = [...new Set(merged.flatMap((row) => row.push_targets?.map((target) => target.branch) ?? []))];
+  if (targetNames.length && !targetNames.includes("main") && merged.some((row) => row.targets?.includes("main"))) targetNames.unshift("main");
+  const selected = targetNames.includes(bulkTarget) ? bulkTarget : targetNames[0];
+  const matches = pendingPushes.filter(({ destination }) => destination.branch === selected);
+  // Publishing the reviewed target tip covers every delivery already merged into it.
+  const batch = matches[0];
   const groups = [
     { key: "pending", title: t(($) => $.resources.branch_group_pending), rows: rows.filter((row) => row.state === "pending") },
     { key: "check", title: t(($) => $.resources.branch_group_check), rows: rows.filter((row) => row.state === "missing" || row.state === "unknown") },
-    { key: "merged", title: t(($) => $.resources.branch_group_merged), rows: rows.filter((row) => row.state === "merged" && !row.pushed) },
+    { key: "merged", title: t(($) => $.resources.branch_group_merged), rows: merged },
     { key: "pushed", title: t(($) => $.resources.branch_group_pushed), rows: rows.filter((row) => row.state === "merged" && row.pushed) },
   ];
   return <div className="space-y-6">{groups.filter((group) => group.rows.length > 0).map((group) => (
-    <ObjectSection key={group.key} title={group.title} count={group.rows.length} collapsible>
+    <ObjectSection key={group.key} title={group.title} count={group.rows.length} collapsible
+      action={group.key === "merged" && selected && <BranchPushControl branch={selected} destination={batch?.destination} targets={targetNames}
+        count={matches.length} busy={pushing?.branch === selected} disabled={!!pushing} onSelect={setBulkTarget}
+        onPush={() => { if (batch) void push(batch.source, batch.destination); }} />}>
       <ul className="space-y-3">
         {group.rows.sort((left, right) => (Date.parse(right.delivered_at ?? "") || 0) - (Date.parse(left.delivered_at ?? "") || 0)).map((row) => {
           const issue = issues.data?.find((item) => item.id === row.conversation_id && item.project_id === projectId);
@@ -109,7 +137,7 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
           const related = issue && !linked.some((delivery) => delivery.id === issue.id) ? [...linked, issue] : linked;
           const source = chat ? { title: chat.title || row.branch, href: paths.chat() + "?session=" + encodeURIComponent(chat.id) } : undefined;
           return <li key={row.branch}>
-            <ProjectBranchCard projectId={projectId} checkingIssues={deliveries.isPending} branch={row} path={path} issues={related} chat={source} onMerged={refresh}>
+            <ProjectBranchCard projectId={projectId} checkingIssues={deliveries.isPending} branch={row} path={path} issues={related} chat={source} onMerged={refresh} pushing={pushing} onPush={(destination) => void push(row, destination)}>
               {related.length > 0 && <RelatedBranchIssues issues={related} />}
             </ProjectBranchCard>
           </li>;

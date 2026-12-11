@@ -226,6 +226,8 @@
     "branch_group_pending": "Sin fusionar",
     "branch_group_check": "Por revisar",
     "branch_group_pushed": "Fusionadas y enviadas",
+    "branch_bulk_push": "Enviar {{count}} pendientes a {{remote}}",
+    "branch_choose_target": "Elegir rama de destino",
     "branch_push_to": "Enviar a {{remote}}",
     "branch_pushed_to": "Enviada a {{remote}}",
     "branch_no_push_remote": "Configura un remoto para {{branch}}.",

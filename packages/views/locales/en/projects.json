@@ -226,6 +226,8 @@
     "branch_group_pending": "Unmerged",
     "branch_group_check": "Needs review",
     "branch_group_pushed": "Merged & pushed",
+    "branch_bulk_push": "Push {{count}} pending to {{remote}}",
+    "branch_choose_target": "Choose target branch",
     "branch_push_to": "Push to {{remote}}",
     "branch_pushed_to": "Pushed to {{remote}}",
     "branch_no_push_remote": "Configure a push remote for {{branch}}.",

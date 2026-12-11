@@ -138,6 +138,45 @@ describe("chat branch delivery", () => {
     expect(await screen.findByRole("heading", { name: "Merged & pushed" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Push to origin/main" })).not.toBeInTheDocument();
   });
+  it("publishes a shared target once for all pending deliveries", async () => {
+    const main = { branch: "main", remote: "origin", destination: "main", commit: "main-tip", pushed: false };
+    const release = { ...main, branch: "release", destination: "stable", commit: "release-tip" };
+    const delivery = { ...branch, state: "merged", merged_into: "main", push_targets: [release, main] };
+    mocks.list.mockResolvedValue({ ok: true, branches: [
+      delivery, { ...delivery, branch: "agent/second", commit: "second", push_targets: [main] },
+      { ...delivery, branch: "agent/third", push_targets: [{ ...main, pushed: true }, release] },
+    ] });
+    mocks.push.mockResolvedValue({ ok: true });
+    renderWithI18n(<QueryClientProvider client={new QueryClient()}><ProjectBranches projectId="project" /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Push 2 pending to origin/main" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Push 2 pending to origin/main" })).toBeEnabled());
+    expect(mocks.push).toHaveBeenCalledTimes(1);
+    expect(mocks.push).toHaveBeenCalledWith("/repo", branch.branch, branch.commit, main);
+    const section = screen.getByRole("heading", { name: "Merged" }).parentElement!;
+    fireEvent.click(within(section).getByRole("button", { name: "Choose target branch" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "release" }));
+    fireEvent.click(screen.getByRole("button", { name: "Push 2 pending to origin/stable" }));
+    expect(mocks.push).toHaveBeenLastCalledWith("/repo", branch.branch, branch.commit, release);
+  });
+  it("uses the card's selected branch and its configured upstream for push", async () => {
+    const main = { branch: "main", remote: "origin", destination: "main", commit: "main-tip", pushed: false };
+    const release = { ...main, branch: "release", destination: "stable", commit: "release-tip" };
+    const delivery = { ...branch, state: "merged", merged_into: "main", targets: ["main", "release"], push_targets: [main, release] };
+    mocks.list.mockImplementation(async (_path, _source, target) => ({ ok: true, branches: [
+      target ? { ...delivery, target, merged_into: target, target_commit: release.commit } : delivery,
+    ] }));
+    mocks.push.mockResolvedValue({ ok: true });
+    renderWithI18n(<QueryClientProvider client={new QueryClient()}><ProjectBranches projectId="project" /></QueryClientProvider>);
+    const card = within(await screen.findByRole("article"));
+    expect(card.queryByRole("button", { name: "Push to origin/stable" })).toBeNull();
+    fireEvent.click(card.getByRole("button", { name: "Choose target branch" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "release" }));
+    const push = await card.findByRole("button", { name: "Push to origin/stable" });
+    await waitFor(() => expect(push).toBeEnabled());
+    expect(mocks.push).not.toHaveBeenCalled();
+    fireEvent.click(push);
+    expect(mocks.push).toHaveBeenCalledWith("/repo", branch.branch, branch.commit, release);
+  });
   it("shows no merge for a turn without a new delivery", async () => {
     mocks.list.mockResolvedValue({ ok: true, branches: [{ ...branch, task_id: "old" }] });
     renderTurn();

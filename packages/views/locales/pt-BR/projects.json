@@ -226,6 +226,8 @@
     "branch_group_pending": "Não mescladas",
     "branch_group_check": "Para conferir",
     "branch_group_pushed": "Mescladas e enviadas",
+    "branch_bulk_push": "Enviar entregas pendentes ({{count}}) para {{remote}}",
+    "branch_choose_target": "Escolher branch de destino",
     "branch_push_to": "Enviar para {{remote}}",
     "branch_pushed_to": "Enviada para {{remote}}",
     "branch_no_push_remote": "Configure um remoto para {{branch}}.",

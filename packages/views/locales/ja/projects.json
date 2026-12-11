@@ -222,6 +222,8 @@
     "branch_group_pending": "未マージ",
     "branch_group_check": "要確認",
     "branch_group_pushed": "マージ・プッシュ済み",
+    "branch_bulk_push": "未送信の {{count}} 件を {{remote}} にプッシュ",
+    "branch_choose_target": "対象ブランチを選択",
     "branch_push_to": "{{remote}} にプッシュ",
     "branch_pushed_to": "{{remote}} にプッシュ済み",
     "branch_no_push_remote": "{{branch}} のプッシュ先を設定してください。",

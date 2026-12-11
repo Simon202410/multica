@@ -35,11 +35,23 @@ export function BranchTargetMenu({ branch, selected, onSelect, disabled, label }
   disabled: boolean;
   label?: string;
 }) {
-  const { t } = useT("projects");
   const targets = branch.targets?.filter((name) => name !== branch.branch);
   if (!targets?.length || !branch.commit || branch.state === "missing") return null;
+  return <TargetMenu targets={targets} selected={selected} onSelect={onSelect} disabled={disabled} label={label} />;
+}
+
+export function TargetMenu({ targets, selected, onSelect, disabled, label, ariaLabel }: {
+  targets: string[];
+  selected: string;
+  onSelect: (target: string) => void;
+  disabled: boolean;
+  label?: string;
+  ariaLabel?: string;
+}) {
+  const { t } = useT("projects");
+  const name = ariaLabel || label || t(($) => $.resources.branch_select_target);
   return <DropdownMenu>
-    <DropdownMenuTrigger render={<Button size="xs" variant="secondary" className="max-w-full" title={label || t(($) => $.resources.branch_select_target)} disabled={disabled} aria-label={label || t(($) => $.resources.branch_select_target)} />}>
+    <DropdownMenuTrigger render={<Button size="xs" variant="secondary" className="max-w-full" title={name} disabled={disabled} aria-label={name} />}>
       {label && <span className="min-w-0 truncate">{label}</span>}<ChevronDown className="size-3.5 shrink-0" />
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="max-h-64 max-w-80 overflow-y-auto">
