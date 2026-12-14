@@ -8,6 +8,7 @@ import { issueDetailOptions } from "@multica/core/issues/queries";
 import { useIssueStatuses } from "@multica/core/issue-statuses/hooks";
 import type { SnoozedInboxIssue } from "@multica/core/types";
 import { StatusIcon } from "../../issues/components";
+import { formatIssueListTitle } from "../../issues/utils/issue-list-title";
 import { useLocale, useT } from "../../i18n";
 import { formatSnoozeTime } from "./inbox-snooze-time";
 
@@ -71,6 +72,7 @@ function SnoozedInboxRow({
   const title = issue?.title ?? entry.issue_title;
   const status = issue?.status ?? entry.issue_status;
   const identifier = issue?.identifier ?? entry.issue_identifier;
+  const displayTitle = formatIssueListTitle(identifier, title);
   const backAt = t(($) => $.snooze.back_at, { time: formatSnoozeTime(new Date(entry.snoozed_until), new Date(), locale) });
   return (
     <button
@@ -96,10 +98,9 @@ function SnoozedInboxRow({
         )}
       </span>
       <span className="min-w-0 flex-1">
-        {title ? (
+        {displayTitle ? (
           <span className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-body">{title}</span>
-            {identifier && <span className="shrink-0 text-caption tabular-nums text-muted-foreground">{identifier}</span>}
+            <span className="truncate text-body">{displayTitle}</span>
           </span>
         ) : (
           <Skeleton className="h-4 w-3/4" />

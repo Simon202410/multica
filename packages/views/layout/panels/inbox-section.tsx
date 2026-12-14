@@ -77,6 +77,7 @@ import {
 import { useKeptInboxRowText } from "../../inbox/components/inbox-kept-actions";
 import { StatusIcon } from "../../issues/components";
 import { useStatusLabel } from "../../issues/utils/status-label";
+import { formatIssueListTitle } from "../../issues/utils/issue-list-title";
 import {
   PANEL_ROW_CLASS,
   PanelLink,
@@ -1416,6 +1417,7 @@ function SnoozedSectionRow({
   const { categoryOf, colorOf, iconOf } = useIssueStatuses(wsId);
   const backAt = formatSnoozeTime(new Date(entry.snoozed_until), new Date(), locale);
   const title = issue?.title ?? entry.issue_title ?? entry.issue_identifier ?? "";
+  const displayTitle = formatIssueListTitle(issue?.identifier ?? entry.issue_identifier, title);
   const status = issue?.status ?? entry.issue_status;
   const unsnoozeLabel = t(($) => $.snooze.unsnooze);
   const isPresent = useIsPresent();
@@ -1449,13 +1451,13 @@ function SnoozedSectionRow({
         </span>
         <AppLink
           href={inboxTabHref(p, "snoozed", entry.issue_id)}
-          newTabTitle={title}
+          newTabTitle={displayTitle}
           data-issue-id={entry.issue_id}
           draggable={false}
           aria-current={active ? "page" : undefined}
           className={cn(ISSUE_ROW_LINK_CLASS, "gap-2.5 group-focus-within/inbox:pr-5 group-hover/inbox:pr-5")}
         >
-          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <span className="min-w-0 flex-1 truncate">{displayTitle}</span>
           <span
             title={t(($) => $.snooze.back_at, { time: backAt })}
             className="shrink-0 text-caption tabular-nums text-faint-foreground group-hover/inbox:invisible group-focus-within/inbox:invisible"
@@ -1691,7 +1693,8 @@ function InboxReturnedLine({ updates }: { updates: number }) {
 }
 
 function inboxRowTitle(item: InboxItem, typeLabels: ReturnType<typeof useTypeLabels>) {
-  return isAutopilotQuotaNotice(item.type) ? typeLabels[item.type] : getInboxDisplayTitle(item);
+  const title = isAutopilotQuotaNotice(item.type) ? typeLabels[item.type] : getInboxDisplayTitle(item);
+  return formatIssueListTitle(item.issue_identifier, title);
 }
 
 /** The whole notification, shown while a row is hovered. */

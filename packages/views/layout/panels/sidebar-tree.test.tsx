@@ -150,7 +150,7 @@ describe("SidebarIssueList", () => {
   it("loads more in steps, then shows less", () => {
     renderList();
     expect(rows()).toHaveLength(5);
-    expect(screen.getByRole("link", { name: "Issue 2" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "MUL-2 Issue 2" })).toHaveAttribute("aria-current", "page");
 
     fireEvent.click(screen.getByRole("button", { name: "Load more 13" }));
     expect(rows()).toHaveLength(15);
@@ -179,13 +179,13 @@ describe("SidebarIssueList", () => {
         { id: "t2", issue_id: "issue-3", agent_id: "a2", status: "queued" },
       ],
     });
-    const working = screen.getByRole("link", { name: /^Issue 1/ });
+    const working = screen.getByRole("link", { name: /^MUL-1 Issue 1/ });
     expect(working).toHaveTextContent("Working");
     expect(working.querySelector(".shimmer-text")).not.toBeNull();
-    const queued = screen.getByRole("link", { name: /^Issue 3/ });
+    const queued = screen.getByRole("link", { name: /^MUL-3 Issue 3/ });
     expect(queued).toHaveTextContent("Queued");
     expect(queued.querySelector(".shimmer-text")).toBeNull();
-    expect(screen.getByRole("link", { name: "Issue 2" }).querySelector("[data-testid=agents]")).toBeNull();
+    expect(screen.getByRole("link", { name: "MUL-2 Issue 2" }).querySelector("[data-testid=agents]")).toBeNull();
   });
 
   it("shows a waiting badge instead of the unread dot during an active one-shot wakeup", () => {
@@ -282,8 +282,8 @@ describe("SidebarIssueList", () => {
 
   it("opens the sidebar issue menu on right-click and keeps the row lit while it is open", async () => {
     renderList();
-    const row = screen.getByRole("link", { name: "Issue 3" }).parentElement!;
-    const selected = screen.getByRole("link", { name: "Issue 2" }).parentElement!;
+    const row = screen.getByRole("link", { name: "MUL-3 Issue 3" }).parentElement!;
+    const selected = screen.getByRole("link", { name: "MUL-2 Issue 2" }).parentElement!;
     fireEvent.contextMenu(row);
 
     expect(await screen.findByText("sidebar menu: Issue 3")).toBeInTheDocument();
@@ -330,8 +330,8 @@ describe("sidebar title disclosure", () => {
 
   it("shows no tooltip on a clipped issue title", async () => {
     renderList();
-    const link = screen.getByRole("link", { name: "Issue 1" });
-    clipLabel(screen.getByText("Issue 1"));
+    const link = screen.getByRole("link", { name: "MUL-1 Issue 1" });
+    clipLabel(screen.getByText("MUL-1 Issue 1"));
     vi.useFakeTimers();
     try {
       fireEvent.pointerEnter(link, { pointerType: "mouse" });

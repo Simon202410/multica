@@ -29,6 +29,7 @@ import type { Issue, PinnedItem } from "@multica/core/types";
 import { AppLink } from "../../navigation";
 import { IssueActionsContextMenu } from "../../issues/actions";
 import { useStatusLabel } from "../../issues/utils/status-label";
+import { formatIssueListTitle } from "../../issues/utils/issue-list-title";
 import { ProjectIcon } from "../../projects/components/project-icon";
 import { useT } from "../../i18n";
 import { PANEL_ROW_CLASS, PanelList, PanelSection, isPathWithin, panelRowAnchor, panelRowStateClass } from "../panel-nav";
@@ -354,7 +355,7 @@ function PinRow({
         pin={pin}
         href={unreadIssueHref(p.issueDetail(issueRouteRef(issue)), unread)}
         onUnpin={onUnpin}
-        label={issue.title}
+        label={formatIssueListTitle(issue.identifier, issue.title)}
         active={active}
         running={!!agents?.running}
         unread={!inFlight && !!unread}
