@@ -1,5 +1,10 @@
-export const ISSUE_IDENTIFIER_BADGE_CLASS =
-  "inline-flex shrink-0 items-center rounded-md bg-muted px-1 py-0.5 text-micro font-medium leading-none tabular-nums text-muted-foreground";
+export const ISSUE_IDENTIFIER_GROUP_CLASS =
+  "inline-flex shrink-0 items-center gap-0.5 rounded-md bg-muted px-0.5 py-0.5";
+
+export const ISSUE_IDENTIFIER_TEXT_CLASS =
+  "text-micro font-medium leading-none tabular-nums text-muted-foreground";
+
+export const ISSUE_IDENTIFIER_BADGE_CLASS = `${ISSUE_IDENTIFIER_GROUP_CLASS} ${ISSUE_IDENTIFIER_TEXT_CLASS}`;
 
 function hasIdentifierPrefix(identifier: string, title: string): boolean {
   const titlePrefix = title.slice(0, identifier.length);

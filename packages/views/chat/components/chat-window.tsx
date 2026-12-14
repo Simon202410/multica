@@ -72,6 +72,7 @@ import { useChatController } from "./use-chat-controller";
 import { createLogger } from "@multica/core/logger";
 import type { Agent, ChatSession, PendingChatTasksResponse } from "@multica/core/types";
 import { useT } from "../../i18n";
+import { IssuePeekHost } from "../../issues/components/issue-peek";
 
 const uiLogger = createLogger("chat.ui");
 const apiLogger = createLogger("chat.api");
@@ -283,6 +284,7 @@ export function ChatWindow() {
         y: visibilityTransition,
       }}
     >
+      <IssuePeekHost key={activeSessionId ?? "new"} linkIssues>
       {!isMobile && <ChatResizeHandles onDragStart={startDrag} />}
       {/* Header — ⊕ new + session dropdown | window tools */}
       <div className="flex items-center justify-between border-b px-4 py-2.5 gap-2">
@@ -483,7 +485,8 @@ export function ChatWindow() {
         focusRequest={focusRequest}
         annotations={annotations}
       />
-    </motion.div>
+      </IssuePeekHost>
+      </motion.div>
   );
 }
 

@@ -56,7 +56,8 @@ import {
 } from "../surface/peek-context";
 import { useStatusLabel } from "../utils/status-label";
 import {
-  ISSUE_IDENTIFIER_BADGE_CLASS,
+  ISSUE_IDENTIFIER_GROUP_CLASS,
+  ISSUE_IDENTIFIER_TEXT_CLASS,
   issueListTitleText,
 } from "../utils/issue-list-title";
 import { Checkbox } from "@multica/ui/components/ui/checkbox";
@@ -290,40 +291,38 @@ function ListRowContent({
           </div>
         )}
 
-        {/* Identifier (tabular-nums; clicks fall through to the stretched row link) */}
-        <span className="min-w-[10ch] shrink-0 whitespace-nowrap text-caption tabular-nums text-issue-row-identifier">
-          <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{issue.identifier}</span>
+        {/* Status + identifier share one compact badge so the title keeps the row's width. */}
+        <span className={ISSUE_IDENTIFIER_GROUP_CLASS}>
+          <span data-slot="issue-row-status" className="flex shrink-0 items-center justify-center">
+            {canEdit ? (
+              <DeferredPopup
+                trigger={statusIconNode}
+                triggerRender={statusTriggerButton}
+                tooltip={statusLabel}
+              >
+                {(open, onOpenChange) => (
+                  <StatusPicker
+                    status={issue.status}
+                    onUpdate={handleUpdate}
+                    projectId={issue.project_id}
+                    issue={issue}
+                    align="start"
+                    open={open}
+                    onOpenChange={onOpenChange}
+                    tooltip={statusLabel}
+                    trigger={statusIconNode}
+                    triggerRender={statusTriggerButton}
+                  />
+                )}
+              </DeferredPopup>
+            ) : (
+              <span aria-label={statusLabel} className="inline-flex items-center justify-center">
+                {statusIconNode}
+              </span>
+            )}
+          </span>
+          <span className={ISSUE_IDENTIFIER_TEXT_CLASS}>{issue.identifier}</span>
         </span>
-
-        {/* Inline Status picker slot (deferred until first click so long lists pay zero popup mount cost) */}
-        <div data-slot="issue-row-status" className="flex w-[22px] shrink-0 items-center justify-center">
-          {canEdit ? (
-            <DeferredPopup
-              trigger={statusIconNode}
-              triggerRender={statusTriggerButton}
-              tooltip={statusLabel}
-            >
-              {(open, onOpenChange) => (
-                <StatusPicker
-                  status={issue.status}
-                  onUpdate={handleUpdate}
-                  projectId={issue.project_id}
-                  issue={issue}
-                  align="start"
-                  open={open}
-                  onOpenChange={onOpenChange}
-                  tooltip={statusLabel}
-                  trigger={statusIconNode}
-                  triggerRender={statusTriggerButton}
-                />
-              )}
-            </DeferredPopup>
-          ) : (
-            <span aria-label={statusLabel} className="inline-flex size-[22px] items-center justify-center">
-              {statusIconNode}
-            </span>
-          )}
-        </div>
 
         <IssueAgentActivityIndicator issueId={issue.id} className="relative z-10" />
 

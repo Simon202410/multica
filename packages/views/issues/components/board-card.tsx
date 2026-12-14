@@ -45,7 +45,8 @@ import {
 } from "../surface/peek-context";
 import { useIsIssueCursor } from "../surface/issue-cursor";
 import {
-  ISSUE_IDENTIFIER_BADGE_CLASS,
+  ISSUE_IDENTIFIER_GROUP_CLASS,
+  ISSUE_IDENTIFIER_TEXT_CLASS,
   issueListTitleText,
 } from "../utils/issue-list-title";
 function formatDate(date: string, locale: string): string {
@@ -217,7 +218,9 @@ export const BoardCardContent = memo(function BoardCardContent({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           {priorityIconNode}
-          <p className={`${ISSUE_IDENTIFIER_BADGE_CLASS} truncate`}>{issue.identifier}</p>
+          <span className={ISSUE_IDENTIFIER_GROUP_CLASS}>
+            <span className={cn(ISSUE_IDENTIFIER_TEXT_CLASS, "truncate")}>{issue.identifier}</span>
+          </span>
           <IssueBlockedMarker issue={issue} />
             <IssueDuplicateOfMarker issue={issue} insideLink />
         </div>
