@@ -330,6 +330,7 @@
       "issue_blog": "Paginar la lista del blog"
     }
   },
+  "merge": { "load_error": "No se pudieron cargar los proyectos.", "empty": "No hay proyectos disponibles.", "empty_hint": "Crea o únete a un proyecto para revisar sus ramas y fusiones." },
   "access": {
     "agent_notice": "Los agentes tienen el mismo acceso que su propietario.",
     "label": "Acceso",

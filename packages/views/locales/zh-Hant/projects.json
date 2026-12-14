@@ -326,6 +326,7 @@
       "issue_blog": "部落格列表分頁"
     }
   },
+  "merge": { "load_error": "無法載入專案。", "empty": "目前沒有可用專案。", "empty_hint": "建立或加入專案後即可查看其分支與合版狀態。" },
   "access": {
     "agent_notice": "AI 代理的權限跟隨其擁有者。",
     "label": "存取權限",

@@ -452,6 +452,12 @@ export function AppRail({
       label: t(($) => $.rail.autopilots),
       fullLabel: t(($) => $.nav.autopilots),
     },
+    merge: {
+      href: p.merge(),
+      icon: routeIconForPath(p.merge()),
+      label: t(($) => $.nav.merge),
+      fullLabel: t(($) => $.nav.merge),
+    },
   };
 
   // The 34px workspace tile is centred on the card's 48px header band, so it

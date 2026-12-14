@@ -429,7 +429,7 @@ Object.assign(DRAWINGS, {
   CheckCheck: `${tick([2.75, 12.5], [6.5, 16.25], [14.75, 8])}${tick([11.75, 14.75], [13.25, 16.25], [21.25, 8.25])}`,
 
   // Code and git
-  GitMerge: `<circle cx="6.5" cy="5.75" r="2.75"/><circle cx="17.5" cy="17.25" r="2.75"/><path d="M6.5 8.5v12.75M6.5 8.5c0 4.8 3.45 8.75 8.25 8.75"/>`,
+  GitMerge: `<circle class="b" cx="6.5" cy="5.75" r="2.75"/><circle class="b" cx="17.5" cy="17.25" r="2.75"/><path d="M6.5 8.5v12.75M6.5 8.5c0 4.8 3.45 8.75 8.25 8.75"/>`,
   GitPullRequestClosed: `<circle cx="6.25" cy="6" r="2.75"/><circle cx="17.75" cy="18" r="2.75"/><path d="M6.25 8.75v12.5M17.75 15.25V11M15.5 3.5 20 8M20 3.5 15.5 8"/>`,
   GitPullRequestDraft: `<circle cx="6.25" cy="6" r="2.75"/><circle cx="17.75" cy="18" r="2.75"/><path d="M6.25 8.75v12.5"/>${dot(17.75, 6, 1.3)}${dot(17.75, 11, 1.3)}`,
   BotOff: `${DRAWINGS.Bot}<path d="m2.5 2.5 19 19"/>`,
