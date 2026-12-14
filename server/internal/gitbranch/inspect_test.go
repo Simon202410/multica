@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -317,5 +318,37 @@ func TestListIdentifiesDeliveredChatTurn(t *testing.T) {
 	got := branches[0]
 	if got.WorkspaceID != "space" || got.ConversationID != "chat" || got.AgentID != "maintainer" || got.TaskID != "turn" || got.Commit != tip || got.Target != "main" {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// Work merged into main is usually contained in later agent/... branches too,
+// and git lists those names before main. The branch the work landed in has to
+// stay the one the page offers to push, not the alphabetically first one.
+func TestListPrefersTrunkOverAgentBranchesAsTheMergeTarget(t *testing.T) {
+	dir := newTestRepo(t)
+	commitOn(t, dir, "agent/x/done", "done.txt", "done\n")
+	testGit(t, dir, "merge", "-q", "--ff-only", "agent/x/done")
+	recordDelivery(t, dir, "agent/x/done")
+	// Cut after the merge: it contains the delivery without being where it
+	// landed. The folder is then checked out on it, which is exactly what made
+	// the page offer that branch as the merge target.
+	testGit(t, dir, "checkout", "-q", "-b", "agent/x/later")
+	// A normal clone carries the remote's default branch; that is the branch the
+	// delivery landed in, whatever the folder has checked out.
+	testGit(t, dir, "update-ref", "refs/remotes/origin/main", "refs/heads/main")
+	testGit(t, dir, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+
+	branches, err := List(context.Background(), dir)
+	if err != nil || len(branches) != 1 {
+		t.Fatalf("%v: %v", branches, err)
+	}
+	if !slices.Equal(branches[0].MergedTargets, []string{"main", "agent/x/later"}) {
+		t.Fatalf("merged targets = %v, want main first", branches[0].MergedTargets)
+	}
+	if branches[0].MergedInto != "main" {
+		t.Fatalf("merged into %q, want main", branches[0].MergedInto)
+	}
+	if len(branches[0].PushTargets) == 0 || branches[0].PushTargets[0].Branch != "main" {
+		t.Fatalf("push targets = %+v, want main first", branches[0].PushTargets)
 	}
 }

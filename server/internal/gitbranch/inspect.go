@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -185,15 +186,21 @@ func List(ctx context.Context, repoPath string) ([]Branch, error) {
 			if err != nil {
 				return nil, err
 			}
+			merged := make([]string, 0, len(containing))
 			for _, target := range containing {
 				if target != name {
-					item.MergedTargets = append(item.MergedTargets, target)
+					merged = append(merged, target)
 				}
 			}
-			if len(item.MergedTargets) > 0 && item.State != StateMerged {
-				item.State = StateMerged
+			item.MergedTargets = orderTargets(ctx, repoPath, merged)
+			if len(item.MergedTargets) > 0 {
+				if item.State != StateMerged {
+					item.State = StateMerged
+					item.Files, item.FilesTotal, item.Additions, item.Deletions = nil, 0, 0, 0
+				}
+				// The branch the work landed in, not necessarily the one this
+				// folder happens to be checked out on when it contains it too.
 				item.MergedInto = item.MergedTargets[0]
-				item.Files, item.FilesTotal, item.Additions, item.Deletions = nil, 0, 0, 0
 			}
 		}
 		if item.State == StateMerged {
@@ -334,6 +341,53 @@ func comparisonRefs(ctx context.Context, repoPath, branch string) []comparisonRe
 		}
 	}
 	return refs
+}
+
+// orderTargets puts the branch a delivery was meant to land in first: the
+// repository's default branch, then the branch this folder is checked out on,
+// then the rest in git's own order.
+//
+// The branches containing a delivery come from `for-each-ref --contains`, which
+// is refname-sorted, so without this the first name alphabetically wins — and a
+// delivery merged into main is then shown as merged into whichever agent/...
+// branch also happens to contain it.
+func orderTargets(ctx context.Context, repoPath string, targets []string) []string {
+	if len(targets) < 2 {
+		return targets
+	}
+	rank := map[string]int{}
+	add := func(name string) {
+		if name == "" {
+			return
+		}
+		if _, ok := rank[name]; !ok {
+			rank[name] = len(rank)
+		}
+	}
+	if out, err := gitQuery(ctx, repoPath, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		if name, ok := strings.CutPrefix(strings.TrimSpace(out), "origin/"); ok {
+			add(name)
+		}
+	}
+	if out, err := gitQuery(ctx, repoPath, "symbolic-ref", "-q", "--short", "HEAD"); err == nil {
+		add(strings.TrimSpace(out))
+	}
+	if len(rank) == 0 {
+		return targets
+	}
+	ordered := append([]string(nil), targets...)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		left, leftRanked := rank[ordered[i]]
+		right, rightRanked := rank[ordered[j]]
+		if leftRanked != rightRanked {
+			return leftRanked
+		}
+		if leftRanked && left != right {
+			return left < right
+		}
+		return false
+	})
+	return ordered
 }
 
 // contentApplied reports whether every commit unique to headname is already
