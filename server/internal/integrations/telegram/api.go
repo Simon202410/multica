@@ -328,7 +328,7 @@ type sendMediaParams struct {
 }
 
 // SendMedia uploads one file as its own message via sendPhoto / sendDocument /
-// sendVideo / sendAudio — the multipart counterpart of SendMessage.
+// sendVideo / sendAnimation / sendAudio — the multipart counterpart of SendMessage.
 func (a *botAPI) SendMedia(ctx context.Context, p sendMediaParams) (Message, error) {
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
@@ -337,7 +337,7 @@ func (a *botAPI) SendMedia(ctx context.Context, p sendMediaParams) (Message, err
 		_ = mw.WriteField("message_thread_id", strconv.FormatInt(p.MessageThreadID, 10))
 	}
 	header := textproto.MIMEHeader{}
-	header.Set("Content-Disposition", fmt.Sprintf(`form-data; name=%q; filename=%q`, p.Field, p.Filename))
+	header.Set("Content-Disposition", multipart.FileContentDisposition(p.Field, p.Filename))
 	if p.ContentType != "" {
 		header.Set("Content-Type", p.ContentType)
 	}
