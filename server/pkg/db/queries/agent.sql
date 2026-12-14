@@ -792,6 +792,17 @@ RETURNING *;
 SELECT * FROM agent_task_queue
 WHERE id = $1;
 
+-- name: ListTaskGCStatuses :many
+-- Daemon GC batch lookup. Tasks are authorized through the runtime they ran
+-- on (MUL-8154), so the runtime must belong to the workspace and the caller
+-- checks its binding. A task with no runtime has no provable executor and
+-- reads as not found, matching the single-task gc-check endpoint.
+SELECT t.id, t.status, t.completed_at, rt.daemon_id, rt.owner_id
+FROM agent_task_queue t
+JOIN agent_runtime rt ON rt.id = t.runtime_id
+WHERE rt.workspace_id = sqlc.arg('workspace_id')
+  AND t.id = ANY(sqlc.arg('task_ids')::uuid[]);
+
 -- name: GetAgentTaskStatus :one
 -- Hot-path status polling needs only the task status and the owning agent's
 -- workspace for authorization. Keep this independent of optional source links
@@ -1965,6 +1976,27 @@ SELECT count(*) > 0 AS has_pending FROM agent_task_queue
 WHERE context->>'wakeup_id' IS NULL AND issue_id = $1 AND agent_id = $2
   AND (
     status IN ('queued', 'dispatched')
+    OR (status = 'deferred' AND context->>'channel_issue_media_pending' = 'true')
+  )
+  AND (
+    COALESCE(sqlc.narg('head_sha')::text, '') = ''
+    OR context->>'head_sha' = sqlc.narg('head_sha')::text
+  );
+
+-- name: HasUnstartedTaskForIssueAndAgent :one
+-- Returns true when the agent already holds a run for the issue that has not
+-- started executing: queued, dispatched, or parked in waiting_local_directory
+-- behind a busy local directory (plus the explicitly-marked channel-media
+-- deferred task). Status promotion (backlog -> active) uses this to reuse an
+-- existing run instead of queueing a second one that would start as soon as the
+-- first finishes (#12644). Unlike HasPendingTaskForIssueAndAgent it includes
+-- waiting_local_directory, because that run is already claimed and will still
+-- execute for this (issue, agent); it keeps the same TEN-356 head_sha keying and
+-- ignores wakeup-owned rows.
+SELECT count(*) > 0 AS has_unstarted FROM agent_task_queue
+WHERE context->>'wakeup_id' IS NULL AND issue_id = $1 AND agent_id = $2
+  AND (
+    status IN ('queued', 'dispatched', 'waiting_local_directory')
     OR (status = 'deferred' AND context->>'channel_issue_media_pending' = 'true')
   )
   AND (
