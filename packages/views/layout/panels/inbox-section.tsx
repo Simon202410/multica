@@ -79,7 +79,8 @@ import { StatusIcon } from "../../issues/components";
 import { useStatusLabel } from "../../issues/utils/status-label";
 import {
   formatIssueListTitle,
-  ISSUE_IDENTIFIER_BADGE_CLASS,
+  ISSUE_IDENTIFIER_GROUP_CLASS,
+  ISSUE_IDENTIFIER_TEXT_CLASS,
   issueListTitleText,
 } from "../../issues/utils/issue-list-title";
 import {
@@ -1069,7 +1070,11 @@ const InboxRow = memo(function InboxRow({
   const statusText = status && <span className="sr-only">, {statusLabelOf(status)}</span>;
   const titleText = (
     <>
-      {item.issue_identifier && <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{item.issue_identifier}</span>}
+      {item.issue_identifier && (
+        <span className={ISSUE_IDENTIFIER_GROUP_CLASS}>
+          <span className={ISSUE_IDENTIFIER_TEXT_CLASS}>{item.issue_identifier}</span>
+        </span>
+      )}
       <ShimmerText
         active={running}
         className={cn(
@@ -1467,7 +1472,11 @@ function SnoozedSectionRow({
           className={cn(ISSUE_ROW_LINK_CLASS, "gap-2.5 group-focus-within/inbox:pr-5 group-hover/inbox:pr-5")}
         >
           <span className="min-w-0 flex-1 truncate">
-            {entry.issue_identifier && <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{entry.issue_identifier}</span>}
+            {entry.issue_identifier && (
+              <span className={ISSUE_IDENTIFIER_GROUP_CLASS}>
+                <span className={ISSUE_IDENTIFIER_TEXT_CLASS}>{entry.issue_identifier}</span>
+              </span>
+            )}
             <span className="ml-1.5">{titleText}</span>
           </span>
           <span

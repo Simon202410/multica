@@ -143,7 +143,8 @@ import {
   useIssuePeekId,
 } from "../surface/peek-context";
 import {
-  ISSUE_IDENTIFIER_BADGE_CLASS,
+  ISSUE_IDENTIFIER_GROUP_CLASS,
+  ISSUE_IDENTIFIER_TEXT_CLASS,
   issueListTitleText,
 } from "../utils/issue-list-title";
 
@@ -764,8 +765,8 @@ export function InlineTitle({
       ) : (
         <span className="w-4 shrink-0" />
       )}
-      <span className="min-w-[10ch] shrink-0 whitespace-nowrap text-caption tabular-nums text-muted-foreground">
-        <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{row.issue.identifier}</span>
+      <span className={cn(ISSUE_IDENTIFIER_GROUP_CLASS, "whitespace-nowrap")}>
+        <span className={ISSUE_IDENTIFIER_TEXT_CLASS}>{row.issue.identifier}</span>
       </span>
       <IssueAgentActivityIndicator issueId={row.issue.id} />
       {editing ? (

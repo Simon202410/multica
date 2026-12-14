@@ -30,7 +30,8 @@ import { useWakeupText } from "../../issues/components/wakeup-presentation";
 import { useStatusLabel } from "../../issues/utils/status-label";
 import {
   formatIssueListTitle,
-  ISSUE_IDENTIFIER_BADGE_CLASS,
+  ISSUE_IDENTIFIER_GROUP_CLASS,
+  ISSUE_IDENTIFIER_TEXT_CLASS,
   issueListTitleText,
 } from "../../issues/utils/issue-list-title";
 import { DeferredPopup } from "../../common/deferred-popup";
@@ -523,12 +524,15 @@ export function SidebarIssueStatus({
   icon,
   label,
   className,
+  compact = false,
 }: {
   issue: Issue;
   color: string | null;
   icon: string | null;
   label: string;
   className: string;
+  /** Sit inside the identifier badge: no negative margin, tighter padding. */
+  compact?: boolean;
 }) {
   const statusIcon = (
     <StatusIcon
@@ -545,7 +549,10 @@ export function SidebarIssueStatus({
       aria-label={label}
       // A pinned row is draggable; pressing its icon must not pick it up.
       onPointerDown={(event) => event.stopPropagation()}
-      className="relative z-10 -m-1 flex shrink-0 items-center justify-center rounded-md p-1 outline-none transition-colors hover:bg-surface-selected focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring data-popup-open:bg-surface-selected"
+      className={cn(
+        "relative z-10 flex shrink-0 items-center justify-center rounded-sm outline-none transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring data-popup-open:text-foreground",
+        compact ? "p-0" : "-m-1 rounded-md p-1 hover:bg-surface-selected data-popup-open:bg-surface-selected",
+      )}
     />
   );
   return (
@@ -664,13 +671,17 @@ const SidebarIssueRow = memo(function SidebarIssueRow({
         ref={rowRef}
         className={cn(TREE_CHILD_ROW_CLASS, panelRowStateClass(active), issueRowMenuOpenClass(active), "relative")}
       >
-        <SidebarIssueStatus
-          issue={issue}
-          color={statusColor}
-          icon={statusIcon}
-          label={statusLabel}
-          className="size-3"
-        />
+        <span className={ISSUE_IDENTIFIER_GROUP_CLASS}>
+          <SidebarIssueStatus
+            issue={issue}
+            color={statusColor}
+            icon={statusIcon}
+            label={statusLabel}
+            className="size-3"
+            compact
+          />
+          <span className={ISSUE_IDENTIFIER_TEXT_CLASS}>{issue.identifier}</span>
+        </span>
         <AppLink
           href={unreadIssueHref(href, unread)}
           newTabTitle={title}
@@ -679,7 +690,6 @@ const SidebarIssueRow = memo(function SidebarIssueRow({
           onKeyDown={onKeyDown}
           className={ISSUE_ROW_LINK_CLASS}
         >
-          <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{issue.identifier}</span>
           <ShimmerText
             active={!!agents?.running}
             className={cn("min-w-0 flex-1 truncate", SIDEBAR_SHIMMER_CLASS, !inFlight && unread && "text-foreground")}

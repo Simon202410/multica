@@ -26,7 +26,8 @@ import {
   useIssuePeekLinkProps,
 } from "../surface/peek-context";
 import {
-  ISSUE_IDENTIFIER_BADGE_CLASS,
+  ISSUE_IDENTIFIER_GROUP_CLASS,
+  ISSUE_IDENTIFIER_TEXT_CLASS,
   issueListTitleText,
 } from "../utils/issue-list-title";
 import { ActorAvatar } from "../../common/actor-avatar";
@@ -391,8 +392,8 @@ function ScheduledRow({
             className="h-3.5 w-3.5"
           />
           <PriorityIcon priority={issue.priority} />
-          <span className="w-14 shrink-0 truncate">
-            <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{issue.identifier}</span>
+          <span className={cn(ISSUE_IDENTIFIER_GROUP_CLASS, "max-w-14")}>
+            <span className={cn(ISSUE_IDENTIFIER_TEXT_CLASS, "truncate")}>{issue.identifier}</span>
           </span>
           <span className="truncate flex-1">{issueListTitleText(issue.identifier, issue.title)}</span>
           {project && <ProjectIcon project={project} size="sm" />}

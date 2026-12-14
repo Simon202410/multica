@@ -23,7 +23,8 @@ import { useInboxContextMenu } from "./inbox-context-menu";
 import { useStatusLabel } from "../../issues/utils/status-label";
 import {
   formatIssueListTitle,
-  ISSUE_IDENTIFIER_BADGE_CLASS,
+  ISSUE_IDENTIFIER_GROUP_CLASS,
+  ISSUE_IDENTIFIER_TEXT_CLASS,
   issueListTitleText,
 } from "../../issues/utils/issue-list-title";
 import { InboxRowMenu } from "./inbox-row-menu";
@@ -176,8 +177,12 @@ export function InboxListItem({
             <span
               className={`truncate text-body transition-colors ${showUnread ? "font-medium" : "text-muted-foreground"}`}
             >
-              <span className="flex min-w-0 items-center gap-1.5" aria-label={issueDisplayTitle}>
-                {item.issue_identifier && <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{item.issue_identifier}</span>}
+              <span className="flex min-w-0 items-center gap-1" aria-label={issueDisplayTitle}>
+                {item.issue_identifier && (
+                  <span className={ISSUE_IDENTIFIER_GROUP_CLASS}>
+                    <span className={ISSUE_IDENTIFIER_TEXT_CLASS}>{item.issue_identifier}</span>
+                  </span>
+                )}
                 <span className="min-w-0 truncate">{issueTitleText}</span>
               </span>
             </span>

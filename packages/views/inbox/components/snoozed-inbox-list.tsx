@@ -9,7 +9,8 @@ import { useIssueStatuses } from "@multica/core/issue-statuses/hooks";
 import type { SnoozedInboxIssue } from "@multica/core/types";
 import { StatusIcon } from "../../issues/components";
 import {
-  ISSUE_IDENTIFIER_BADGE_CLASS,
+  ISSUE_IDENTIFIER_GROUP_CLASS,
+  ISSUE_IDENTIFIER_TEXT_CLASS,
   issueListTitleText,
 } from "../../issues/utils/issue-list-title";
 import { useLocale, useT } from "../../i18n";
@@ -103,7 +104,11 @@ function SnoozedInboxRow({
       <span className="min-w-0 flex-1">
         {displayTitle ? (
           <span className="flex min-w-0 items-center gap-2">
-            {identifier && <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{identifier}</span>}
+            {identifier && (
+              <span className={ISSUE_IDENTIFIER_GROUP_CLASS}>
+                <span className={ISSUE_IDENTIFIER_TEXT_CLASS}>{identifier}</span>
+              </span>
+            )}
             <span className="min-w-0 truncate text-body">{displayTitle}</span>
           </span>
         ) : (
