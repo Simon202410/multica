@@ -330,6 +330,7 @@
       "issue_blog": "Paginate the blog list"
     }
   },
+  "merge": { "load_error": "Couldn't load projects.", "empty": "No projects available.", "empty_hint": "Create or join a project to review its branches and merges." },
   "access": {
     "agent_notice": "Agents follow their owner's access.",
     "label": "Access",

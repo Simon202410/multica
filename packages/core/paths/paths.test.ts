@@ -10,6 +10,8 @@ describe("paths.workspace(slug)", () => {
     expect(ws.issueDetail("abc-123" as IssueRouteRef)).toBe("/acme/issues/abc-123");
     expect(ws.projects()).toBe("/acme/projects");
     expect(ws.projectDetail("p1")).toBe("/acme/projects/p1");
+    expect(ws.merge()).toBe("/acme/merge");
+    expect(ws.mergeProject("p 1")).toBe("/acme/merge?project=p%201");
     expect(ws.autopilots()).toBe("/acme/autopilots");
     expect(ws.autopilotDetail("a1")).toBe("/acme/autopilots/a1");
     expect(ws.agents()).toBe("/acme/agents");

@@ -326,6 +326,7 @@
       "issue_blog": "博客列表分页"
     }
   },
+  "merge": { "load_error": "无法加载项目。", "empty": "暂无可用项目。", "empty_hint": "创建或加入项目后即可查看其分支与合版状态。" },
   "access": {
     "agent_notice": "智能体的权限跟随其所有者。",
     "label": "访问权限",

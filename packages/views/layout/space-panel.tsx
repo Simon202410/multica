@@ -12,6 +12,7 @@ import { useSidebar } from "@multica/ui/components/ui/sidebar";
 import { useAppShell } from "./app-shell-context";
 import { PanelResizeHandle } from "./panel-resize-handle";
 import { AutopilotsPanel } from "./panels/autopilots-panel";
+import { MergeProjectsPanel } from "../merge";
 import { GuestWorkPanel } from "./panels/guest-work-panel";
 import { ChatPeek } from "./panels/list-space-peeks";
 import { LIST_COLUMN_WIDTH_CLASS, NAV_COLUMN_MOTION_CLASS, NAV_PEEK_CLASS } from "./rail-styles";
@@ -29,6 +30,7 @@ const PANELS: Partial<Record<AppSpaceId, () => React.ReactNode>> = {
   docs: DocTree,
   team: TeamPanel,
   autopilots: AutopilotsPanel,
+  merge: MergeProjectsPanel,
 };
 
 // Chat keeps its list in its page, so from another space it previews through

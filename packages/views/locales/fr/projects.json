@@ -330,6 +330,7 @@
       "issue_blog": "Paginer la liste du blog"
     }
   },
+  "merge": { "load_error": "Impossible de charger les projets.", "empty": "Aucun projet disponible.", "empty_hint": "Créez ou rejoignez un projet pour examiner ses branches et ses fusions." },
   "access": {
     "agent_notice": "Les agents suivent les droits d’accès de leur propriétaire.",
     "label": "Accès",

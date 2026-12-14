@@ -171,11 +171,11 @@ describe("AppRail global actions", () => {
 describe("AppRail order", () => {
   it("lists the spaces in the default order", () => {
     renderRail();
-    expect(railOrder()).toEqual(["work", "docs", "team", "chat", "autopilots"]);
+    expect(railOrder()).toEqual(["work", "docs", "team", "chat", "autopilots", "merge"]);
   });
 
   it("follows the saved order", () => {
-    const order = ["chat", "work", "docs", "team", "autopilots"] as const;
+    const order = ["chat", "work", "docs", "team", "autopilots", "merge"] as const;
     useRailOrderStore.getState().setOrder(order);
     renderRail();
     expect(railOrder()).toEqual(order);

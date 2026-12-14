@@ -71,6 +71,11 @@ function workspaceScoped(slug: string) {
       `${ws}/issues/${encode(ref)}/deliverables/${encode(filename)}`,
     projects: () => `${ws}/projects`,
     projectDetail: (id: string) => `${ws}/projects/${encode(id)}`,
+    // 合版: every project's branches in one place. The selected project rides
+    // in the query string so a tab, a reload or a deep link keeps the target
+    // the user picked instead of falling back to the first project.
+    merge: () => `${ws}/merge`,
+    mergeProject: (id: string) => `${ws}/merge?project=${encode(id)}`,
     autopilots: () => `${ws}/autopilots`,
     autopilotDetail: (id: string) => `${ws}/autopilots/${encode(id)}`,
     agents: () => `${ws}/agents`,

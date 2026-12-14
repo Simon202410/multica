@@ -8,6 +8,7 @@
 
 export type AppSpaceId =
   | "work"
+  | "merge"
   | "docs"
   | "team"
   | "chat"
@@ -24,6 +25,7 @@ export const RAIL_SPACES: readonly RailSpaceId[] = [
   "team",
   "chat",
   "autopilots",
+  "merge",
 ];
 
 const SPACE_BY_SEGMENT: Record<string, AppSpaceId> = {
@@ -32,6 +34,9 @@ const SPACE_BY_SEGMENT: Record<string, AppSpaceId> = {
   "my-issues": "work",
   issues: "work",
   projects: "work",
+  // 合版 reads and merges every project's delivered branches, so it is its own
+  // space: the rail entry and the project list panel belong to it, not to Work.
+  merge: "merge",
   views: "work",
   agents: "team",
   squads: "team",
