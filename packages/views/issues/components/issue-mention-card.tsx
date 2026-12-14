@@ -8,6 +8,7 @@ import { IssueHoverCard } from "./issue-hover-card";
 import { useT } from "../../i18n";
 import { useCurrentIssueRenderContext } from "../current-issue-render-context";
 import { useIsIssuePeeked, useIssuePeekActions } from "../surface/peek-context";
+import { useIssueLinkContext } from "../issue-link-context";
 import {
   IssueContextMenuProvider,
   useOpenIssueContextMenu,
@@ -47,11 +48,8 @@ function CurrentIssueChipContent({ identifier }: { identifier: string }) {
  * detail page. Hover/cursor affordance is layered onto the chip itself so
  * the visual target matches the clickable target.
  *
- * AppLink owns the click semantics: plain click navigates in place, modifier
- * and middle clicks open tabs. There is deliberately no per-surface or
- * per-preference override. The one exception is Shift+Click inside a peek
- * host (an issue list surface, the issue page, the inbox detail, the chat
- * page): it opens
+ * Plain clicks open a preview in chat and navigate elsewhere. Shift+Click
+ * inside a peek host toggles
  * the mentioned issue in the side peek, the same gesture board cards and list
  * rows use; the peek grows out of the chip. Outside a host, Shift+Click keeps
  * AppLink's behavior. While its issue is the peeked one, the chip is marked,
@@ -81,6 +79,7 @@ function IssueMentionLink({ issueId, fallbackLabel }: IssueMentionCardProps) {
   const currentIssue = useCurrentIssueRenderContext();
   const peek = useIssuePeekActions();
   const peeked = useIsIssuePeeked(issueId);
+  const issueLink = useIssueLinkContext();
   const issue = useChipIssue(issueId);
   const openMenu = useOpenIssueContextMenu();
   const currentIdentifier =
@@ -113,11 +112,24 @@ function IssueMentionLink({ issueId, fallbackLabel }: IssueMentionCardProps) {
           : undefined
       }
       onClick={
-        peek
+        peek || issueLink
           ? (event) => {
-              if (!isPeekClick(event)) return;
-              event.preventDefault();
-              peek.toggle(issueId, { origin: event.currentTarget.getBoundingClientRect() });
+              if (peek && isPeekClick(event)) {
+                event.preventDefault();
+                peek.toggle(issueId, { origin: event.currentTarget.getBoundingClientRect() });
+                return;
+              }
+              if (
+                issueLink &&
+                event.button === 0 &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                !event.altKey
+              ) {
+                event.preventDefault();
+                issueLink.onOpenIssue(issueId);
+              }
             }
           : undefined
       }
