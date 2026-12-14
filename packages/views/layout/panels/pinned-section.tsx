@@ -31,7 +31,8 @@ import { IssueActionsContextMenu } from "../../issues/actions";
 import { useStatusLabel } from "../../issues/utils/status-label";
 import {
   formatIssueListTitle,
-  ISSUE_IDENTIFIER_BADGE_CLASS,
+  ISSUE_IDENTIFIER_GROUP_CLASS,
+  ISSUE_IDENTIFIER_TEXT_CLASS,
   issueListTitleText,
 } from "../../issues/utils/issue-list-title";
 import { ProjectIcon } from "../../projects/components/project-icon";
@@ -366,7 +367,17 @@ function PinRow({
         label={formatIssueListTitle(issue.identifier, issue.title)}
         labelNode={
           <>
-            <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{issue.identifier}</span>
+            <span className={ISSUE_IDENTIFIER_GROUP_CLASS}>
+              <SidebarIssueStatus
+                issue={issue}
+                color={statusCatalog.colorOf(issue.status)}
+                icon={statusCatalog.iconOf(issue.status)}
+                label={statusLabel(issue.status)}
+                className="size-3"
+                compact
+              />
+              <span className={ISSUE_IDENTIFIER_TEXT_CLASS}>{issue.identifier}</span>
+            </span>
             <ShimmerText
               active={!!agents?.running}
               className={cn("min-w-0 truncate", SIDEBAR_SHIMMER_CLASS, !inFlight && !!unread && "text-foreground")}
@@ -388,15 +399,7 @@ function PinRow({
           )
         }
         issue={issue}
-        iconNode={
-          <SidebarIssueStatus
-            issue={issue}
-            color={statusCatalog.colorOf(issue.status)}
-            icon={statusCatalog.iconOf(issue.status)}
-            label={statusLabel(issue.status)}
-            className="size-3.5"
-          />
-        }
+        iconNode={null}
       />
     );
   }
