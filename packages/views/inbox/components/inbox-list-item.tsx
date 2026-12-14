@@ -21,6 +21,7 @@ import {
 } from "./inbox-display";
 import { useInboxContextMenu } from "./inbox-context-menu";
 import { useStatusLabel } from "../../issues/utils/status-label";
+import { formatIssueListTitle } from "../../issues/utils/issue-list-title";
 import { InboxRowMenu } from "./inbox-row-menu";
 import { handleRowActivationKey } from "../../common/row-actions-menu";
 import { useT } from "../../i18n";
@@ -81,6 +82,7 @@ export function InboxListItem({
   const displayTitle = isQuotaNotice(item.type)
     ? typeLabels[item.type]
     : getInboxDisplayTitle(item);
+  const issueDisplayTitle = formatIssueListTitle(item.issue_identifier, displayTitle);
   const isArchivedView = view === "archived";
   // Archiving deliberately leaves `read` untouched so unarchiving restores the
   // real unread state, so archived rows would otherwise keep an unread marker
@@ -169,7 +171,7 @@ export function InboxListItem({
             <span
               className={`truncate text-body transition-colors ${showUnread ? "font-medium" : "text-muted-foreground"}`}
             >
-              {displayTitle}
+              {issueDisplayTitle}
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1">
