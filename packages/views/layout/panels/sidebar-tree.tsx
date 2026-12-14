@@ -28,7 +28,11 @@ import { useIssueActions } from "../../issues/actions/use-issue-actions";
 import { type IssueAgentState, useIssueAgentState, useIssueWaitingWakeup } from "../../issues/surface/use-issue-agent-state";
 import { useWakeupText } from "../../issues/components/wakeup-presentation";
 import { useStatusLabel } from "../../issues/utils/status-label";
-import { formatIssueListTitle } from "../../issues/utils/issue-list-title";
+import {
+  formatIssueListTitle,
+  ISSUE_IDENTIFIER_BADGE_CLASS,
+  issueListTitleText,
+} from "../../issues/utils/issue-list-title";
 import { DeferredPopup } from "../../common/deferred-popup";
 import { useT, useTimeAgo } from "../../i18n";
 import { PANEL_ROW_CLASS, panelRowAnchor, panelRowStateClass, usePanelDisclosureSettled } from "../panel-nav";
@@ -644,6 +648,7 @@ const SidebarIssueRow = memo(function SidebarIssueRow({
   const waitingWakeup = useIssueWaitingWakeup(wsId, agents ? "" : issue.id);
   const unread = useIssueUnread(wsId, issue.id);
   const title = formatIssueListTitle(issue.identifier, issue.title);
+  const titleText = issueListTitleText(issue.identifier, issue.title);
   const inFlight = Boolean(agents || waitingWakeup);
   const rowRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -674,11 +679,12 @@ const SidebarIssueRow = memo(function SidebarIssueRow({
           onKeyDown={onKeyDown}
           className={ISSUE_ROW_LINK_CLASS}
         >
+          <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{issue.identifier}</span>
           <ShimmerText
             active={!!agents?.running}
             className={cn("min-w-0 flex-1 truncate", SIDEBAR_SHIMMER_CLASS, !inFlight && unread && "text-foreground")}
           >
-            {title}
+            {titleText}
           </ShimmerText>
           {agents ? (
             <IssueAgentBadge agents={agents} />

@@ -142,6 +142,10 @@ import {
   useIssuePeekActions,
   useIssuePeekId,
 } from "../surface/peek-context";
+import {
+  ISSUE_IDENTIFIER_BADGE_CLASS,
+  issueListTitleText,
+} from "../utils/issue-list-title";
 
 // A peeked table row: the same tint and leading bar as a peeked list row, on
 // the cells, because pinned cells paint an opaque background over the row.
@@ -761,7 +765,7 @@ export function InlineTitle({
         <span className="w-4 shrink-0" />
       )}
       <span className="min-w-[10ch] shrink-0 whitespace-nowrap text-caption tabular-nums text-muted-foreground">
-        {row.issue.identifier}
+        <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{row.issue.identifier}</span>
       </span>
       <IssueAgentActivityIndicator issueId={row.issue.id} />
       {editing ? (
@@ -790,7 +794,7 @@ export function InlineTitle({
               onOpen(event);
             }}
           >
-            {row.issue.title}
+            {issueListTitleText(row.issue.identifier, row.issue.title)}
           </button>
           <IssueBlockedMarker issue={row.issue} />
           <IssueDuplicateOfMarker issue={row.issue} />

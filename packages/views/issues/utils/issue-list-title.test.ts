@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatIssueListTitle } from "./issue-list-title";
+import { formatIssueListTitle, issueListTitleText } from "./issue-list-title";
 
 describe("formatIssueListTitle", () => {
   it("prefixes a title with the human-readable identifier", () => {
@@ -15,6 +15,12 @@ describe("formatIssueListTitle", () => {
 
   it("does not treat a longer identifier-like word as an existing prefix", () => {
     expect(formatIssueListTitle("MUL-123", "MUL-1234 follow-up")).toBe("MUL-123 MUL-1234 follow-up");
+  });
+
+  it("returns the title portion for a separate identifier badge", () => {
+    expect(issueListTitleText("MUL-123", "Fix the login flow")).toBe("Fix the login flow");
+    expect(issueListTitleText("MUL-123", "MUL-123: Fix the login flow")).toBe("Fix the login flow");
+    expect(issueListTitleText("MUL-123", "MUL-1234 follow-up")).toBe("MUL-1234 follow-up");
   });
 
   it("falls back to whichever value is available", () => {

@@ -29,7 +29,11 @@ import type { Issue, PinnedItem } from "@multica/core/types";
 import { AppLink } from "../../navigation";
 import { IssueActionsContextMenu } from "../../issues/actions";
 import { useStatusLabel } from "../../issues/utils/status-label";
-import { formatIssueListTitle } from "../../issues/utils/issue-list-title";
+import {
+  formatIssueListTitle,
+  ISSUE_IDENTIFIER_BADGE_CLASS,
+  issueListTitleText,
+} from "../../issues/utils/issue-list-title";
 import { ProjectIcon } from "../../projects/components/project-icon";
 import { useT } from "../../i18n";
 import { PANEL_ROW_CLASS, PanelList, PanelSection, isPathWithin, panelRowAnchor, panelRowStateClass } from "../panel-nav";
@@ -206,6 +210,7 @@ function SortablePinItem({
   href,
   onUnpin,
   label,
+  labelNode,
   iconNode,
   active,
   running = false,
@@ -218,6 +223,7 @@ function SortablePinItem({
   href: string;
   onUnpin: () => void;
   label: string;
+  labelNode?: React.ReactNode;
   iconNode: React.ReactNode;
   active: boolean;
   /** Shimmers the label while an agent works on the pinned issue. */
@@ -255,12 +261,14 @@ function SortablePinItem({
         className={cn(ISSUE_ROW_LINK_CLASS, "gap-2.5")}
       >
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
-          <ShimmerText
-            active={running}
-            className={cn("min-w-0 truncate", SIDEBAR_SHIMMER_CLASS, unread && "text-foreground")}
-          >
-            {label}
-          </ShimmerText>
+          {labelNode ?? (
+            <ShimmerText
+              active={running}
+              className={cn("min-w-0 truncate", SIDEBAR_SHIMMER_CLASS, unread && "text-foreground")}
+            >
+              {label}
+            </ShimmerText>
+          )}
           {labelSuffix}
         </span>
         {/* Holds the same right-edge slot as a tree row's avatars, and yields
@@ -356,6 +364,17 @@ function PinRow({
         href={unreadIssueHref(p.issueDetail(issueRouteRef(issue)), unread)}
         onUnpin={onUnpin}
         label={formatIssueListTitle(issue.identifier, issue.title)}
+        labelNode={
+          <>
+            <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{issue.identifier}</span>
+            <ShimmerText
+              active={!!agents?.running}
+              className={cn("min-w-0 truncate", SIDEBAR_SHIMMER_CLASS, !inFlight && !!unread && "text-foreground")}
+            >
+              {issueListTitleText(issue.identifier, issue.title)}
+            </ShimmerText>
+          </>
+        }
         active={active}
         running={!!agents?.running}
         unread={!inFlight && !!unread}

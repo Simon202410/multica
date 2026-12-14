@@ -25,6 +25,10 @@ import {
   useIssuePeekActions,
   useIssuePeekLinkProps,
 } from "../surface/peek-context";
+import {
+  ISSUE_IDENTIFIER_BADGE_CLASS,
+  issueListTitleText,
+} from "../utils/issue-list-title";
 import { ActorAvatar } from "../../common/actor-avatar";
 import { ProjectIcon } from "../../projects/components/project-icon";
 import { StatusIcon } from "./status-icon";
@@ -387,10 +391,10 @@ function ScheduledRow({
             className="h-3.5 w-3.5"
           />
           <PriorityIcon priority={issue.priority} />
-          <span className="w-14 shrink-0 text-caption text-muted-foreground tabular-nums truncate">
-            {issue.identifier}
+          <span className="w-14 shrink-0 truncate">
+            <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{issue.identifier}</span>
           </span>
-          <span className="truncate flex-1">{issue.title}</span>
+          <span className="truncate flex-1">{issueListTitleText(issue.identifier, issue.title)}</span>
           {project && <ProjectIcon project={project} size="sm" />}
           {issue.assignee_type && issue.assignee_id && (
             <ActorAvatar
@@ -426,7 +430,7 @@ function ScheduledRow({
                   >
                     {!bar.isMarker && bar.width > 60 && (
                       <span className="block truncate px-2 py-[2px] text-micro leading-4 text-white">
-                        {issue.title}
+                        {issueListTitleText(issue.identifier, issue.title)}
                       </span>
                     )}
                   </AppLink>

@@ -77,7 +77,11 @@ import {
 import { useKeptInboxRowText } from "../../inbox/components/inbox-kept-actions";
 import { StatusIcon } from "../../issues/components";
 import { useStatusLabel } from "../../issues/utils/status-label";
-import { formatIssueListTitle } from "../../issues/utils/issue-list-title";
+import {
+  formatIssueListTitle,
+  ISSUE_IDENTIFIER_BADGE_CLASS,
+  issueListTitleText,
+} from "../../issues/utils/issue-list-title";
 import {
   PANEL_ROW_CLASS,
   PanelLink,
@@ -988,6 +992,7 @@ const InboxRow = memo(function InboxRow({
   const statusLabelOf = useStatusLabel(item.workspace_id);
   const status = item.issue_status;
   const title = inboxRowTitle(item, typeLabels);
+  const titleTextValue = issueListTitleText(item.issue_identifier, title);
   const requestLanding = useInboxSelectionStore((s) => s.requestLanding);
   // Every click is a fresh intent to land on what the notification is about,
   // even on the issue already open, or one whose landing ran before.
@@ -1063,18 +1068,21 @@ const InboxRow = memo(function InboxRow({
   );
   const statusText = status && <span className="sr-only">, {statusLabelOf(status)}</span>;
   const titleText = (
-    <ShimmerText
-      active={running}
-      className={cn(
-        "min-w-0 flex-1 truncate",
-        SIDEBAR_SHIMMER_CLASS,
-        unread && "font-medium",
-        unread && !running && "text-foreground",
-        kept && !running && "text-muted-foreground",
-      )}
-    >
-      {title}
-    </ShimmerText>
+    <>
+      {item.issue_identifier && <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{item.issue_identifier}</span>}
+      <ShimmerText
+        active={running}
+        className={cn(
+          "min-w-0 flex-1 truncate",
+          SIDEBAR_SHIMMER_CLASS,
+          unread && "font-medium",
+          unread && !running && "text-foreground",
+          kept && !running && "text-muted-foreground",
+        )}
+      >
+        {titleTextValue}
+      </ShimmerText>
+    </>
   );
 
   const rowChildren = (
@@ -1418,6 +1426,7 @@ function SnoozedSectionRow({
   const backAt = formatSnoozeTime(new Date(entry.snoozed_until), new Date(), locale);
   const title = issue?.title ?? entry.issue_title ?? entry.issue_identifier ?? "";
   const displayTitle = formatIssueListTitle(issue?.identifier ?? entry.issue_identifier, title);
+  const titleText = issueListTitleText(issue?.identifier ?? entry.issue_identifier, title);
   const status = issue?.status ?? entry.issue_status;
   const unsnoozeLabel = t(($) => $.snooze.unsnooze);
   const isPresent = useIsPresent();
@@ -1457,7 +1466,10 @@ function SnoozedSectionRow({
           aria-current={active ? "page" : undefined}
           className={cn(ISSUE_ROW_LINK_CLASS, "gap-2.5 group-focus-within/inbox:pr-5 group-hover/inbox:pr-5")}
         >
-          <span className="min-w-0 flex-1 truncate">{displayTitle}</span>
+          <span className="min-w-0 flex-1 truncate">
+            {entry.issue_identifier && <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{entry.issue_identifier}</span>}
+            <span className="ml-1.5">{titleText}</span>
+          </span>
           <span
             title={t(($) => $.snooze.back_at, { time: backAt })}
             className="shrink-0 text-caption tabular-nums text-faint-foreground group-hover/inbox:invisible group-focus-within/inbox:invisible"

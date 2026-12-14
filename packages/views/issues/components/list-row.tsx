@@ -55,6 +55,10 @@ import {
   useIssuePeekLinkProps,
 } from "../surface/peek-context";
 import { useStatusLabel } from "../utils/status-label";
+import {
+  ISSUE_IDENTIFIER_BADGE_CLASS,
+  issueListTitleText,
+} from "../utils/issue-list-title";
 import { Checkbox } from "@multica/ui/components/ui/checkbox";
 import { useLocale, useT } from "../../i18n";
 
@@ -288,7 +292,7 @@ function ListRowContent({
 
         {/* Identifier (tabular-nums; clicks fall through to the stretched row link) */}
         <span className="min-w-[10ch] shrink-0 whitespace-nowrap text-caption tabular-nums text-issue-row-identifier">
-          {issue.identifier}
+          <span className={ISSUE_IDENTIFIER_BADGE_CLASS}>{issue.identifier}</span>
         </span>
 
         {/* Inline Status picker slot (deferred until first click so long lists pay zero popup mount cost) */}
@@ -330,7 +334,7 @@ function ListRowContent({
           className={`flex min-w-0 flex-1 items-center gap-1.5 outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-ring ${isDragging ? "pointer-events-none" : ""}`}
           {...peekLinkProps}
         >
-          <span className="truncate">{issue.title}</span>
+          <span className="truncate">{issueListTitleText(issue.identifier, issue.title)}</span>
           {/* Keep custom names visible when this row appears outside a status section. */}
           <CustomStatusChip status={issue.status} className="shrink-0" />
           <IssueBlockedMarker issue={issue} className="relative z-10" />
