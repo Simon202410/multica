@@ -66,7 +66,7 @@ describe("useRailOrderStore", () => {
   });
 
   it("saves a custom order", () => {
-    const order = ["chat", "work", "docs", "team", "autopilots"] as const;
+    const order = ["chat", "work", "docs", "team", "autopilots", "merge"] as const;
     useRailOrderStore.getState().setOrder(order);
     expect(useRailOrderStore.getState().order).toEqual(order);
   });
