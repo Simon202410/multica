@@ -532,6 +532,7 @@ export function ChatPage() {
   // whole. On a phone there is no room for two columns, so it floats instead.
   const conversationWithPeek = (
     <IssuePeekHost
+      linkIssues
       layout={isCompact ? "float" : "dock"}
       scopeLabel={tIssues(($) => $.peek.conversation_scope)}
     >
