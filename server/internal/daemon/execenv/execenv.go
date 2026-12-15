@@ -89,7 +89,7 @@ type PrepareParams struct {
 	// substituted. Used by the local_directory project_resource flow
 	// (MUL-2663). When set, the envRoot/workdir directory is not created.
 	LocalWorkDir string
-	// LocalWorktree, when non-nil, is the worktree-mode counterpart of
+	// LocalWorktree, when non-nil, is the task-branch counterpart of
 	// LocalWorkDir: instead of running in the user's directory, the task gets
 	// its own git worktree of that repo inside envRoot and delivers its work
 	// as a branch. Tasks sharing the directory then run concurrently.
@@ -312,7 +312,7 @@ type Environment struct {
 	// on "may I remove WorkDir as scratch?" must check this — for example
 	// the GC loop never deletes the user's directory.
 	//
-	// Deliberately FALSE in worktree mode: there the workdir is a disposable
+	// Deliberately FALSE for task worktrees: there the workdir is a disposable
 	// git worktree inside RootDir, so the env root is ordinary daemon-owned
 	// scratch that the GC should reclaim on the normal schedule, and the
 	// sidecar rollback that protects a user's directory is unnecessary.
@@ -321,7 +321,7 @@ type Environment struct {
 	// child CLI invocations. It prevents implicit discovery of the daemon
 	// owner's ~/.multica profile without changing the provider-facing HOME.
 	MulticaConfigRoot string
-	// LocalWorktree is set when the task runs in worktree mode against a
+	// LocalWorktree is set when the task runs against a git-backed
 	// local_directory resource. The daemon calls Finalize on it after the
 	// agent exits to commit leftovers, drop the worktree, and learn the
 	// branch name to report as the task's result.
@@ -554,7 +554,7 @@ func Prepare(params PrepareParams, logger *slog.Logger) (*Environment, error) {
 		return nil, fmt.Errorf("execenv: restrict task-local Multica config directory: %w", err)
 	}
 
-	// Worktree mode: build the task's own checkout of the user's repo inside
+	// Task worktree mode: build the task's own checkout of the user's repo inside
 	// envRoot and use it as the workdir. Done before any context file is
 	// written so the sidecars land inside the disposable worktree instead of
 	// the user's directory.
@@ -629,7 +629,7 @@ func Prepare(params PrepareParams, logger *slog.Logger) (*Environment, error) {
 	// registered. Without this rollback the files stay on disk with no record
 	// of what to remove (MUL-6132).
 	//
-	// In place only. Worktree mode discards the whole worktree on failure just
+	// Direct local-directory only. Task worktree mode discards the whole worktree on failure just
 	// above, and a cloud envRoot is wiped wholesale by the GC — only the
 	// local_directory flow writes into a directory that outlives the task and
 	// belongs to the user, where a leftover marker disables every multica

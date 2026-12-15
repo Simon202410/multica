@@ -84,7 +84,7 @@ import { LocalDirModeDemo } from "@/components/demos/local-dir-mode-demo";
 每個專案在同一臺守護程序上最多關聯一個本地目錄。團隊中的不同電腦可以分別為同一個專案關聯各自的目錄。
 
 <Callout type="warning">
-在預設的 `in_place` 模式下，本地目錄不是隔離環境：AI 代理會直接看到並修改當前分支和未提交的檔案，Multica 也不會自動切換分支、stash、commit、push 或建立 PR。worktree 模式不一樣，見下面的[執行如何共享這個目錄](#執行如何共享這個目錄)。
+在預設的 `in_place` 模式下，Git 專案中的每個任務都會使用獨立任務分支和 worktree。任務成功後，Multica 只在交付的短暫階段鎖定倉庫，將任務分支合併到本地 `main`，再清理任務 worktree。非 Git 目錄繼續使用原有的直接修改方式並序列執行。worktree 模式不一樣，見下面的[執行如何共享這個目錄](#執行如何共享這個目錄)。
 </Callout>
 
 <span id="task-如何共享這個目錄" />
@@ -99,7 +99,7 @@ import { LocalDirModeDemo } from "@/components/demos/local-dir-mode-demo";
 <Tabs items={["in_place（直接修改，預設）", "worktree（並行執行）"]}>
 <Tab value="in_place（直接修改，預設）" id="in-place">
 
-AI 代理直接在你的目錄裡工作，同一時間只進行一次執行。兩次執行使用同一個真實目錄時，後到的執行進入 `waiting_local_directory`，等前一次釋放目錄後繼續。兩個路徑經不同符號連結指向同一目錄時，同樣序列。
+對於 Git 目錄，AI 代理會在任務獨立 worktree 中工作，多個任務可以並行執行。任務成功後會在短暫的倉庫鎖定階段自動合併到本地 `main`。如果合併發現衝突或本地存在未提交修改，會保留任務分支供後續處理。非 Git 目錄仍然直接修改並序列執行。
 
 如果等待中的執行即將開始時找不到連結的路徑，執行會回報專案資料夾已不存在。請先還原資料夾或更新資源路徑，再重試。
 
@@ -110,7 +110,7 @@ AI 代理直接在你的目錄裡工作，同一時間只進行一次執行。�
 </Tab>
 <Tab value="worktree（並行執行）" id="worktree">
 
-每次執行拿到你倉庫的一個獨立 [git worktree](https://git-scm.com/docs/git-worktree)，建在執行時自己的工作區目錄裡。worktree 執行併發執行，都不會寫你的工作副本。如果同一目錄上正有 `in_place` 執行，擷取快照時會進入 `waiting_local_directory` 等待，等待期間釋放守護程序執行槽位，待目錄和執行容量都可用後繼續。
+每次執行拿到你倉庫的一個獨立 [git worktree](https://git-scm.com/docs/git-worktree)，建在執行時自己的工作區目錄裡。worktree 執行併發執行，都不會寫你的工作副本。交付分支會保留在**分支與合併**中，供你手動複核和合併。
 
 這個目錄必須是至少有一次提交的 git 倉庫；不滿足時執行會明確報錯，不會悄悄退回序列。
 

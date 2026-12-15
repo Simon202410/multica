@@ -6755,14 +6755,14 @@ func (d *Daemon) handleTaskWithPendingEnvMark(ctx context.Context, task Task, sl
 			// itself (we want output/ and logs/ to linger for forensic
 			// access).
 			//
-			// Worktree mode is excluded: its workdir is a disposable
+			// Task worktree mode is excluded: its workdir is a disposable
 			// worktree INSIDE envRoot, already removed by Finalize, and
 			// the deliverable lives on as a branch in the user's repo.
 			// Stamping it would hand every worktree task a permanently
 			// exempt env root, so the directory would accumulate one env
 			// root per task forever — the exact cost the exemption was
 			// meant to trade away for a user's own files.
-			if assignment, _ := localDirectoryAssignmentForTask(task, d.cfg.DaemonID); assignment != nil && !assignment.UsesWorktree() {
+			if assignment, _ := localDirectoryAssignmentForTask(task, d.cfg.DaemonID); assignment != nil && !assignment.UsesTaskBranch() {
 				meta.LocalDirectory = true
 			}
 			if err := execenv.WriteGCMeta(result.EnvRoot, meta, taskLog); err != nil {
@@ -6988,14 +6988,14 @@ func (d *Daemon) acquireLocalDirectoryLockIfNeeded(ctx context.Context, task Tas
 		return nil, true
 	}
 
-	// Worktree mode is the whole point of not serialising: each task gets its
+	// Task worktree mode is the whole point of not serialising: each task gets its
 	// own checkout of the repo inside its env root, so there is no shared
 	// mutable state on the user's path to protect. Skipping the mutex here is
 	// what lets sibling tasks on one directory run concurrently. Path
 	// validation above still applies — git needs to write worktree
 	// registrations into the user's repo.
-	if assignment.UsesWorktree() {
-		taskLog.Info("local_directory: worktree mode, skipping path mutex")
+	if assignment.UsesTaskBranch() {
+		taskLog.Info("local_directory: task branch mode, skipping task lifetime path mutex")
 		return nil, false
 	}
 
@@ -7232,7 +7232,7 @@ func (d *Daemon) reportTaskResult(ctx context.Context, taskID string, result Tas
 			sessionID:      result.SessionID,
 			workDir:        result.WorkDir,
 			durableWorkDir: result.DurableWorkDir,
-			// Worktree mode commits the agent's leftovers before tearing the
+			// Task worktree mode commits the agent's leftovers before tearing the
 			// worktree down, so a failed run routinely still has a branch. This
 			// is the case where the user most needs it: the task went wrong and
 			// they want to see how far it got.
@@ -9379,23 +9379,26 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 			CodexCustomArgs:       codexSandboxArgs,
 			Task:                  taskCtx,
 		}
-		if localAssignment.UsesWorktree() {
+		if localAssignment.UsesTaskBranch() {
 			if err := prepareCtx.Err(); err != nil {
 				return TaskResult{}, err
 			}
-			prepParams.LocalWorktree = &execenv.LocalWorktreeParams{LocalPath: localAssignment.AbsPath}
+			prepParams.LocalWorktree = &execenv.LocalWorktreeParams{
+				LocalPath: localAssignment.AbsPath,
+				AutoMerge: !localAssignment.UsesWorktree(),
+			}
 			// Take the per-path mutex for the snapshot alone, then hand it
 			// straight back — long enough to read a consistent tree, short
 			// enough that worktree tasks still overlap for the run itself.
 			//
 			// A worktree task skips this lock for its execution, but the
 			// snapshot is the one moment it READS the user's directory, and the
-			// same real path can be attached to another project as an in_place
+			// same real path can be attached to another project as a task-branch
 			// resource (each project may attach it once, so several can).
-			// Snapshotting underneath a running in_place task would capture a
+			// Snapshotting underneath a running task-branch task would capture a
 			// half-written tree plus that task's in-flight sidecars.
 			//
-			// Because an in_place holder can run for tens of minutes, waiting
+			// Because a task-branch holder can run for tens of minutes, waiting
 			// inside prepareCtx would fail the worktree task at
 			// taskPrepareTimeout (5m) and burn its retries while holding an
 			// execution slot. Park outside prepareCtx instead: disarm the
@@ -9535,9 +9538,9 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// letting `git worktree remove --force` delete it. A failing task is
 	// exactly when the user most wants to see how far the agent got.
 	//
-	// In-place local_directory runs never enter this block: their WorkDir is
-	// already durable, so DurableWorkDir deliberately stays absent instead of
-	// duplicating the same path under two lifecycle meanings.
+	// Task-branch local_directory runs enter this block. Their disposable worktree
+	// is finalized first, then direct-modification runs are auto-merged into main.
+	// Non-git direct runs still use their durable local path.
 	if env.LocalWorktree != nil {
 		defer func() {
 			if taskResult.WorkDir == "" {
@@ -9549,6 +9552,16 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 			outcome, finalizeErr := env.LocalWorktree.Finalize(taskLog)
 			if outcome.Branch != "" {
 				taskResult.BranchName = outcome.Branch
+			}
+			if finalizeErr == nil && env.LocalWorktree.AutoMerge && taskResult.Status == "completed" && outcome.Branch != "" {
+				merge := execenv.AutoMergeTaskBranch(ctx, localAssignment.AbsPath, outcome.Branch, outcome.Commit)
+				if !merge.OK {
+					taskResult.Status = "blocked"
+					taskResult.Comment = fmt.Sprintf("automatic merge into local main failed (%s): %s", merge.Reason, merge.Message)
+					taskResult.FailureReason = "local_directory_error"
+				} else {
+					taskLog.Info("local_directory: task branch automatically merged into local main", "branch", outcome.Branch, "commit", outcome.Commit)
+				}
 			}
 			if finalizeErr == nil {
 				// The configured local_directory becomes authoritative only after
@@ -9594,7 +9607,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// rules) and start acting on the previous task's context. Excise the
 	// marker block on the way out instead.
 	//
-	// Worktree mode runs the same pass for a different reason: the worktree is
+	// Task worktree mode runs the same pass for a different reason: the worktree is
 	// disposable, but its branch is the deliverable, and Finalize commits
 	// whatever is still on disk. Without this the sidecars would land in every
 	// task's diff. The .git/info/exclude trick repocache uses for github_repo
@@ -9640,7 +9653,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 				}
 				d.logger.Warn("execenv: cleanup sidecars failed", "error", cerr)
 			}
-			// In worktree mode a failed cleanup is NOT survivable: Finalize is
+			// In task worktree mode a failed cleanup is NOT survivable: Finalize is
 			// about to `git add -A`, so whatever the cleanup could not remove
 			// gets committed and delivered as the task's branch — a diff whose
 			// content is Multica's own runtime files, which is precisely what
@@ -9804,12 +9817,12 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// An exempt turn runs in the user's directory without having queued for it,
 	// so a sibling coding task may be writing to the same tree right now. That
 	// is the one thing it cannot work out from its own context — tell it.
-	// Worktree mode is excluded: there the tree is this task's private checkout.
+	// Task worktree mode is excluded: there the tree is this task's private checkout.
 	var promptOptions []PromptOption
-	if localAssignment != nil && !localAssignment.UsesWorktree() && localDirectoryLockExempt(task) {
+	if localAssignment != nil && !localAssignment.UsesTaskBranch() && localDirectoryLockExempt(task) {
 		promptOptions = append(promptOptions, WithSharedLocalDirectory())
 	}
-	// Worktree mode hands this turn a tree that is mid-merge when the user's
+	// Task worktree mode hands this turn a tree that is mid-merge when the user's
 	// edits since the previous turn collided with the branch's own work. The
 	// conflict is deliberately left in place for the agent to resolve, so the
 	// prompt has to be the thing that tells it (MUL-6881).
@@ -10436,7 +10449,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		result, tools = reconcileFreshRetryResult(firstResult, firstUsage, firstTools, retryResult, retryTools, retryErr)
 	}
 
-	// Worktree mode: if the agent finished with its work somewhere Finalize
+	// Task worktree mode: if the agent finished with its work somewhere Finalize
 	// will refuse to record — squashed past its baseline, or committed off its
 	// branch — give it one turn to put the work back before failing the task
 	// (#9404). The delivery guard itself is untouched: the repaired state must

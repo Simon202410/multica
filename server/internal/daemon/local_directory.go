@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -20,8 +21,8 @@ const localDirectoryResourceType = "local_directory"
 
 // Execution modes for local_directory resources. Mirrors the server-side
 // constants in handler/project_resource.go — keep in sync. An absent or empty
-// value means in_place, so resources created before worktree mode existed keep
-// their original behavior.
+// value means in_place. Direct modification now runs through a task worktree
+// and auto-merges its successful result back into the local trunk.
 const (
 	localDirectoryModeInPlace  = "in_place"
 	localDirectoryModeWorktree = "worktree"
@@ -49,11 +50,30 @@ type localDirectoryAssignment struct {
 	RealPath string // canonical key for the path mutex
 }
 
-// UsesWorktree reports whether this assignment runs each task in its own git
-// worktree instead of in the user's directory. Worktree tasks skip the per-path
-// mutex entirely — that is the whole point of the mode — so every caller that
-// serialises, cleans up sidecars, or exempts the env root from GC must branch
-// on this rather than on "is there a local_directory assignment at all".
+// UsesTaskBranch reports whether this assignment runs each task in its own git
+// worktree. Both local_directory modes are isolated. Direct modification
+// auto-merges a successful task branch, while worktree mode leaves it for review.
+func (a *localDirectoryAssignment) UsesTaskBranch() bool {
+	if a == nil {
+		return false
+	}
+	mode := strings.TrimSpace(a.Ref.ExecutionMode)
+	if mode == localDirectoryModeWorktree {
+		return true
+	}
+	if mode != "" && mode != localDirectoryModeInPlace {
+		return false
+	}
+	if a.AbsPath == "" {
+		return false
+	}
+	// A non-git direct resource keeps the historical in-place behavior because
+	// there is no local branch to merge into.
+	return exec.Command("git", "-C", a.AbsPath, "rev-parse", "--show-toplevel").Run() == nil
+}
+
+// UsesWorktree distinguishes the explicit review-first mode from direct
+// modification's auto-merge mode.
 func (a *localDirectoryAssignment) UsesWorktree() bool {
 	return a != nil && strings.TrimSpace(a.Ref.ExecutionMode) == localDirectoryModeWorktree
 }

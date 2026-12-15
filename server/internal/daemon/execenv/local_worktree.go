@@ -90,8 +90,8 @@ const (
 	maxLeftoverPathsInMessage = 200
 )
 
-// LocalWorktreeParams describes the worktree Prepare should build for a
-// local_directory task running in worktree mode.
+// LocalWorktreeParams describes the task worktree Prepare should build for a
+// git-backed local_directory task.
 type LocalWorktreeParams struct {
 	// LocalPath is the user's configured directory. It may be the repo root
 	// or any subdirectory of it; the worktree always covers the whole repo,
@@ -124,6 +124,9 @@ type LocalWorktreeParams struct {
 	WorkspaceID    string
 	AgentID        string
 	ConversationID string
+	// AutoMerge makes a successful task merge its task branch into the local
+	// trunk after Finalize. Explicit worktree mode leaves this false.
+	AutoMerge bool
 }
 
 // owner is the identity a branch created for this task is recorded under.
@@ -174,6 +177,8 @@ type LocalWorktree struct {
 	RuntimeConfigSkipWorktree string `json:"runtime_config_skip_worktree,omitempty"`
 	// Branch is the branch created for this task, in the user's repo.
 	Branch string
+	// AutoMerge is the direct-modification delivery policy.
+	AutoMerge bool `json:"auto_merge,omitempty"`
 	// BaseCommit is the commit the worktree started from — this turn's baseline
 	// when one was committed, otherwise the branch tip it continued. Finalize
 	// compares the delivered tip against it twice: to decide whether the task
@@ -303,6 +308,8 @@ type LocalWorktreeOutcome struct {
 	// no changes at all (a read-only run) — in that case the branch is deleted
 	// so it never shows up in the user's `git branch` as an empty artifact.
 	Branch string
+	// Commit is the delivered tip of Branch.
+	Commit string
 	// AutoCommitted is true when the agent left uncommitted changes that
 	// Finalize committed so they would survive the worktree's removal.
 	AutoCommitted bool
@@ -390,7 +397,7 @@ func PrepareLocalWorktree(params LocalWorktreeParams, logger *slog.Logger) (*Loc
 	headSHA, err := runGitTrimmed(gitRoot, "rev-parse", "--verify", "HEAD")
 	if err != nil {
 		return nil, fmt.Errorf("execenv: repository %q has no commit to branch from "+
-			"(worktree mode needs at least one commit; make an initial commit or switch the resource back to in_place): %w", gitRoot, err)
+			"(a git-backed local_directory task needs at least one commit; make an initial commit or use a non-git directory): %w", gitRoot, err)
 	}
 
 	// Refuse an untracked payload too large to reproduce BEFORE snapshotting it:
@@ -426,6 +433,7 @@ func PrepareLocalWorktree(params LocalWorktreeParams, logger *slog.Logger) (*Loc
 		Path:          worktreePath,
 		WorkDir:       filepath.Join(worktreePath, rel),
 		Branch:        actualBranch,
+		AutoMerge:     params.AutoMerge,
 		BaseCommit:    plan.base,
 		Continued:     plan.continues,
 		createdBranch: createdBranch,
@@ -692,6 +700,9 @@ func (w *LocalWorktree) Finalize(logger *slog.Logger) (LocalWorktreeOutcome, err
 	// would take their work with it.
 	tip, err := runGitTrimmed(w.Path, "rev-parse", "--verify", "HEAD")
 	producedWork := err != nil || tip != w.BaseCommit
+	if producedWork {
+		outcome.Commit = tip
+	}
 	dropped := !producedWork && w.createdBranch
 
 	// A turn that started mid-merge only gets to advance the branch's recorded
@@ -1182,17 +1193,16 @@ func deleteBranch(gitRoot, branch string, logger *slog.Logger) {
 	}
 }
 
-// resolveGitRoot returns the repository root containing dir. Worktree mode is
-// opt-in per resource, so a non-git directory here is a misconfiguration the
-// user needs to see and fix — we fail closed with an actionable message rather
-// than silently degrading to the in-place lock, which would leave the user
-// wondering why their tasks still queue.
+// resolveGitRoot returns the repository root containing dir. It is called only
+// after the daemon has selected task-branch execution, so a non-git directory
+// here is a misconfiguration the user needs to see and fix. We fail closed
+// with an actionable message rather than silently degrading to direct editing.
 func resolveGitRoot(dir string) (string, error) {
 	root, err := runGitTrimmed(dir, "rev-parse", "--show-toplevel")
 	if err != nil || root == "" {
 		return "", fmt.Errorf("execenv: local_directory %q is not a git repository, "+
-			"but its project resource is set to execution_mode=worktree; "+
-			"initialise a repository there or switch the resource back to in_place", dir)
+			"but its project resource requires an isolated task worktree; "+
+			"initialise a repository there or use a non-git local directory", dir)
 	}
 	// EvalSymlinks so the root matches the path git reports from inside the
 	// worktree later — on macOS /tmp vs /private/tmp otherwise produce two
@@ -1306,11 +1316,11 @@ func seedSnapshotIndex(gitRoot, path string) bool {
 }
 
 // snapshotExcludes keeps the daemon's own sidecars out of the user's snapshot.
-// They are untracked files in the user's directory whenever an in_place task is
+// They are untracked files in the user's directory whenever a direct task is
 // mid-flight on the same path, or was killed before its cleanup ran; carrying
 // them would put another issue's brief inside this task's worktree — where the
 // agent would read it as its own context — and commit it to the branch.
-// Matched at any depth, because an in_place resource may point at a
+// Matched at any depth, because a local_directory resource may point at a
 // subdirectory of this repo.
 func snapshotExcludes() []string {
 	specs := make([]string, 0, len(multicaSidecarDirNames))
@@ -1395,7 +1405,7 @@ func writeBranchRecord(gitRoot, branch, userState, checkpoint string, owner bran
 func branchRecordMessage(owner branchOwner) string {
 	var b strings.Builder
 	b.WriteString("multica: task branch record\n\n")
-	b.WriteString("Written by Multica for a local_directory task running in worktree mode. Its\n")
+	b.WriteString("Written by Multica for a local_directory task running in an isolated worktree. Its\n")
 	b.WriteString("tree is the user's working directory as this branch last carried it, and its\n")
 	b.WriteString("second parent is the branch tip at that moment — together they let the next\n")
 	b.WriteString("turn replay only what changed since, and prove the branch is still the one\n")
@@ -1504,6 +1514,9 @@ func (p taskBranchPlan) altName(taskID string) string {
 func resolveTaskBranch(gitRoot string, params LocalWorktreeParams, headSHA string, logger *slog.Logger) taskBranchPlan {
 	agentSegment := sanitizeName(params.AgentName)
 	taskScoped := taskBranchPlan{name: fmt.Sprintf("agent/%s/%s", agentSegment, taskKey(params.TaskID)), base: headSHA}
+	if params.AutoMerge {
+		return taskScoped
+	}
 
 	owner := params.owner()
 	if params.ConversationKey == "" || !owner.valid() {
@@ -2522,12 +2535,12 @@ func checkUntrackedReplayable(gitRoot string, logger *slog.Logger) error {
 	}
 	return fmt.Errorf("execenv: cannot replay every untracked file from %q into a task worktree "+
 		"(%d left over; the replay covers regular files up to %d files / %d MiB and does not follow symlinks) "+
-		"— gitignore or clean up the untracked files, or switch the resource back to in_place",
+		"— gitignore or clean up the untracked files, or use a smaller task worktree",
 		gitRoot, skipped, maxUntrackedFiles, maxUntrackedBytes>>20)
 }
 
 // multicaSidecarDirNames are the directories Prepare writes into a workdir. A
-// task running in_place on the same directory leaves these present as
+// A direct task on the same directory leaves these present as
 // untracked files for the length of its run, so a concurrent worktree snapshot
 // sees them. CLAUDE.md / AGENTS.md are deliberately absent: those are
 // ordinarily the user's own tracked files, and the runtime only injects a
@@ -2539,7 +2552,7 @@ var multicaSidecarDirNames = []string{
 
 // isMulticaSidecarPath reports whether a repo-relative path is one of the
 // daemon's own sidecars rather than the user's content. Matched as a whole
-// path segment at ANY depth, not just the repo root: an in_place resource may
+// path segment at ANY depth, not just the repo root: a local_directory resource may
 // point at a subdirectory of this repo, in which case its sidecars sit at
 // <subdir>/.agent_context — replaying those would put another issue's brief
 // inside this task's worktree and commit it to the delivered branch.
