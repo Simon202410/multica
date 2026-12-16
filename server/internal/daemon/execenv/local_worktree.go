@@ -455,7 +455,9 @@ func PrepareLocalWorktree(params LocalWorktreeParams, logger *slog.Logger) (*Loc
 		taskID:        params.TaskID,
 		// A branch a sibling task forked because the conversation's own branch
 		// was busy is delivered once and never continued, so it records nothing.
-		tracksState: plan.tracksState && actualBranch == plan.name,
+		// Auto-merge branches still record their ownership ref so local branch
+		// inspection and the merge UI can always find and report them.
+		tracksState: plan.tracksState && (actualBranch == plan.name || params.AutoMerge),
 	}
 
 	// Tear the worktree back down on every failure below. A half-replayed tree
@@ -885,13 +887,19 @@ func (w *LocalWorktree) AbortWithReason(err error) {
 // and that is the point: it is the branch's first commit of its own, the thing
 // that makes it distinguishable later from a branch the user creates at the
 // same place — see LocalWorktree.BaseCommit.
+const (
+	baselineDirtySubject          = "chore(agent): baseline — uncommitted work from the local directory"
+	baselineContinuedDirtySubject = "chore(agent): uncommitted work from the local directory since the previous turn"
+	baselineCleanSubject          = "chore(agent): baseline — the task worktree started here"
+)
+
 func commitBaseline(worktreePath string, continued, dirty bool) (string, error) {
-	message := "chore(agent): baseline — uncommitted work from the local directory"
+	message := baselineDirtySubject
 	switch {
 	case continued:
-		message = "chore(agent): uncommitted work from the local directory since the previous turn"
+		message = baselineContinuedDirtySubject
 	case !dirty:
-		message = "chore(agent): baseline — the task worktree started here"
+		message = baselineCleanSubject
 	}
 	if _, err := commitEverything(worktreePath, message, !dirty); err != nil {
 		return "", err
@@ -1369,6 +1377,7 @@ const (
 	ownerTrailerWorkspace    = "Multica-Workspace"
 	ownerTrailerAgent        = "Multica-Agent"
 	ownerTrailerConversation = "Multica-Conversation"
+	ownerTrailerTask         = "Multica-Task"
 )
 
 // branchRecord is what refs/multica/local-state/<branch> holds: a commit whose
@@ -1388,6 +1397,7 @@ type branchRecord struct {
 	// checkpoint is the branch tip this record was written against.
 	checkpoint string
 	owner      branchOwner
+	taskID     string
 }
 
 // writeBranchRecord records the branch as carrying userState at checkpoint, and
@@ -1450,6 +1460,8 @@ func readBranchRecord(gitRoot, commit string) (branchRecord, error) {
 			record.owner.AgentID = value
 		case ownerTrailerConversation:
 			record.owner.ConversationID = value
+		case ownerTrailerTask:
+			record.taskID = value
 		}
 	}
 	if checkpoint, err := runGitTrimmed(gitRoot, "rev-parse", "--verify", "--quiet", commit+"^2"); err == nil {
@@ -1525,12 +1537,14 @@ func (p taskBranchPlan) altName(taskID string) string {
 // task-scoped branch that continues nothing.
 func resolveTaskBranch(gitRoot string, params LocalWorktreeParams, headSHA string, logger *slog.Logger) taskBranchPlan {
 	agentSegment := sanitizeName(params.AgentName)
-	taskScoped := taskBranchPlan{name: fmt.Sprintf("agent/%s/%s", agentSegment, taskKey(params.TaskID)), base: headSHA}
-	if params.AutoMerge {
-		return taskScoped
+	owner := params.owner()
+	taskScoped := taskBranchPlan{
+		name:        fmt.Sprintf("agent/%s/%s", agentSegment, taskKey(params.TaskID)),
+		base:        headSHA,
+		tracksState: params.AutoMerge,
+		owner:       owner,
 	}
 
-	owner := params.owner()
 	if params.ConversationKey == "" || !owner.valid() {
 		return taskScoped
 	}

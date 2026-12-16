@@ -88,10 +88,18 @@ export interface ZoomCanvasApi {
   handleKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
   /** Double-click / double-tap toggles between the default fit and 100%. */
   handleDoubleClick: (event: ReactMouseEvent<HTMLElement>) => void;
+  /**
+   * Returns whether the most recent pointer interaction was a drag/pan or
+   * pinch, and resets the flag for the next interaction.
+   */
+  consumeWasDrag: () => boolean;
 }
 
 const IDENTITY: ZoomTransform = { scale: 1, x: 0, y: 0 };
 const EMPTY_SIZE: Size = { width: 0, height: 0 };
+// Pointer movement past this distance marks the gesture as a drag/pan rather
+// than a click, so releasing a pan never triggers a click-to-close handler.
+const DRAG_THRESHOLD_PX = 4;
 
 function nearlyEqual(a: number, b: number): boolean {
   return Math.abs(a - b) < 0.5;
@@ -113,6 +121,7 @@ export function useZoomCanvas({
   const activePointersRef = useRef(new Map<number, Point>());
   const panOriginRef = useRef<{ pointer: Point; transform: ZoomTransform } | null>(null);
   const pinchOriginRef = useRef<{ distance: number; scale: number } | null>(null);
+  const didDragRef = useRef(false);
 
   const contentSize = content ?? EMPTY_SIZE;
   const hasContent = contentSize.width > 0 && contentSize.height > 0;
@@ -255,9 +264,12 @@ export function useZoomCanvas({
 
   const handlePointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
-      if (!stateRef.current.ready) return;
       // Ignore secondary mouse buttons so right-click never starts a pan.
       if (event.pointerType === "mouse" && event.button !== 0) return;
+      if (activePointersRef.current.size === 0) {
+        didDragRef.current = false;
+      }
+      if (!stateRef.current.ready) return;
 
       setIsAnimated(false);
       const point = localPoint(event);
@@ -273,6 +285,7 @@ export function useZoomCanvas({
       }
       if (pointers.length === 2) {
         // Second finger down: hand off from pan to pinch.
+        didDragRef.current = true;
         panOriginRef.current = null;
         pinchOriginRef.current = {
           distance: distanceBetween(pointers[0]!, pointers[1]!),
@@ -295,6 +308,7 @@ export function useZoomCanvas({
       const pointers = [...activePointersRef.current.values()];
 
       if (pointers.length >= 2) {
+        didDragRef.current = true;
         const pinchOrigin = pinchOriginRef.current;
         if (!pinchOrigin || pinchOrigin.distance <= 0) return;
         const [first, second] = pointers as [Point, Point];
@@ -308,6 +322,9 @@ export function useZoomCanvas({
 
       const panOrigin = panOriginRef.current;
       if (!panOrigin) return;
+      if (Math.hypot(point.x - panOrigin.pointer.x, point.y - panOrigin.pointer.y) > DRAG_THRESHOLD_PX) {
+        didDragRef.current = true;
+      }
       setTransform(
         clampTransform(
           {
@@ -412,6 +429,12 @@ export function useZoomCanvas({
     [localPoint],
   );
 
+  const consumeWasDrag = useCallback(() => {
+    const dragged = didDragRef.current;
+    didDragRef.current = false;
+    return dragged;
+  }, []);
+
   return {
     setViewportNode,
     transform,
@@ -431,6 +454,7 @@ export function useZoomCanvas({
     handlePointerUp,
     handleKeyDown,
     handleDoubleClick,
+    consumeWasDrag,
   };
 }
 

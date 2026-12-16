@@ -177,7 +177,7 @@ ${diagnostics}`,
         title={t(($) => $.detail.section_branches)}
         open={open}
         onOpenChange={setOpen}
-        count={rows.length}
+        count={shown.length}
         countWhenOpen
         actions={
           <IconButton

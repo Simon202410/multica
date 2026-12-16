@@ -1672,7 +1672,7 @@ describe("AttachmentPreviewModal — image zoom", async () => {
     expect(screen.queryByRole("button", { name: "Zoom in" })).toBeNull();
   });
 
-  it("keeps a pan that ends over the backdrop from closing the modal", async () => {
+  it("closes on clicking the image or area outside the image, but not after a pan", async () => {
     stubNaturalSize({ width: 1600, height: 800 });
     const onClose = vi.fn();
     const att = imageAttachment();
@@ -1685,14 +1685,26 @@ describe("AttachmentPreviewModal — image zoom", async () => {
       />,
     );
 
-    await screen.findByRole("img", { name: att.filename });
+    const img = await screen.findByRole("img", { name: att.filename });
 
-    // A drag released outside the panel bubbles its click to the backdrop.
+    // Dragging/panning (> 4px) followed by the browser's click must not close.
+    fireEvent.pointerDown(zoomCanvas(), { pointerId: 1, button: 0, clientX: 400, clientY: 200 });
+    fireEvent.pointerMove(zoomCanvas(), { pointerId: 1, clientX: 340, clientY: 170 });
+    fireEvent.pointerUp(zoomCanvas(), { pointerId: 1, clientX: 340, clientY: 170 });
     fireEvent.click(zoomCanvas());
     expect(onClose).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("dialog"));
+    // Clicking the image itself closes the fullscreen preview.
+    fireEvent.click(img);
     expect(onClose).toHaveBeenCalledTimes(1);
+
+    // Clicking the empty canvas area outside the image also closes.
+    fireEvent.click(zoomCanvas());
+    expect(onClose).toHaveBeenCalledTimes(2);
+
+    // Clicking the outer dialog backdrop also closes.
+    fireEvent.click(screen.getByRole("dialog"));
+    expect(onClose).toHaveBeenCalledTimes(3);
   });
 
   it("shows no zoom controls for non-image kinds", async () => {

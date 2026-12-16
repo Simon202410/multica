@@ -435,4 +435,23 @@ describe("IssueBranchesSection", () => {
     renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
     expect(screen.queryByText(detail.section_branches)).not.toBeInTheDocument();
   });
+
+  it("counts only the filtered branch when scoped to a single task result", () => {
+    state.tasks = [
+      task({ id: "task-1", branch_name: "agent/dr/branch-1", durable_work_dir: "/work/site", created_at: "2026-08-01T10:00:00Z" }),
+      task({ id: "task-2", branch_name: "agent/dr/branch-2", durable_work_dir: "/work/site", created_at: "2026-08-01T10:15:00Z" }),
+    ];
+    state.branches = {
+      ok: true,
+      branches: [
+        { branch: "agent/dr/branch-1", state: "pending", target: "main", commit: "aaa", task_id: "task-1" },
+        { branch: "agent/dr/branch-2", state: "pending", target: "main", commit: "bbb", task_id: "task-2" },
+      ],
+    };
+    renderWithI18n(<IssueBranchesSection issueId="issue-1" resultTaskId="task-2" />);
+    expect(screen.getByText("agent/dr/branch-2")).toBeInTheDocument();
+    expect(screen.queryByText("agent/dr/branch-1")).not.toBeInTheDocument();
+    expect(screen.getByText("1")).toBeInTheDocument();
+    expect(screen.queryByText("2")).not.toBeInTheDocument();
+  });
 });

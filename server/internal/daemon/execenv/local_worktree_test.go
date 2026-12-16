@@ -332,7 +332,7 @@ func TestPrepareLocalWorktreeRejectsNonGitDirectory(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error for a non-git directory")
 	}
-	if !strings.Contains(err.Error(), "not a git repository") || !strings.Contains(err.Error(), "in_place") {
+	if !strings.Contains(err.Error(), "not a git repository") || !strings.Contains(err.Error(), "non-git local directory") {
 		t.Errorf("error should name the problem and the fix, got: %v", err)
 	}
 }
@@ -631,7 +631,7 @@ func TestPrepareLocalWorktreeFailsWhenUntrackedReplayIsTruncated(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected prepare to fail rather than replay a truncated tree")
 	}
-	if !strings.Contains(err.Error(), "in_place") {
+	if !strings.Contains(err.Error(), "gitignore") {
 		t.Errorf("error should offer a way out, got: %v", err)
 	}
 	// A failed prepare must not leave a half-built worktree registered.

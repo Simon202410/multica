@@ -9628,13 +9628,18 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 				taskResult.BranchName = outcome.Branch
 			}
 			if finalizeErr == nil && env.LocalWorktree.AutoMerge && taskResult.Status == "completed" && outcome.Branch != "" {
-				merge := execenv.AutoMergeTaskBranch(ctx, localAssignment.AbsPath, outcome.Branch, outcome.Commit, env.LocalWorktree.MergeTarget)
+				target := env.LocalWorktree.MergeTarget
+				merge := execenv.AutoMergeTaskBranch(ctx, localAssignment.AbsPath, outcome.Branch, outcome.Commit, target)
 				if !merge.OK {
+					targetLabel := target
+					if targetLabel == "" {
+						targetLabel = "current branch"
+					}
 					taskResult.Status = "blocked"
-					taskResult.Comment = fmt.Sprintf("automatic merge into local main failed (%s): %s", merge.Reason, merge.Message)
+					taskResult.Comment = fmt.Sprintf("automatic merge into %s failed (%s): %s; branch %s was preserved for review and manual merge", targetLabel, merge.Reason, merge.Message, outcome.Branch)
 					taskResult.FailureReason = "local_directory_error"
 				} else {
-					taskLog.Info("local_directory: task branch automatically merged into local main", "branch", outcome.Branch, "commit", outcome.Commit)
+					taskLog.Info("local_directory: task branch automatically merged", "branch", outcome.Branch, "target", target, "commit", outcome.Commit)
 				}
 			}
 			if finalizeErr == nil {

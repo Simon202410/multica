@@ -1365,6 +1365,7 @@ function PreviewPanel({
                 natural={natural}
                 onNaturalSize={handleNaturalSize}
                 onError={imageLoadError}
+                onClose={onClose}
               />
             ) : (
               <PreviewContent
@@ -1581,6 +1582,7 @@ function ImagePreview({
   natural,
   onNaturalSize,
   onError,
+  onClose,
 }: {
   state: PreviewState;
   mediaUrl: string;
@@ -1588,6 +1590,7 @@ function ImagePreview({
   natural: Size | null;
   onNaturalSize: (url: string, size: Size) => void;
   onError?: () => void;
+  onClose?: () => void;
 }) {
   const { t } = useT("editor");
   const url = mediaUrl;
@@ -1609,7 +1612,12 @@ function ImagePreview({
 
   if (!url) {
     return (
-      <div className="dark flex h-full items-center justify-center gap-2 text-body text-muted-foreground">
+      <div
+        className="dark flex h-full items-center justify-center gap-2 text-body text-muted-foreground"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose?.();
+        }}
+      >
         <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
         {t(($) => $.attachment.preview_loading)}
       </div>
@@ -1621,12 +1629,18 @@ function ImagePreview({
   // collapse to zero height and show nothing. It clips and handles its own
   // wheel events.
   return (
-    <div className="flex h-full flex-col py-4">
+    <div
+      className="flex h-full flex-col py-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose?.();
+      }}
+    >
       <ZoomCanvas
         canvas={canvas}
         content={natural}
         label={t(($) => $.image.canvas_label)}
         autoFocus
+        onClick={onClose}
       >
         <img
           // A cached image is already `complete` before React attaches onLoad,

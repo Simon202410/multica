@@ -12,7 +12,12 @@
  * nothing else about it.
  */
 
-import { useCallback, type ReactNode, type RefObject } from "react";
+import {
+  useCallback,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Frame, Maximize, Minus, Plus } from "@multica/ui/icons";
 import { cn } from "@multica/ui/lib/utils";
 import {
@@ -133,6 +138,7 @@ export function ZoomCanvas({
   className,
   canvasRef,
   autoFocus,
+  onClick,
   children,
 }: {
   canvas: ZoomCanvasApi;
@@ -148,6 +154,11 @@ export function ZoomCanvas({
    * +/-/0 and arrow keys do nothing until the user happens to click first.
    */
   autoFocus?: boolean;
+  /**
+   * Called on a clean click (not after a pan/drag or pinch gesture) on the
+   * canvas or its content.
+   */
+  onClick?: (event: ReactMouseEvent<HTMLElement>) => void;
   children: ReactNode;
 }) {
   // Stable identity: an inline ref callback is a new function every render, so
@@ -181,6 +192,15 @@ export function ZoomCanvas({
       onPointerMove={canvas.handlePointerMove}
       onPointerUp={canvas.handlePointerUp}
       onPointerCancel={canvas.handlePointerUp}
+      onClick={
+        onClick
+          ? (e) => {
+              if (e.defaultPrevented) return;
+              if (canvas.consumeWasDrag()) return;
+              onClick(e);
+            }
+          : undefined
+      }
       onDoubleClick={canvas.handleDoubleClick}
       onKeyDown={canvas.handleKeyDown}
       onBlur={(e) => {
