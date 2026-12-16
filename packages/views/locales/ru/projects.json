@@ -240,6 +240,8 @@
     "upstream_check_failed": "Не удалось проверить вышестоящую ветку.",
     "branch_bulk_push": "Отправить ожидающие изменения ({{count}}) в {{remote}}",
     "branch_choose_target": "Выбрать целевую ветку",
+    "branch_pin": "Закрепить ветку",
+    "branch_unpin": "Открепить ветку",
     "branch_push_to": "Отправить в {{remote}}",
     "branch_pushed_to": "Отправлено в {{remote}}",
     "branch_no_push_remote": "Настройте удалённый репозиторий для {{branch}}.",

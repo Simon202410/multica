@@ -7,10 +7,11 @@ import { useT } from "../i18n";
 import type { LocalPushTarget } from "../platform/local-branches";
 import { TargetMenu } from "./local-branch-target";
 
-export function BranchPushControl({ branch, destination, targets, onSelect, onPush, busy, disabled, reviewing, count }: {
+export function BranchPushControl({ branch, destination, targets, scopeKey, onSelect, onPush, busy, disabled, reviewing, count }: {
   branch: string;
   destination?: LocalPushTarget;
   targets: string[];
+  scopeKey?: string;
   onSelect: (branch: string) => void;
   onPush: () => void;
   busy: boolean;
@@ -35,6 +36,6 @@ export function BranchPushControl({ branch, destination, targets, onSelect, onPu
       {busy ? <Spinner className="size-3.5" /> : <Upload aria-hidden="true" className="size-3.5" />}<span className="truncate">{label}</span>
       {count !== undefined && count > 0 && <span aria-hidden="true" className="border-l border-border pl-1.5 tabular-nums text-muted-foreground">{count}</span>}
     </Button>}
-    {targets.some((name) => name !== branch) && <TargetMenu targets={targets} selected={branch} onSelect={onSelect} disabled={busy || disabled} ariaLabel={t(($) => $.resources.branch_choose_target)} />}
+    {targets.some((name) => name !== branch) && <TargetMenu targets={targets} scopeKey={scopeKey} selected={branch} onSelect={onSelect} disabled={busy || disabled} ariaLabel={t(($) => $.resources.branch_choose_target)} />}
   </div>;
 }

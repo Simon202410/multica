@@ -232,6 +232,8 @@
     "upstream_check_failed": "Impossible de vérifier la branche amont.",
     "branch_bulk_push": "Pousser les livraisons en attente ({{count}}) vers {{remote}}",
     "branch_choose_target": "Choisir la branche cible",
+    "branch_pin": "Épingler la branche",
+    "branch_unpin": "Désépingler la branche",
     "branch_push_to": "Pousser vers {{remote}}",
     "branch_pushed_to": "Poussée vers {{remote}}",
     "branch_no_push_remote": "Configurez un dépôt distant pour {{branch}}.",

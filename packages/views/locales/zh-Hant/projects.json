@@ -228,6 +228,8 @@
     "upstream_check_failed": "無法檢查上游分支。",
     "branch_bulk_push": "將 {{count}} 個待推送交付推送到 {{remote}}",
     "branch_choose_target": "選擇目標分支",
+    "branch_pin": "置頂分支",
+    "branch_unpin": "取消置頂",
     "branch_push_to": "推送 {{remote}}",
     "branch_pushed_to": "已推送到 {{remote}}",
     "branch_no_push_remote": "請為 {{branch}} 設定推送遠端。",

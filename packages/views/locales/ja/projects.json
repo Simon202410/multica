@@ -228,6 +228,8 @@
     "upstream_check_failed": "上流ブランチを確認できませんでした。",
     "branch_bulk_push": "未送信の {{count}} 件を {{remote}} にプッシュ",
     "branch_choose_target": "対象ブランチを選択",
+    "branch_pin": "ブランチをピン留め",
+    "branch_unpin": "ピン留めを解除",
     "branch_push_to": "{{remote}} にプッシュ",
     "branch_pushed_to": "{{remote}} にプッシュ済み",
     "branch_no_push_remote": "{{branch}} のプッシュ先を設定してください。",

@@ -259,7 +259,7 @@ export function LocalBranchRow({
                   {t(($) => $.resources.branches_merge_into, { target: branch.target })}
                 </Button>
               )}
-              <BranchTargetMenu branch={delivered} label={mergedPicker ? mergedLabel : undefined} selected={choice.selected || branch.target || branch.merged_into || ""} onSelect={choice.select} disabled={merging} />
+              <BranchTargetMenu branch={delivered} scopeKey={path} label={mergedPicker ? mergedLabel : undefined} selected={choice.selected || branch.target || branch.merged_into || ""} onSelect={choice.select} disabled={merging} />
             </div>
           </>
         )}

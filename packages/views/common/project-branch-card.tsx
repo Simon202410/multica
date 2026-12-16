@@ -86,7 +86,7 @@ export function ProjectBranchCard({ projectId, branch: delivered, path, issues, 
           </div>
           <div className="flex min-w-0 max-w-full flex-col items-start gap-1.5">
             <div className="flex min-w-0 max-w-full items-center gap-0.5">
-            {destination ? <BranchPushControl branch={destination.branch} destination={destination} targets={targetNames} onSelect={choice.select}
+            {destination ? <BranchPushControl branch={destination.branch} destination={destination} targets={targetNames} scopeKey={path} onSelect={choice.select}
               onPush={() => onPush(destination)} busy={pushing?.branch === target} disabled={!!pushing || !delivered.commit}
               reviewing={choice.waiting} /> : canMerge ? <Button size="sm" variant="secondary" disabled={merging || mergeDisabled} title={inProgress ? t(($) => $.resources.branch_task_in_progress) : undefined} onClick={() => void merge()} className="max-w-full"><GitMerge className="size-3.5" /><span className="truncate">{merging ? t(($) => $.resources.branches_merging) : t(($) => $.resources.branches_merge_into, { target })}</span></Button> : branch.state === "merged" && delivered.targets?.some((name) => name !== delivered.branch) ? null : (
               <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-caption font-medium">
@@ -94,7 +94,7 @@ export function ProjectBranchCard({ projectId, branch: delivered, path, issues, 
                 {branch.state === "merged" ? mergedLabel : branch.state === "pending" ? t(($) => $.resources.branch_group_pending) : t(($) => $.resources.branch_group_check)}
               </span>
             )}
-            {!destination && <BranchTargetMenu branch={delivered} selected={target || ""} onSelect={choice.select} disabled={merging} label={branch.state === "merged" ? mergedLabel : undefined} />}
+            {!destination && <BranchTargetMenu branch={delivered} scopeKey={path} selected={target || ""} onSelect={choice.select} disabled={merging} label={branch.state === "merged" ? mergedLabel : undefined} />}
             </div>
             {destination && !destination.remote && <span className="text-caption text-muted-foreground">{t(($) => $.resources.branch_no_push_remote, { branch: destination.branch })}</span>}
             {branch.state !== "merged" && choice.mergedTargets.length > 0 && <span className="break-all text-caption text-muted-foreground">{mergedLabel}</span>}

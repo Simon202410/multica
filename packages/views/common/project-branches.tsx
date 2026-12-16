@@ -130,7 +130,7 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
   ];
   return <div className="space-y-6">{groups.filter((group) => group.rows.length > 0).map((group) => (
     <ObjectSection key={group.key} title={group.title} count={group.rows.length} collapsible
-      action={group.key === "merged" && selected && <BranchPushControl branch={selected} destination={batch?.destination} targets={targetNames}
+      action={group.key === "merged" && selected && <BranchPushControl branch={selected} destination={batch?.destination} targets={targetNames} scopeKey={path}
         count={matches.length} busy={pushing?.branch === selected} disabled={!!pushing} onSelect={setBulkTarget}
         onPush={() => { if (batch) void push(batch.source, batch.destination); }} />}>
       <ul className="space-y-3">

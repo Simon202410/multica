@@ -232,6 +232,8 @@
     "upstream_check_failed": "Não foi possível verificar a branch de origem.",
     "branch_bulk_push": "Enviar entregas pendentes ({{count}}) para {{remote}}",
     "branch_choose_target": "Escolher branch de destino",
+    "branch_pin": "Fixar branch",
+    "branch_unpin": "Desafixar branch",
     "branch_push_to": "Enviar para {{remote}}",
     "branch_pushed_to": "Enviada para {{remote}}",
     "branch_no_push_remote": "Configure um remoto para {{branch}}.",

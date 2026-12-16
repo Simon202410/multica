@@ -20,6 +20,16 @@ export {
 export { isProjectArchived, selectableProjects } from "./archive";
 export { useProjectDraftStore } from "./draft-store";
 export {
+  useBranchPinStore,
+  branchPinScopeKey,
+  defaultBranchPinRank,
+  isDefaultPinnedBranch,
+  isBranchPinned,
+  partitionTargetBranches,
+  EMPTY_BRANCH_PIN_PREFS,
+  type BranchPinPrefs,
+} from "./branch-pin-store";
+export {
   useProjectViewStore,
   PROJECT_SORT_DEFAULT_DIRECTION,
   PROJECT_DEFAULT_HIDDEN_COLUMNS,
