@@ -182,8 +182,36 @@ func taskScopedAuthToken(task Task) (string, error) {
 }
 
 // taskMessageFlushInterval bounds how often live transcript chunks are batched
-// to the server. First visible output still flushes immediately via firstVisible.
+// to the server. First visible output still flushes immediately. It is the
+// interval every run starts with and keeps against a server that does not set
+// one; a newer server answers each batch with the interval it wants for the
+// run, longer for a run nobody is reading (MUL-11279).
 var taskMessageFlushInterval = 150 * time.Millisecond
+
+const (
+	// The bounds on a server-set interval: a misconfigured server can make a
+	// daemon neither report faster than its own default nor hold a transcript
+	// back for long.
+	minTaskMessageFlushInterval = 150 * time.Millisecond
+	maxTaskMessageFlushInterval = 10 * time.Second
+	// taskMessageFrameMaxBytes seals a text or thinking frame and flushes it
+	// early, so a long interval cannot grow one row or one request without
+	// bound.
+	taskMessageFrameMaxBytes = 32 << 10
+	// taskMessageReportAttempts is how many flushes in a row may fail with a
+	// retryable error before their messages are dropped. Each flush carries
+	// everything the failed ones did, under the same idempotency keys.
+	taskMessageReportAttempts = 3
+)
+
+// clampTaskMessageFlushInterval bounds a server-set interval; a server that
+// sets none (0) leaves the current one in place.
+func clampTaskMessageFlushInterval(next, current time.Duration) time.Duration {
+	if next <= 0 {
+		return current
+	}
+	return min(max(next, minTaskMessageFlushInterval), maxTaskMessageFlushInterval)
+}
 
 func taskMulticaEnvironment(task Task, provider, agentName, token, configRoot, workspacesRoot, serverURL string, healthPort, slot int, tempDir string) map[string]string {
 	env := map[string]string{
@@ -530,8 +558,9 @@ type Daemon struct {
 	client     *Client
 	repoCache  repoCacheBackend
 	skillCache *SkillBundleCache
-	warmPool   *agent.WarmSessionPool
-	logger     *slog.Logger
+	warmPool         *agent.WarmSessionPool
+	larkCLIInstaller *larkCLIInstaller
+	logger           *slog.Logger
 
 	// gitCALastErr is the last applyGitCACerts failure, so a persistent one
 	// (e.g. on Windows) is logged once rather than on every repo refresh.
@@ -3198,6 +3227,7 @@ func (d *Daemon) registerRuntimesForWorkspaceBatchLocked(ctx context.Context, wo
 		"device_name":       d.cfg.DeviceName,
 		"cli_version":       d.cfg.CLIVersion,
 		"launched_by":       d.cfg.LaunchedBy,
+		"cli_tools":         d.snapshotCLITools(ctx),
 		"runtimes":          runtimes,
 		"failed_profiles":   failedProfiles,
 	}
@@ -3243,6 +3273,7 @@ func (d *Daemon) registerBuiltinRuntimesForWorkspaceLocked(ctx context.Context, 
 		"device_name":       d.cfg.DeviceName,
 		"cli_version":       d.cfg.CLIVersion,
 		"launched_by":       d.cfg.LaunchedBy,
+		"cli_tools":         d.snapshotCLITools(ctx),
 		"runtimes":          runtimes,
 		// Deliberately empty: this call carries no profiles, so it must not
 		// report profile failures either.
@@ -5187,6 +5218,12 @@ func (d *Daemon) handlePendingWorkHint(runtimeID, kind string) {
 	if kind == protocol.PendingWorkKindEnvironmentCommand {
 		if ctx := d.recoveryContext(); ctx.Err() == nil {
 			d.environments.claimCommands(ctx, runtimeID)
+		}
+		return
+	}
+	if kind == protocol.PendingWorkKindLarkCLIEnsure {
+		if ctx := d.recoveryContext(); ctx.Err() == nil {
+			go d.ensureLarkCLIAndReport(ctx, runtimeID)
 		}
 		return
 	}
@@ -8768,7 +8805,7 @@ func (d *Daemon) reportTaskNotice(ctx context.Context, taskID, notice string, ms
 	}
 	reportCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if err := d.client.ReportTaskMessages(reportCtx, taskID, []TaskMessageData{message}); err != nil {
+	if _, err := d.client.ReportTaskMessages(reportCtx, taskID, []TaskMessageData{message}, 0); err != nil {
 		taskLog.Warn("failed to report task notice", "error", err)
 	}
 }
@@ -8912,6 +8949,26 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	}
 	if !ok {
 		return TaskResult{}, fmt.Errorf("no agent configured for provider %q", provider)
+	}
+
+	// Multica's own MCP servers (Connected Apps, plugin hooks) go only to a
+	// runtime that can load them; see managed_mcp.go. Decided here, before the
+	// brief is written, with the launch facts the backend itself decides on.
+	var mcpProbeEnv map[string]string
+	var mcpProbeArgs []string
+	if task.Agent != nil {
+		mcpProbeEnv = sanitizeAgentEnv(task.Agent.CustomEnv)
+		mcpProbeArgs = task.Agent.CustomArgs
+	}
+	loadsManagedMcp := agent.LoadsManagedMcp(provider, agent.Config{
+		ExecutablePath: entry.Path,
+		LaunchPrefix:   profileFixedArgs,
+		CLIVersion:     resolvedVersion,
+		Env:            mcpProbeEnv,
+		BuiltinRuntime: !usesCustomProfileCommand,
+	}, agent.ExecOptions{CustomArgs: mcpProbeArgs})
+	if !loadsManagedMcp {
+		task.ConnectedApps = markAppsWithoutManagedMcp(task.ConnectedApps)
 	}
 
 	stopPrepareLease := d.startTaskPrepareLeaseExtender(prepareCtx, task, taskLog)
@@ -9110,8 +9167,13 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// failing the task: an agent that cannot reach a plugin should still work
 	// on the issue, which is the same rule that makes a failing tool call a
 	// tool error rather than a task error.
+	pluginHookTools := task.PluginHookTools
+	if !loadsManagedMcp && len(pluginHookTools) > 0 {
+		taskLog.Info("plugin hook tools skipped: runtime cannot load Multica-managed MCP", "provider", provider)
+		pluginHookTools = nil
+	}
 	pluginHookConfig, pluginHookServer, pluginHookErr := startTaskPluginHookMCP(
-		ctx, task.ID, task.PluginHookTools,
+		ctx, task.ID, pluginHookTools,
 		func(callCtx context.Context, taskID, installationID, hookKey string, input json.RawMessage) (json.RawMessage, error) {
 			return d.client.InvokeAgentPluginHook(callCtx, task.RemoteMCPDaemonToken, taskID, installationID, hookKey, input)
 		},
@@ -9123,18 +9185,24 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	if pluginHookServer != nil {
 		defer pluginHookServer.Close()
 	}
-	// Task-scoped Lark/Feishu auth sidecar for native CLI apps (MUL-11014).
+	// Task-scoped Lark/Feishu auth sidecar for native CLI apps (MUL-11014 / MUL-11177).
 	// Degrades softly on startup failure so unrelated task work can proceed.
 	larkSidecar, larkSidecarErr := startTaskLarkSidecar(
 		ctx, task.ID, task.ConnectedApps, task.AppsGatewayToken, d.cfg.ServerBaseURL, nil, taskLog,
+		larkSidecarOptions{
+			Installer: d.larkInstaller(),
+			OnProgress: func(st protocol.CLIToolStatus) {
+				d.reportLarkCLIStatus(ctx, task.RuntimeID, st)
+			},
+		},
 	)
 	if larkSidecarErr != nil {
 		taskLog.Warn("lark auth sidecar unavailable", "error", larkSidecarErr)
 	}
 	if larkSidecar != nil {
 		defer larkSidecar.Close()
-		larkSidecar.AnnotateConnectedApps(task.ConnectedApps)
 	}
+	larkSidecar.AnnotateConnectedApps(task.ConnectedApps)
 	if len(pluginHookConfig) > 0 {
 		merged, mergeErr := mergeTaskRemoteMCPConfig(remoteMCPConfig, pluginHookConfig)
 		if mergeErr != nil {
@@ -9145,6 +9213,12 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	}
 	if task.Agent != nil {
 		agentMcpConfig = task.Agent.McpConfig
+		if !loadsManagedMcp && task.Agent.AppsOverlayMerged {
+			// Before the runtime merge: with nothing of the user's left, the
+			// run must inherit the runtime's own configuration untouched.
+			agentMcpConfig = task.Agent.McpConfigWithoutApps
+			taskLog.Info("mcp_config: left out the Connected Apps servers; the runtime cannot load them", "provider", provider)
+		}
 		effectiveMcpConfig = agentMcpConfig
 		if merged, mergeErr := mergeRuntimeAndAgentMcpConfig(provider, resolvedVersion, agentMcpConfig, sanitizeAgentEnv(task.Agent.CustomEnv)); mergeErr != nil {
 			taskLog.Warn("mcp_config: runtime merge failed; using agent configuration only",
@@ -9943,10 +10017,17 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	}
 	layerCustomEnvAndHermesHome(agentEnv, agentCustomEnv, env.HermesHome, d.logger)
 	// Inject Lark auth sidecar env vars AFTER custom_env so agent settings
-	// cannot override the loopback proxy address or ephemeral HMAC key.
+	// cannot override the loopback proxy address, ephemeral CA, or token.
 	if larkSidecar != nil {
 		for k, v := range larkSidecar.EnvVars() {
 			agentEnv[k] = v
+		}
+		// Codex's shell_environment_policy strips any env var containing
+		// KEY/SECRET/TOKEN unless explicitly authorized here.
+		for _, secretKey := range []string{"LARKSUITE_CLI_USER_ACCESS_TOKEN", "LARKSUITE_CLI_PROXY_KEY"} {
+			if agentEnv[secretKey] != "" {
+				daemonManagedEnvKeys = append(daemonManagedEnvKeys, secretKey)
+			}
 		}
 		if larkBin := agentEnv["LARK_CLI_PATH"]; larkBin != "" {
 			binDir := filepath.Dir(larkBin)
@@ -9987,7 +10068,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		agentEnv["MULTICA_DSH_SESSION_ROOT"] = dshSessionRoot
 		agentEnv["DSH_TELEMETRY_DISABLED"] = "1"
 	}
-	taskWarmPool := selectTaskWarmPool(d.warmPool, usesCustomProfileCommand, env.LocalWorktree != nil)
+	taskWarmPool := selectTaskWarmPool(d.warmPool, usesCustomProfileCommand, env.LocalWorktree != nil, larkSidecar != nil)
 	codexShellEnv := agentEnv
 	if provider == "codex" && taskWarmPool != nil {
 		// Ensure Codex's managed shell_environment_policy allowlist permits
@@ -10732,6 +10813,9 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		// mutually exclusive by provider, so they cannot stack.
 		errMsg = annotateHermesProviderUnconfigured(errMsg, provider, env.HermesHome != "")
 		errMsg = annotateCodexRetiredCompaction(errMsg, provider)
+		if result.QuotaRefusedModel != "" && len(usageEntries) == 0 && tools == 0 && failureReason == taskfailure.ReasonAgentProviderQuotaLimit.String() {
+			usageEntries = []TaskUsageEntry{{Provider: provider, Model: result.QuotaRefusedModel, QuotaRefused: true}}
+		}
 		return TaskResult{
 			Status:             "blocked",
 			Comment:            errMsg,
@@ -10942,6 +11026,9 @@ func mergeWorktreeRepairResult(original agent.Result, originalTools int32, repai
 }
 
 func reconcileFreshRetryResult(first agent.Result, firstUsage map[string]agent.TokenUsage, firstTools int32, retry agent.Result, retryTools int32, retryErr error) (agent.Result, int32) {
+	// Evidence from one attempt cannot establish zero usage for the whole run.
+	first.QuotaRefusedModel = ""
+	retry.QuotaRefusedModel = ""
 	switch {
 	case retryErr != nil:
 		first.Usage = firstUsage
@@ -11212,12 +11299,7 @@ func (d *Daemon) executeAndDrain(ctx context.Context, backend agent.Backend, pro
 	if session.ToolActivity != nil {
 		watchdogToolCount = func() int32 {
 			count, at := session.ToolActivity()
-			for {
-				previous := lastActivityAt.Load()
-				if int64(at) <= previous || lastActivityAt.CompareAndSwap(previous, int64(at)) {
-					break
-				}
-			}
+			advanceActivity(&lastActivityAt, at)
 			return count
 		}
 	}
@@ -11238,7 +11320,7 @@ func (d *Daemon) executeAndDrain(ctx context.Context, backend agent.Backend, pro
 	defer stopWatchdog()
 	if idleWindow > 0 {
 		taskLog.Debug("idle watchdog armed", "window", idleWindow)
-		go d.runIdleWatchdog(watchdogCtx, idleWindow, d.cfg.AgentToolWatchdog, &lastActivityAt, watchdogToolCount, &idleWatchdogFired, &idleWatchdogThreshold, agentCancel, session.Messages, session.InterruptBackgroundTools, terminalObserved, taskLog)
+		go d.runIdleWatchdog(watchdogCtx, idleWindow, d.cfg.AgentToolWatchdog, &lastActivityAt, session.SleepActivity, watchdogToolCount, &idleWatchdogFired, &idleWatchdogThreshold, agentCancel, session.Messages, session.InterruptBackgroundTools, terminalObserved, taskLog)
 	}
 
 	// applyBudget reacts to the tracker: one wrap-up steer, or a hard stop.
@@ -11316,6 +11398,17 @@ func (d *Daemon) executeAndDrain(ctx context.Context, backend agent.Backend, pro
 			pendingAt = time.Time{}
 		}
 
+		// flushSoon asks the reporter for a flush ahead of the next tick. It is
+		// buffered and never blocks, so the drain loop keeps going while the
+		// reporter is busy; requests made meanwhile collapse into one flush.
+		flushSoon := make(chan struct{}, 1)
+		requestFlush := func() {
+			select {
+			case flushSoon <- struct{}{}:
+			default:
+			}
+		}
+
 		appendPending := func(messageType, content string, observedAt time.Time) {
 			if content == "" {
 				return
@@ -11330,54 +11423,87 @@ func (d *Daemon) executeAndDrain(ctx context.Context, backend agent.Backend, pro
 				pendingAt = observedAt
 			}
 			pendingContent.WriteString(content)
+			if pendingContent.Len() >= taskMessageFrameMaxBytes {
+				sealPendingLocked()
+				requestFlush()
+			}
 		}
 
+		// Only one flush runs at a time: the reporter goroutine below runs
+		// them until done, and the final one waits for it to exit. So these
+		// need no lock.
+		flushInterval := taskMessageFlushInterval
+		failedFlushes := 0
 		flush := func() {
 			mu.Lock()
 			sealPendingLocked()
 			toSend := batch
 			batch = nil
 			mu.Unlock()
-
-			if len(toSend) > 0 {
-				sendCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				if err := d.client.ReportTaskMessages(sendCtx, taskID, toSend); err != nil {
-					taskLog.Debug("failed to report task messages", "error", err)
-				} else {
-					taskLog.Debug("reported task messages", "count", len(toSend), "last_seq", toSend[len(toSend)-1].Seq)
-				}
-				cancel()
+			if len(toSend) == 0 {
+				return
 			}
+			for i := range toSend {
+				if toSend[i].IdempotencyKey == "" {
+					// UUIDv7, so the server's ids for these rows stay time
+					// ordered.
+					toSend[i].IdempotencyKey = uuid.Must(uuid.NewV7()).String()
+				}
+			}
+
+			sendCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			next, err := d.client.ReportTaskMessages(sendCtx, taskID, toSend, flushInterval)
+			cancel()
+			if err != nil {
+				failedFlushes++
+				if isTransientError(err) && failedFlushes < taskMessageReportAttempts {
+					// Put them back ahead of anything sealed since: their seqs
+					// are lower, and their keys keep a batch the server did
+					// commit from being stored twice.
+					mu.Lock()
+					batch = append(toSend, batch...)
+					mu.Unlock()
+					taskLog.Debug("failed to report task messages; retrying with the next flush", "error", err, "count", len(toSend))
+					return
+				}
+				failedFlushes = 0
+				taskLog.Warn("dropped task messages the server did not accept", "error", err, "count", len(toSend))
+				return
+			}
+			failedFlushes = 0
+			flushInterval = clampTaskMessageFlushInterval(next, flushInterval)
+			taskLog.Debug("reported task messages", "count", len(toSend), "last_seq", toSend[len(toSend)-1].Seq)
 		}
 
-		ticker := time.NewTicker(taskMessageFlushInterval)
+		ticker := time.NewTicker(flushInterval)
 		defer ticker.Stop()
 
 		done := make(chan struct{})
 		tickerDone := make(chan struct{})
-		firstVisible := make(chan struct{}, 1)
 		go func() {
 			defer close(tickerDone)
+			current := flushInterval
 			for {
 				select {
 				case <-ticker.C:
-					flush()
-				case <-firstVisible:
-					flush()
+				case <-flushSoon:
 				case <-done:
 					return
+				}
+				flush()
+				if flushInterval != current {
+					current = flushInterval
+					ticker.Reset(current)
+					taskLog.Debug("task message flush interval changed", "interval", current)
 				}
 			}
 		}()
 		// The periodic flush bounds request rate for the rest of the transcript,
-		// but making the first visible event wait for its next 500 ms edge adds
-		// pure presentation latency. Signal at most once per execution; a buffered
-		// channel keeps the drain loop non-blocking while the reporter is busy.
+		// but making the first visible event wait for its next tick adds pure
+		// presentation latency. Signal at most once per execution.
 		var firstVisibleOnce sync.Once
 		flushFirstVisible := func() {
-			firstVisibleOnce.Do(func() {
-				firstVisible <- struct{}{}
-			})
+			firstVisibleOnce.Do(requestFlush)
 		}
 
 		var sessionPinned atomic.Bool
@@ -11548,6 +11674,13 @@ func (d *Daemon) executeAndDrain(ctx context.Context, backend agent.Backend, pro
 		// signalled that the transcript tail was persisted.
 		<-tickerDone
 		flush()
+		mu.Lock()
+		if len(batch) > 0 {
+			// The last flush failed with a retryable error and nothing
+			// follows it.
+			taskLog.Warn("dropped task messages the server did not accept before the run ended", "count", len(batch))
+		}
+		mu.Unlock()
 	}()
 
 	// waitForDrain blocks until the drain goroutine has flushed the transcript
@@ -11801,6 +11934,15 @@ func idleWatchdogTickInterval(window time.Duration) time.Duration {
 	return interval
 }
 
+func advanceActivity(last *atomic.Int64, at time.Duration) {
+	for {
+		previous := last.Load()
+		if int64(at) <= previous || last.CompareAndSwap(previous, int64(at)) {
+			return
+		}
+	}
+}
+
 // runIdleWatchdog ticks until either agentCtx is cancelled or the backend has
 // been silent past the applicable budget. On firing, it records the tripped
 // threshold, sets fired, and calls cancel, which propagates to the agent
@@ -11829,14 +11971,26 @@ func idleWatchdogTickInterval(window time.Duration) time.Duration {
 // awake. lastActivityAt and every native tool timestamp are awakeclock
 // readings. A laptop that sleeps through a run resumes with its silence
 // exactly where it was before the lid closed (GitHub #9024).
-func (d *Daemon) runIdleWatchdog(agentCtx context.Context, window, toolWindow time.Duration, lastActivityAt *atomic.Int64, inFlightTools func() int32, fired *atomic.Bool, firedThreshold *atomic.Int64, cancel context.CancelFunc, messages <-chan agent.Message, interruptBackground func() bool, terminalObserved func() bool, taskLog *slog.Logger) {
-	d.runIdleWatchdogWithClock(agentCtx, window, toolWindow, lastActivityAt, inFlightTools, fired, firedThreshold, cancel, messages, interruptBackground, terminalObserved, taskLog, awakeclock.Now)
+func (d *Daemon) runIdleWatchdog(agentCtx context.Context, window, toolWindow time.Duration, lastActivityAt *atomic.Int64, sleepActivity func() (time.Duration, time.Duration, bool), inFlightTools func() int32, fired *atomic.Bool, firedThreshold *atomic.Int64, cancel context.CancelFunc, messages <-chan agent.Message, interruptBackground func() bool, terminalObserved func() bool, taskLog *slog.Logger) {
+	d.runIdleWatchdogWithClock(agentCtx, window, toolWindow, lastActivityAt, sleepActivity, inFlightTools, fired, firedThreshold, cancel, messages, interruptBackground, terminalObserved, taskLog, awakeclock.Now)
 }
 
 // runIdleWatchdogWithClock is runIdleWatchdog with the awake clock injected,
 // so tests can simulate a host suspend: wall time that passes while the
 // awake reading stands still.
-func (d *Daemon) runIdleWatchdogWithClock(agentCtx context.Context, window, toolWindow time.Duration, lastActivityAt *atomic.Int64, inFlightTools func() int32, fired *atomic.Bool, firedThreshold *atomic.Int64, cancel context.CancelFunc, messages <-chan agent.Message, interruptBackground func() bool, terminalObserved func() bool, taskLog *slog.Logger, awakeNow func() time.Duration) {
+func (d *Daemon) runIdleWatchdogWithClock(agentCtx context.Context, window, toolWindow time.Duration, lastActivityAt *atomic.Int64, sleepActivity func() (time.Duration, time.Duration, bool), inFlightTools func() int32, fired *atomic.Bool, firedThreshold *atomic.Int64, cancel context.CancelFunc, messages <-chan agent.Message, interruptBackground func() bool, terminalObserved func() bool, taskLog *slog.Logger, awakeNow func() time.Duration) {
+	// Persist only real transitions. A projected deadline must not mask
+	// an early wake, and a missing completion gets just one extra window.
+	effectiveLast := func(now time.Duration) time.Duration {
+		if sleepActivity != nil {
+			changed, deadline, active := sleepActivity()
+			advanceActivity(lastActivityAt, changed)
+			if active {
+				return max(time.Duration(lastActivityAt.Load()), min(now, deadline))
+			}
+		}
+		return time.Duration(lastActivityAt.Load())
+	}
 	tickWindow := window
 	if toolWindow > 0 && toolWindow < tickWindow {
 		tickWindow = toolWindow
@@ -11860,8 +12014,9 @@ func (d *Daemon) runIdleWatchdogWithClock(agentCtx context.Context, window, tool
 				}
 				threshold = toolWindow
 			}
-			last := lastActivityAt.Load()
-			idleFor := awakeNow() - time.Duration(last)
+			now := awakeNow()
+			last := effectiveLast(now)
+			idleFor := now - last
 			if idleFor < threshold {
 				continue
 			}
@@ -11892,7 +12047,7 @@ func (d *Daemon) runIdleWatchdogWithClock(agentCtx context.Context, window, tool
 			// Refresh native tool activity BEFORE reading its timestamp. The
 			// callback may publish newer activity without changing the count.
 			currentToolInFlight := inFlightTools() > 0
-			currentActivity := lastActivityAt.Load()
+			currentActivity := effectiveLast(now)
 			if currentActivity != last ||
 				currentToolInFlight != toolInFlight || len(messages) > 0 {
 				continue
@@ -12592,8 +12747,12 @@ func codexShellAuthorizedCustomEnvNames(customEnv map[string]string) []string {
 // Windows does not: the unlink of the process's cwd fails with a sharing
 // violation, `git worktree remove --force` errors out, the removal fallback
 // fails too, and the task is failed after its delivery already succeeded.
-func selectTaskWarmPool(pool *agent.WarmSessionPool, usesCustomProfileCommand, worktreeMode bool) *agent.WarmSessionPool {
-	if usesCustomProfileCommand || worktreeMode {
+// Tasks with a per-task loopback sidecar (e.g. Lark Proxy-Plugin TLS proxy)
+// also launch cold: the loopback address, ephemeral CA file, and placeholder
+// token are bound to one task's lifetime and closed when that task ends, so a
+// warm pooled provider process would carry dead proxy settings into Turn 2.
+func selectTaskWarmPool(pool *agent.WarmSessionPool, usesCustomProfileCommand, worktreeMode, hasPerTaskSidecar bool) *agent.WarmSessionPool {
+	if usesCustomProfileCommand || worktreeMode || hasPerTaskSidecar {
 		return nil
 	}
 	return pool

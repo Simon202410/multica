@@ -4255,8 +4255,8 @@ type GetAgentBySystemKeyParams struct {
 // nothing server-side may key off it.
 //
 // Archived rows are included (an active row wins): an archived Mika still holds
-// the workspace's slot and her name, so callers must see it to refuse a second
-// one rather than insert past it.
+// the workspace's slot, so callers must see it to refuse a second one rather
+// than insert past it.
 func (q *Queries) GetAgentBySystemKey(ctx context.Context, arg GetAgentBySystemKeyParams) (Agent, error) {
 	row := q.db.QueryRow(ctx, getAgentBySystemKey, arg.WorkspaceID, arg.SystemKey)
 	var i Agent
@@ -4764,8 +4764,9 @@ type GetAgentToolDetailsReadersRow struct {
 
 // Who may read the inputs and outputs of the agent's tool calls. Readers is
 // only filled when the agent restricts them: the agent's owner and the
-// workspace's owners and admins. Read on every message batch a run reports,
-// so it is one indexed lookup and costs nothing more for unrestricted agents.
+// workspace's owners and admins. One indexed lookup that costs nothing more
+// for unrestricted agents. GetTaskMessageReportTarget builds the same list
+// for a run's message batches; keep the two in step.
 func (q *Queries) GetAgentToolDetailsReaders(ctx context.Context, id pgtype.UUID) (GetAgentToolDetailsReadersRow, error) {
 	row := q.db.QueryRow(ctx, getAgentToolDetailsReaders, id)
 	var i GetAgentToolDetailsReadersRow

@@ -7,7 +7,7 @@ import { cn } from "@multica/ui/lib/utils";
 import { issueDetailOptions } from "@multica/core/issues/queries";
 import { useIssueStatuses } from "@multica/core/issue-statuses/hooks";
 import type { SnoozedInboxIssue } from "@multica/core/types";
-import { StatusIcon } from "../../issues/components";
+import { StatusIcon } from "../../issues/components/status-icon";
 import {
   ISSUE_IDENTIFIER_GROUP_CLASS,
   ISSUE_IDENTIFIER_TEXT_CLASS,
