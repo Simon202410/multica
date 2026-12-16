@@ -179,6 +179,10 @@ type LocalWorktree struct {
 	Branch string
 	// AutoMerge is the direct-modification delivery policy.
 	AutoMerge bool `json:"auto_merge,omitempty"`
+	// MergeTarget is the branch checked out in the local directory when the
+	// task started. Successful direct-modification tasks merge back into this
+	// branch, regardless of its name.
+	MergeTarget string `json:"merge_target,omitempty"`
 	// BaseCommit is the commit the worktree started from — this turn's baseline
 	// when one was committed, otherwise the branch tip it continued. Finalize
 	// compares the delivered tip against it twice: to decide whether the task
@@ -399,6 +403,13 @@ func PrepareLocalWorktree(params LocalWorktreeParams, logger *slog.Logger) (*Loc
 		return nil, fmt.Errorf("execenv: repository %q has no commit to branch from "+
 			"(a git-backed local_directory task needs at least one commit; make an initial commit or use a non-git directory): %w", gitRoot, err)
 	}
+	mergeTarget := ""
+	if params.AutoMerge {
+		mergeTarget, err = runGitTrimmed(gitRoot, "symbolic-ref", "--short", "HEAD")
+		if err != nil || mergeTarget == "" {
+			return nil, fmt.Errorf("execenv: local_directory task requires the local project to be checked out on a branch for automatic merge: %w", err)
+		}
+	}
 
 	// Refuse an untracked payload too large to reproduce BEFORE snapshotting it:
 	// the snapshot writes every one of those bytes into the user's own object
@@ -434,6 +445,7 @@ func PrepareLocalWorktree(params LocalWorktreeParams, logger *slog.Logger) (*Loc
 		WorkDir:       filepath.Join(worktreePath, rel),
 		Branch:        actualBranch,
 		AutoMerge:     params.AutoMerge,
+		MergeTarget:   mergeTarget,
 		BaseCommit:    plan.base,
 		Continued:     plan.continues,
 		createdBranch: createdBranch,

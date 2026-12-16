@@ -2396,6 +2396,49 @@ describe("ApiClient", () => {
         new ApiClient("https://api.example.test").sendChatMessage("session-1", "hello"),
       ).rejects.toThrow();
     });
+
+    it("retryChatTask posts task_id and parses the response", async () => {
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            task_id: "t-retry",
+            status: "queued",
+            queued: false,
+            created_at: "2026-12-16T00:00:00Z",
+          }),
+          { status: 201, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const res = await new ApiClient("https://api.example.test").retryChatTask("session-1", "t-failed");
+      expect(res).toEqual({
+        task_id: "t-retry",
+        status: "queued",
+        queued: false,
+        created_at: "2026-12-16T00:00:00Z",
+      });
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe("https://api.example.test/api/chat/sessions/session-1/retry");
+      expect(init.method).toBe("POST");
+      expect(JSON.parse(init.body as string)).toEqual({ task_id: "t-failed" });
+    });
+
+    it("retryChatTask rejects a malformed response", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response(JSON.stringify({ task_id: 42 }), {
+            status: 201,
+            headers: { "Content-Type": "application/json" },
+          }),
+        ),
+      );
+
+      await expect(
+        new ApiClient("https://api.example.test").retryChatTask("session-1", "t-failed"),
+      ).rejects.toThrow();
+    });
   });
 });
 

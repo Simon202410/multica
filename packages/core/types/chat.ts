@@ -224,6 +224,13 @@ export interface SendChatMessageResponse {
   attachment_ids?: string[];
 }
 
+export interface RetryChatTaskResponse {
+  task_id: string;
+  status: string;
+  queued: boolean;
+  created_at: string;
+}
+
 export interface StartMikaOnboardingResponse {
   /** True only for the request that wrote the opening. */
   started: boolean;

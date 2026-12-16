@@ -1767,3 +1767,67 @@ WHERE workspace_id = $1
   AND status = 'active'
 ORDER BY created_at ASC
 LIMIT 1;
+
+-- name: GetActiveManualChatRetryForSource :one
+-- Returns an already-pending manual retry for a failed/cancelled chat task so
+-- double-clicking Retry is idempotent instead of enqueuing duplicate runs.
+SELECT * FROM agent_task_queue
+WHERE chat_session_id = $1
+  AND rerun_of_task_id = $2
+  AND status IN ('queued', 'dispatched', 'running', 'waiting_local_directory', 'deferred')
+  AND regenerate_quick_actions_for IS NULL
+ORDER BY created_at DESC
+LIMIT 1;
+
+-- name: CreateManualChatRetryTask :one
+-- Enqueues a human-initiated retry of a failed or cancelled chat turn.
+-- Inherits the source task's immutable input batch owner (chat_input_task_id)
+-- so the retry reads the original user messages and attachments without
+-- duplicating the user bubble in the transcript. Stamped with the agent's
+-- current runtime (#10717) and fenced against workspace teardown via
+-- lock_task_owner_rows.
+INSERT INTO agent_task_queue (
+    agent_id, runtime_id, issue_id, status, priority, chat_session_id,
+    context, handoff_note, session_id, work_dir,
+    attempt, max_attempts, force_fresh_session,
+    initiator_user_id, originator_user_id, accountable_user_id,
+    originator_source, trigger_evidence_kind, trigger_evidence_ref_id,
+    runtime_mcp_overlay, runtime_connected_apps,
+    rerun_of_task_id, chat_input_task_id, channel_context_revision, id
+)
+SELECT
+    p.agent_id,
+    COALESCE(a.runtime_id, p.runtime_id),
+    NULL,
+    'queued',
+    2,
+    p.chat_session_id,
+    p.context,
+    CASE WHEN p.context->>'wakeup_id' IS NOT NULL THEN p.handoff_note END,
+    CASE WHEN sqlc.arg(force_fresh_session)::boolean
+              OR COALESCE(a.runtime_id, p.runtime_id) IS DISTINCT FROM p.runtime_id THEN NULL
+         ELSE p.session_id END,
+    p.work_dir,
+    1,
+    p.max_attempts,
+    sqlc.arg(force_fresh_session)::boolean,
+    sqlc.arg(initiator_user_id),
+    sqlc.arg(originator_user_id),
+    sqlc.arg(accountable_user_id),
+    sqlc.narg(originator_source),
+    sqlc.narg(trigger_evidence_kind),
+    sqlc.narg(trigger_evidence_ref_id),
+    sqlc.narg(runtime_mcp_overlay),
+    sqlc.narg(runtime_connected_apps),
+    p.id,
+    p.chat_input_task_id,
+    p.channel_context_revision,
+    sqlc.arg(new_task_id)
+FROM agent_task_queue p
+LEFT JOIN agent a ON a.id = p.agent_id
+WHERE p.id = sqlc.arg(source_task_id)
+  AND p.chat_session_id = sqlc.arg(chat_session_id)
+  AND p.status IN ('failed', 'cancelled')
+  AND p.regenerate_quick_actions_for IS NULL
+  AND lock_task_owner_rows(p.agent_id, NULL, COALESCE(a.runtime_id, p.runtime_id))
+RETURNING *;

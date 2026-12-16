@@ -38,6 +38,7 @@ import { EmptyState } from "./components/chat-empty-state";
 import { NewChatButton } from "./components/new-chat-button";
 import { useChatController } from "./components/use-chat-controller";
 import { useChatAnnotations } from "./components/use-chat-annotations";
+import { useRetryChatTurn } from "./components/use-chat-retry";
 import { useChatSessionPrefetch } from "./components/use-chat-session-prefetch";
 import { OfflineBanner } from "./components/offline-banner";
 import { NoAgentBanner } from "./components/no-agent-banner";
@@ -103,6 +104,7 @@ export function ChatPage() {
   useQuickActionsFailureToast(c.activeSessionId ?? null);
   const wakeups = useChatWakeups(c.activeSessionId);
   const regenerateQuickActions = useRegenerateChatQuickActions();
+  const handleRetryTask = useRetryChatTurn(c.activeSessionId);
   const annotations = useChatAnnotations({
     sessionId: c.activeSessionId,
     agentName: c.activeAgent?.name,
@@ -452,6 +454,15 @@ export function ChatPage() {
               : undefined
           }
           quickActionsPendingMessageId={quickActionsPending?.message_id ?? null}
+          onRetryTask={handleRetryTask}
+          retryDisabled={
+            !!c.pendingTaskId ||
+            c.isSessionArchived ||
+            c.isAgentArchived ||
+            c.isAgentAccessRevoked ||
+            !c.isAgentRuntimeBound ||
+            c.noAgent
+          }
           annotations={annotations}
           wakeups={wakeups}
         />

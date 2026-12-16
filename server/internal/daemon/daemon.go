@@ -9628,7 +9628,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 				taskResult.BranchName = outcome.Branch
 			}
 			if finalizeErr == nil && env.LocalWorktree.AutoMerge && taskResult.Status == "completed" && outcome.Branch != "" {
-				merge := execenv.AutoMergeTaskBranch(ctx, localAssignment.AbsPath, outcome.Branch, outcome.Commit)
+				merge := execenv.AutoMergeTaskBranch(ctx, localAssignment.AbsPath, outcome.Branch, outcome.Commit, env.LocalWorktree.MergeTarget)
 				if !merge.OK {
 					taskResult.Status = "blocked"
 					taskResult.Comment = fmt.Sprintf("automatic merge into local main failed (%s): %s", merge.Reason, merge.Message)
@@ -10424,7 +10424,8 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	observeRateLimits, stopRateLimitFlush := d.startRateLimitFlush(ctx, task.ID, taskLog)
 	execOpts.OnRateLimits = observeRateLimits
 	defer stopRateLimitFlush()
-	result, tools, err := d.executeAndDrain(ctx, backend, prompt, execOpts, taskLog, task.ID, env.CodexHome, &msgSeq)
+	execCtx := withTaskBudgetChatSurface(ctx, task.ChatSessionID != "" && task.IssueID == "")
+	result, tools, err := d.executeAndDrain(execCtx, backend, prompt, execOpts, taskLog, task.ID, env.CodexHome, &msgSeq)
 	if err != nil {
 		return TaskResult{}, err
 	}
@@ -10512,7 +10513,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 			d.reportContextReceipt(receiptCtx, task.ID, retryReceipt, taskLog)
 		}(ctx)
 
-		retryResult, retryTools, retryErr := d.executeAndDrain(ctx, backend, freshPrompt, withPriorTaskUsage(execOpts, firstUsage), taskLog, task.ID, env.CodexHome, &msgSeq)
+		retryResult, retryTools, retryErr := d.executeAndDrain(execCtx, backend, freshPrompt, withPriorTaskUsage(execOpts, firstUsage), taskLog, task.ID, env.CodexHome, &msgSeq)
 		if retryErr != nil {
 			taskLog.Error("fresh session also failed to start; keeping the original poisoned result", "error", retryErr)
 		} else if retryResult.Status != "completed" && retryResult.SessionID == "" {
@@ -10690,7 +10691,11 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		// auto-retry replays the same hole.
 		comment := result.Error
 		if comment == "" {
-			comment = "The run reached its task budget and stopped. Reply on this issue to continue."
+			if task.ChatSessionID != "" && task.IssueID == "" {
+				comment = "The run reached its task budget and stopped. Retry or reply in this conversation to continue."
+			} else {
+				comment = "The run reached its task budget and stopped. Reply on this issue to continue."
+			}
 		}
 		d.postTaskBudgetNote(task, comment, taskLog)
 		return TaskResult{
@@ -11265,6 +11270,8 @@ func (d *Daemon) executeAndDrain(ctx context.Context, backend agent.Backend, pro
 	// budgetStopFired records that the budget, not the user or the watchdog,
 	// ended the run, so the terminal path can say why.
 	budget := newTaskBudget(d.cfg.AgentTaskStepBudget, d.cfg.AgentTaskStallLimit)
+	budget.SetCanSteer(session.Supplement != nil)
+	budget.SetChatSurface(taskBudgetChatSurface(ctx))
 	var budgetStopFired atomic.Bool
 	// lastActivityAt records (as awakeclock nanos) when the drain loop most
 	// recently received a message from the backend. The idle watchdog
@@ -11323,9 +11330,9 @@ func (d *Daemon) executeAndDrain(ctx context.Context, backend agent.Backend, pro
 		go d.runIdleWatchdog(watchdogCtx, idleWindow, d.cfg.AgentToolWatchdog, &lastActivityAt, session.SleepActivity, watchdogToolCount, &idleWatchdogFired, &idleWatchdogThreshold, agentCancel, session.Messages, session.InterruptBackgroundTools, terminalObserved, taskLog)
 	}
 
-	// applyBudget reacts to the tracker: one wrap-up steer, or a hard stop.
-	// Both are best-effort — a provider without steer support just gets the
-	// stop at the budget instead of the warning before it.
+	// applyBudget reacts to the tracker: one wrap-up steer, one loop-recovery
+	// steer (when steering is supported), or a hard stop. Both steers are
+	// best-effort — a provider without steer support goes straight to stop.
 	applyBudget := func(verdict budgetVerdict) {
 		switch verdict {
 		case budgetWrapUp:
@@ -11340,6 +11347,19 @@ func (d *Daemon) executeAndDrain(ctx context.Context, backend agent.Backend, pro
 				defer cancel()
 				if err := session.Supplement(steerCtx, notice); err != nil {
 					taskLog.Debug("task budget wrap-up steer not delivered", "error", err)
+				}
+			}()
+		case budgetLoopNudge:
+			if session.Supplement == nil {
+				return
+			}
+			notice := budget.LoopNudgeNotice()
+			taskLog.Info("task budget detected repeated action; steering agent to change approach", "steps", budget.Steps())
+			go func() {
+				steerCtx, cancel := context.WithTimeout(drainCtx, 30*time.Second)
+				defer cancel()
+				if err := session.Supplement(steerCtx, notice); err != nil {
+					taskLog.Debug("task budget loop-recovery steer not delivered", "error", err)
 				}
 			}()
 		case budgetStop:

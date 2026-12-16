@@ -154,6 +154,7 @@ import type {
   PrioritizeQueuedChatTaskResponse,
   PendingChatTasksResponse,
   HasPendingChatTasksResponse,
+  RetryChatTaskResponse,
   SendChatMessageResponse,
   StartMikaOnboardingResponse,
   CancelTaskResponse,
@@ -364,6 +365,7 @@ import {
   ChatPendingTaskSchema,
   ChatSessionListSchema,
   PrioritizeQueuedChatTaskResponseSchema,
+  RetryChatTaskResponseSchema,
   SendChatMessageResponseSchema,
   StartMikaOnboardingResponseSchema,
   ChildIssuesResponseSchema,
@@ -4965,6 +4967,29 @@ export class ApiClient {
       { endpoint: "POST /api/chat/sessions/:id/messages" },
     );
     if (!response) throw new Error("invalid send chat message response");
+    return response;
+  }
+
+  async retryChatTask(
+    sessionId: string,
+    taskId: string,
+    options?: { fresh?: boolean },
+  ): Promise<RetryChatTaskResponse> {
+    const body: { task_id: string; fresh?: boolean } = { task_id: taskId };
+    if (options?.fresh) {
+      body.fresh = true;
+    }
+    const raw = await this.fetch<unknown>(`/api/chat/sessions/${sessionId}/retry`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    const response = parseWithFallback<RetryChatTaskResponse | null>(
+      raw,
+      RetryChatTaskResponseSchema,
+      null,
+      { endpoint: "POST /api/chat/sessions/:id/retry" },
+    );
+    if (!response) throw new Error("invalid retry chat task response");
     return response;
   }
 

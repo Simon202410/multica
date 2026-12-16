@@ -71,6 +71,7 @@
     "no_response": "本輪已結束，AI 代理沒有返回文字回覆。",
     "failure": {
       "agent_error": "AI 代理執行時出錯，沒能完成回覆。請重試。",
+      "agent_blocked": "AI 代理因重複執行同一操作或達到步驟上限已自動停止。可以點擊重試，或補充說明後繼續。",
       "timeout": "AI 代理處理超時，未能完成。可以重試，或把需求拆得更小一些。",
       "codex_semantic_inactivity": "AI 代理長時間無響應，已停止。請重試。",
       "runtime_offline": "AI 代理當前離線，暫時無法回覆。等它恢復線上後再試。",
@@ -97,6 +98,9 @@
     "tool_result_unnamed": "結果：",
     "process_steps_other": "{{count}} 步",
     "copy_action": "複製",
+    "retry_action": "重試",
+    "retry_failed_toast": "重試失敗，請稍後再試。",
+    "retry_blocked_toast": "你已沒有執行該 AI 代理的權限。",
     "copied_toast": "已複製",
     "copy_failed_toast": "複製失敗",
     "loading_older": "正在載入更早的訊息…",

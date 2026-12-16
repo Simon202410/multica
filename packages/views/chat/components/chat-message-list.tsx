@@ -31,7 +31,9 @@ import {
   ArrowUp,
   ArrowUpRight,
   FileText,
+  Loader2,
   Pencil,
+  RotateCcw,
   RotateCw,
   Search,
   Terminal,
@@ -140,6 +142,10 @@ interface ChatMessageListProps {
    * that reply until chat:quick_actions resolves it.
    */
   quickActionsPendingMessageId?: string | null;
+  /** Retry a failed or cancelled assistant turn by its task id. */
+  onRetryTask?: (taskId: string) => void | Promise<unknown>;
+  /** Disable retry controls when a turn is already running or session is read-only. */
+  retryDisabled?: boolean;
   /** Lets the reader annotate settled assistant replies into the next message. */
   annotations?: Pick<ChatAnnotations, "cardRef" | "captureProps" | "popup" | "revealSourceRef">;
   /** The conversation's wakeups: dividers for wakeup turns, cards under the replies that made them. */
@@ -284,6 +290,8 @@ export function ChatMessageList({
   quickActionsDisabled = false,
   onRegenerateQuickActions,
   quickActionsPendingMessageId = null,
+  onRetryTask,
+  retryDisabled = false,
   annotations,
   wakeups,
 }: ChatMessageListProps) {
@@ -534,6 +542,8 @@ export function ChatMessageList({
               latestAssistantMessageId={latestAssistantMessageId}
               quickActionsPendingMessageId={quickActionsPendingMessageId}
               starterCardsMessageId={starterCardsMessageId}
+              onRetryTask={onRetryTask}
+              retryDisabled={retryDisabled}
               annotatable={!!annotations}
               wakeup={item.kind === "message" && item.message.wakeup_id
                 ? wakeupById.get(item.message.wakeup_id)
@@ -622,6 +632,8 @@ const MessageBubble = memo(function MessageBubble({
   latestAssistantMessageId,
   quickActionsPendingMessageId,
   starterCardsMessageId,
+  onRetryTask,
+  retryDisabled,
   annotatable,
   wakeup,
   createdWakeups,
@@ -636,6 +648,8 @@ const MessageBubble = memo(function MessageBubble({
   latestAssistantMessageId: string | null;
   quickActionsPendingMessageId: string | null;
   starterCardsMessageId: string | null;
+  onRetryTask?: (taskId: string) => void | Promise<unknown>;
+  retryDisabled: boolean;
   annotatable: boolean;
   /** The wakeup behind a wakeup turn's input row. */
   wakeup?: ChatWakeup;
@@ -710,6 +724,8 @@ const MessageBubble = memo(function MessageBubble({
         canRegenerateQuickActions={message.id === latestAssistantMessageId}
         quickActionsPending={quickActionsPendingMessageId === message.id}
         showStarterCards={message.id === starterCardsMessageId}
+        onRetryTask={onRetryTask}
+        retryDisabled={retryDisabled}
         sourceId={annotatable && isAnnotatableChatMessage(message) ? message.id : undefined}
       />
       {createdWakeups && <ChatWakeupCards wakeups={createdWakeups} />}
@@ -746,6 +762,8 @@ function AssistantMessage({
   canRegenerateQuickActions = false,
   quickActionsPending = false,
   showStarterCards = false,
+  onRetryTask,
+  retryDisabled = false,
   sourceId,
 }: {
   taskId: string | null;
@@ -760,6 +778,8 @@ function AssistantMessage({
   quickActionsPending?: boolean;
   /** This turn is Mika's onboarding opening — render starter cards, not chips. */
   showStarterCards?: boolean;
+  onRetryTask?: (taskId: string) => void | Promise<unknown>;
+  retryDisabled?: boolean;
   /** Annotation source id for the settled answer text. */
   sourceId?: string;
 }) {
@@ -797,6 +817,12 @@ function AssistantMessage({
         timeline={timeline}
         elapsedMs={message.elapsed_ms}
         createdAt={message.created_at}
+        onRetry={
+          onRetryTask && taskId && isTaskMessageTaskId(taskId)
+            ? () => onRetryTask(taskId)
+            : undefined
+        }
+        retryDisabled={retryDisabled || isPending}
       />
     );
   }
@@ -1244,17 +1270,34 @@ function FailureBubble({
   timeline,
   elapsedMs,
   createdAt,
+  onRetry,
+  retryDisabled = false,
 }: {
   reason: string;
   rawError: string;
   timeline: ChatTimelineItem[];
   elapsedMs?: number | null;
   createdAt?: string;
+  onRetry?: () => void | Promise<unknown>;
+  retryDisabled?: boolean;
 }) {
   const { t } = useT("chat");
   const locale = useLocale();
   const timeLabel = createdAt ? formatMessageTime(createdAt, locale) : "";
   const [open, setOpen] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+
+  const handleRetry = async () => {
+    if (!onRetry || retrying || retryDisabled) return;
+    setRetrying(true);
+    try {
+      await onRetry();
+    } catch {
+      // Caller owns error toasts so feedback survives unmount.
+    } finally {
+      setRetrying(false);
+    }
+  };
   // Chat gets its own friendly, reassuring copy per failure reason — plain
   // language + a "try again" nudge — instead of the terse developer labels
   // (`failureReasonLabel`) used on the agent-detail / execution-log surfaces.
@@ -1275,6 +1318,7 @@ function FailureBubble({
   // generic copy. The raw error is still one click away under the collapsible.
   const chatFailureCopy: Record<string, string> = {
     agent_error: t(($) => $.message_list.failure.agent_error),
+    agent_blocked: t(($) => $.message_list.failure.agent_blocked),
     timeout: t(($) => $.message_list.failure.timeout),
     codex_semantic_inactivity: t(($) => $.message_list.failure.codex_semantic_inactivity),
     runtime_offline: t(($) => $.message_list.failure.runtime_offline),
@@ -1339,13 +1383,31 @@ function FailureBubble({
         </div>
       </div>
       {timeline.length > 0 && <TimelineView items={timeline} />}
-      {elapsedMs != null || timeLabel ? (
-        elapsedMs != null ? (
-          <ElapsedCaption variant="failed" elapsedMs={elapsedMs} timeLabel={timeLabel || undefined} />
-        ) : (
-          <div className="text-caption text-muted-foreground">{timeLabel}</div>
-        )
-      ) : null}
+      {(elapsedMs != null || timeLabel || onRetry) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {elapsedMs != null ? (
+            <ElapsedCaption variant="failed" elapsedMs={elapsedMs} timeLabel={timeLabel || undefined} />
+          ) : timeLabel ? (
+            <div className="text-caption text-muted-foreground">{timeLabel}</div>
+          ) : null}
+          {onRetry && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={retryDisabled || retrying}
+              onClick={() => void handleRetry()}
+            >
+              {retrying ? (
+                <Loader2 className="size-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              ) : (
+                <RotateCcw className="size-3" aria-hidden="true" />
+              )}
+              {t(($) => $.message_list.retry_action)}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

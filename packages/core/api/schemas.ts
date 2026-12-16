@@ -33,6 +33,7 @@ import type {
   ChatSession,
   ChatWakeup,
   PrioritizeQueuedChatTaskResponse,
+  RetryChatTaskResponse,
   SendChatMessageResponse,
   StartMikaOnboardingResponse,
   Comment,
@@ -2900,6 +2901,13 @@ export const SendChatMessageResponseSchema: z.ZodType<SendChatMessageResponse> =
   queued: z.boolean().optional().catch(undefined),
   created_at: z.string().min(1),
   attachment_ids: z.array(z.string()).nullish().transform((ids) => ids ?? undefined),
+}).loose();
+
+export const RetryChatTaskResponseSchema: z.ZodType<RetryChatTaskResponse> = z.object({
+  task_id: z.string().min(1),
+  status: z.string().default("queued"),
+  queued: z.boolean().catch(false).default(false),
+  created_at: z.string().catch("").default(""),
 }).loose();
 
 // `started` is the only field the flow branches on, and a malformed response

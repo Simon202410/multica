@@ -11,6 +11,7 @@ import { hideQueuedChatMessages } from "@multica/core/chat/pending";
 import { useRegenerateChatQuickActions } from "@multica/core/chat/mutations";
 import { ChatMessageList, ChatMessageSkeleton } from "./chat-message-list";
 import { useChatWakeups } from "./chat-wakeups";
+import { useRetryChatTurn } from "./use-chat-retry";
 
 const CHAT_VIRTUOSO_INITIAL_FIRST_ITEM_INDEX = 1_000_000;
 
@@ -54,6 +55,7 @@ export function ChatWindowMessages({
   }
   const wakeups = useChatWakeups(sessionId);
   const regenerateQuickActions = useRegenerateChatQuickActions();
+  const handleRetryTask = useRetryChatTurn(sessionId);
   const {
     data,
     isLoading,
@@ -114,6 +116,8 @@ export function ChatWindowMessages({
             ? regenerateQuickActions.mutateAsync({ sessionId, messageId: message.id })
             : undefined}
           quickActionsPendingMessageId={quickActionsPendingMessageId}
+          onRetryTask={handleRetryTask}
+          retryDisabled={quickActionsDisabled}
           annotations={annotations}
           wakeups={wakeups}
         />

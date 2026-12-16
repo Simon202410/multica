@@ -1,9 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { useWorkspaceId } from "../hooks";
+import { useCurrentWorkspace } from "../paths/hooks";
 import { chatKeys, sortChatSessions, QUICK_ACTIONS_PENDING_TIMEOUT_MS } from "./queries";
+import { enqueuePendingChatTask } from "./pending";
 import { createLogger } from "../logger";
 import type {
+  ChatPendingTask,
   ChatSession,
   ChatPinnedAgent,
   ChatWakeup,
@@ -501,6 +504,49 @@ export function useDeleteChatSession() {
     onSettled: (_data, _err, sessionId) => {
       logger.debug("deleteChatSession.settled", { sessionId });
       qc.invalidateQueries({ queryKey: chatKeys.sessions(wsId) });
+    },
+  });
+}
+
+/**
+ * Re-run a failed or cancelled chat turn without duplicating the user message.
+ * Seeds the session's pending-task cache immediately on ack so the StatusPill
+ * and live timeline appear without waiting for the task:queued refetch.
+ */
+export function useRetryChatTask() {
+  const qc = useQueryClient();
+  const wsId = useCurrentWorkspace()?.id;
+
+  return useMutation({
+    mutationFn: ({
+      sessionId,
+      taskId,
+      fresh,
+    }: {
+      sessionId: string;
+      taskId: string;
+      fresh?: boolean;
+    }) => api.retryChatTask(sessionId, taskId, fresh ? { fresh: true } : undefined),
+    onSuccess: (res, { sessionId }) => {
+      qc.setQueryData<ChatPendingTask>(chatKeys.pendingTask(sessionId), (old) =>
+        enqueuePendingChatTask(
+          old,
+          {
+            task_id: res.task_id,
+            status: res.status || "queued",
+            created_at: res.created_at || new Date().toISOString(),
+          },
+          res.queued,
+        ),
+      );
+      qc.invalidateQueries({ queryKey: chatKeys.pendingTask(sessionId) });
+      if (wsId) {
+        qc.invalidateQueries({ queryKey: chatKeys.pendingTasks(wsId) });
+        qc.invalidateQueries({ queryKey: chatKeys.pendingTasksHasAny(wsId) });
+      }
+    },
+    onError: (err, { sessionId, taskId }) => {
+      logger.warn("retryChatTask.error", { sessionId, taskId, err });
     },
   });
 }

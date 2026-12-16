@@ -74,6 +74,7 @@
     "no_response": "L'agent a terminé ce tour sans réponse textuelle.",
     "failure": {
       "agent_error": "L'agent a rencontré une erreur et n'a pas pu terminer sa réponse. Veuillez réessayer.",
+      "agent_blocked": "L'agent s'est arrêté pour éviter de répéter la même étape. Vous pouvez réessayer ou envoyer un message de suivi.",
       "timeout": "L'agent a mis trop de temps et s'est arrêté avant de terminer. Réessayez, ou découpez votre demande en étapes plus courtes.",
       "codex_semantic_inactivity": "L'agent est resté inactif et s'est arrêté avant de terminer. Veuillez réessayer.",
       "runtime_offline": "L'agent est actuellement hors ligne et n'a donc pas pu répondre. Veuillez réessayer dès son retour en ligne.",
@@ -102,6 +103,9 @@
     "process_steps_one": "{{count}} étape",
     "process_steps_other": "{{count}} étapes",
     "copy_action": "Copier",
+    "retry_action": "Réessayer",
+    "retry_failed_toast": "Impossible de réessayer ce tour. Veuillez réessayer.",
+    "retry_blocked_toast": "Vous n'avez plus l'autorisation d'exécuter cet agent.",
     "copied_toast": "Copié",
     "copy_failed_toast": "Échec de la copie",
     "loading_older": "Chargement des messages plus anciens…",

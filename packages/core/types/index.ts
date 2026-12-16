@@ -211,6 +211,7 @@ export type {
   PendingChatTaskItem,
   PendingChatTasksResponse,
   HasPendingChatTasksResponse,
+  RetryChatTaskResponse,
   SendChatMessageResponse,
   StartMikaOnboardingResponse,
   CancelledChatMessage,

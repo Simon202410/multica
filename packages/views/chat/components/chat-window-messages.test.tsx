@@ -7,9 +7,13 @@ import type { ChatMessage } from "@multica/core/types";
 import { ChatWindowMessages } from "./chat-window-messages";
 
 const fetchMessages = vi.hoisted(() => vi.fn());
-vi.mock("@multica/core/api", () => ({ api: { listChatMessagesPage: fetchMessages } }));
+vi.mock("@multica/core/api", () => ({
+  api: { listChatMessagesPage: fetchMessages },
+  dispatchReasonCode: () => undefined,
+}));
 vi.mock("@multica/core/chat/mutations", () => ({
   useRegenerateChatQuickActions: () => ({ mutateAsync: vi.fn() }),
+  useRetryChatTask: () => ({ mutateAsync: vi.fn() }),
 }));
 const listProps = vi.hoisted(() => ({
   current: null as null | { revealKey?: string | null; onRevealed?: () => void;

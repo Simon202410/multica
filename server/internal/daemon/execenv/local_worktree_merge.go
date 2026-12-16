@@ -8,10 +8,11 @@ import (
 	"github.com/multica-ai/multica/server/internal/gitbranch"
 )
 
-// AutoMergeTaskBranch merges a finalized task branch into the repository's
-// local main branch. The repository lock covers only this short delivery
-// section, so task execution never holds it while the agent is running.
-func AutoMergeTaskBranch(ctx context.Context, repoPath, source, sourceCommit string) gitbranch.Result {
+// AutoMergeTaskBranch merges a finalized task branch into the branch that was
+// checked out in the local project when the task started. The repository lock
+// covers only this short delivery section, so task execution never holds it
+// while the agent is running.
+func AutoMergeTaskBranch(ctx context.Context, repoPath, source, sourceCommit, target string) gitbranch.Result {
 	root, err := resolveGitRoot(repoPath)
 	if err != nil {
 		return gitbranch.Result{Reason: gitbranch.ReasonPathMissing, Message: err.Error()}
@@ -22,9 +23,12 @@ func AutoMergeTaskBranch(ctx context.Context, repoPath, source, sourceCommit str
 	}
 	defer unlock()
 
-	target, err := autoMergeTarget(root, source)
-	if err != nil {
-		return gitbranch.Result{Reason: gitbranch.ReasonBranchMissing, Message: err.Error()}
+	target = strings.TrimSpace(target)
+	if target == "" {
+		target, err = runGitTrimmed(root, "symbolic-ref", "--short", "HEAD")
+		if err != nil || target == "" {
+			return gitbranch.Result{Reason: gitbranch.ReasonDetachedHead, Message: "the local project is not checked out on a branch"}
+		}
 	}
 	// Only the target branch's checkout matters here. The local_directory may
 	// point at another checkout of the same repository, and its user edits are
@@ -75,11 +79,4 @@ func autoMergeTargetWorktree(repoPath, target string) (string, bool, error) {
 		}
 	}
 	return "", false, nil
-}
-
-func autoMergeTarget(repoPath, source string) (string, error) {
-	if _, err := runGitTrimmed(repoPath, "rev-parse", "--verify", "refs/heads/main"); err == nil && source != "main" {
-		return "main", nil
-	}
-	return "", errors.New("local main branch is unavailable for automatic merge")
 }

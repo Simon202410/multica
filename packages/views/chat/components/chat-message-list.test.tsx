@@ -1387,6 +1387,107 @@ describe("ChatMessageList failure copy (MUL-5370 regression)", () => {
     renderFailure("something_entirely_new");
     expect(await screen.findByText(FALLBACK)).toBeInTheDocument();
   });
+
+  it("renders dedicated copy for agent_blocked instead of generic fallback", async () => {
+    renderFailure("agent_blocked");
+    expect(
+      await screen.findByText(enChat.message_list.failure.agent_blocked),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(FALLBACK)).not.toBeInTheDocument();
+  });
+
+  it("renders a Retry button on failed turns with a task_id and invokes onRetryTask", async () => {
+    const onRetryTask = vi.fn().mockResolvedValue(undefined);
+    const taskId = "019a0000-0000-7000-8000-000000000001";
+    render(
+      <I18nProvider locale="en" resources={TEST_RESOURCES}>
+        <QueryClientProvider client={new QueryClient()}>
+          <ChatMessageList
+            messages={[
+              {
+                id: "m-fail",
+                chat_session_id: "s1",
+                role: "assistant",
+                content: "The run stopped itself",
+                task_id: taskId,
+                created_at: new Date(0).toISOString(),
+                failure_reason: "agent_blocked",
+                elapsed_ms: 107_000,
+              },
+            ]}
+            pendingTask={undefined}
+            availability="online"
+            onRetryTask={onRetryTask}
+          />
+        </QueryClientProvider>
+      </I18nProvider>,
+    );
+
+    const retryBtn = await screen.findByRole("button", {
+      name: enChat.message_list.retry_action,
+    });
+    expect(retryBtn).toBeEnabled();
+    fireEvent.click(retryBtn);
+    await waitFor(() => expect(onRetryTask).toHaveBeenCalledWith(taskId));
+  });
+
+  it("disables the Retry button when retryDisabled is true and hides it without task_id", async () => {
+    const onRetryTask = vi.fn();
+    const { rerender } = render(
+      <I18nProvider locale="en" resources={TEST_RESOURCES}>
+        <QueryClientProvider client={new QueryClient()}>
+          <ChatMessageList
+            messages={[
+              {
+                id: "m-fail",
+                chat_session_id: "s1",
+                role: "assistant",
+                content: "timeout",
+                task_id: "019a0000-0000-7000-8000-000000000002",
+                created_at: new Date(0).toISOString(),
+                failure_reason: "timeout",
+              },
+            ]}
+            pendingTask={undefined}
+            availability="online"
+            onRetryTask={onRetryTask}
+            retryDisabled
+          />
+        </QueryClientProvider>
+      </I18nProvider>,
+    );
+
+    const retryBtn = await screen.findByRole("button", {
+      name: enChat.message_list.retry_action,
+    });
+    expect(retryBtn).toBeDisabled();
+
+    rerender(
+      <I18nProvider locale="en" resources={TEST_RESOURCES}>
+        <QueryClientProvider client={new QueryClient()}>
+          <ChatMessageList
+            messages={[
+              {
+                id: "m-fail-no-task",
+                chat_session_id: "s1",
+                role: "assistant",
+                content: "timeout",
+                task_id: null,
+                created_at: new Date(0).toISOString(),
+                failure_reason: "timeout",
+              },
+            ]}
+            pendingTask={undefined}
+            availability="online"
+            onRetryTask={onRetryTask}
+          />
+        </QueryClientProvider>
+      </I18nProvider>,
+    );
+    expect(
+      screen.queryByRole("button", { name: enChat.message_list.retry_action }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("ChatMessageList onboarding starter cards", () => {

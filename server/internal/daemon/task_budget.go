@@ -73,9 +73,34 @@ const (
 	budgetOK budgetVerdict = iota
 	// budgetWrapUp asks for one wrap-up turn. Delivered at most once.
 	budgetWrapUp
+	// budgetLoopNudge asks the agent to change approach when a repeat loop is
+	// first detected, giving steering-capable backends one chance to recover
+	// before a hard stop.
+	budgetLoopNudge
 	// budgetStop means the run is over: cancel it and explain why.
 	budgetStop
 )
+
+type taskBudgetChatContextKey struct{}
+
+func withTaskBudgetChatSurface(ctx context.Context, isChat bool) context.Context {
+	if !isChat {
+		return ctx
+	}
+	return context.WithValue(ctx, taskBudgetChatContextKey{}, true)
+}
+
+func taskBudgetChatSurface(ctx context.Context) bool {
+	isChat, _ := ctx.Value(taskBudgetChatContextKey{}).(bool)
+	return isChat
+}
+
+// pendingBudgetCall records the call metadata paired with a later Result.
+type pendingBudgetCall struct {
+	tool       string
+	basis      string
+	opaqueEdit bool
+}
 
 // taskBudgetStop records why a run was stopped, for the note the user reads.
 type taskBudgetStop struct {
@@ -93,15 +118,22 @@ type taskBudget struct {
 	stepLimit  int
 	stallLimit int
 	wrapUpAt   int
+	canSteer   bool
+	isChat     bool
 
-	steps     int
-	warned    bool
-	warnSteps int
-	stopped   *taskBudgetStop
+	steps            int
+	warned           bool
+	warnSteps        int
+	loopNudged       bool
+	loopNudgeTool    string
+	loopNudgeRepeats int
+	stopped          *taskBudgetStop
 
-	// pending maps a call id to the digest basis of its call, so the result
-	// can be compared with the result of an identical call.
-	pending map[string]string
+	// pending maps a call id to its call metadata, so the result can be
+	// compared with the result of an identical call.
+	pending map[string]pendingBudgetCall
+	// unnamedPending is a bounded FIFO fallback for providers that omit CallID.
+	unnamedPending []pendingBudgetCall
 	// recentDigests holds the digests of the last few (call, output) pairs;
 	// repeats is how many of them match the newest one.
 	recentDigests [][sha256.Size]byte
@@ -113,7 +145,7 @@ func newTaskBudget(stepLimit, stallLimit int) *taskBudget {
 	if stepLimit <= 0 && stallLimit <= 0 {
 		return nil
 	}
-	b := &taskBudget{stepLimit: stepLimit, stallLimit: stallLimit, pending: map[string]string{}}
+	b := &taskBudget{stepLimit: stepLimit, stallLimit: stallLimit, pending: map[string]pendingBudgetCall{}}
 	if stepLimit > 0 {
 		b.wrapUpAt = stepLimit * 2 / taskBudgetWrapUpRatio
 		if b.wrapUpAt < 1 {
@@ -121,6 +153,29 @@ func newTaskBudget(stepLimit, stallLimit int) *taskBudget {
 		}
 	}
 	return b
+}
+
+// SetCanSteer records whether the active backend supports mid-run steering via
+// session.Supplement. When true, loop detection steers the agent once before
+// hard-stopping the run.
+func (b *taskBudget) SetCanSteer(canSteer bool) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.canSteer = canSteer
+	b.mu.Unlock()
+}
+
+// SetChatSurface adjusts budget notices for direct chat turns (as opposed to
+// issue runs that reply via `multica issue comment add`).
+func (b *taskBudget) SetChatSurface(isChat bool) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.isChat = isChat
+	b.mu.Unlock()
 }
 
 // Call records a tool call and reports whether the budget has something to say
@@ -136,11 +191,21 @@ func (b *taskBudget) Call(callID, tool string, input map[string]any) budgetVerdi
 	}
 	b.steps++
 	b.recent = appendRecentStep(b.recent, describeBudgetCall(tool, input))
+	entry := pendingBudgetCall{
+		tool:       tool,
+		basis:      digestBasis(tool, input),
+		opaqueEdit: isOpaqueFileEditCall(tool, input),
+	}
 	if callID != "" {
 		if len(b.pending) >= taskBudgetPendingCalls {
-			b.pending = map[string]string{}
+			b.pending = map[string]pendingBudgetCall{}
 		}
-		b.pending[callID] = digestBasis(tool, input)
+		b.pending[callID] = entry
+	} else {
+		if len(b.unnamedPending) >= taskBudgetPendingCalls {
+			b.unnamedPending = b.unnamedPending[len(b.unnamedPending)-taskBudgetPendingCalls+1:]
+		}
+		b.unnamedPending = append(b.unnamedPending, entry)
 	}
 	if b.stepLimit > 0 && b.steps >= b.stepLimit {
 		b.stopped = &taskBudgetStop{
@@ -161,7 +226,7 @@ func (b *taskBudget) Call(callID, tool string, input map[string]any) budgetVerdi
 }
 
 // Result records a tool result and reports whether the same call has now
-// returned the same output often enough to call the run a loop.
+// returned the same output often enough to nudge or stop the run.
 func (b *taskBudget) Result(callID, tool, output string) budgetVerdict {
 	if b == nil {
 		return budgetOK
@@ -171,9 +236,24 @@ func (b *taskBudget) Result(callID, tool, output string) budgetVerdict {
 	if b.stopped != nil || b.stallLimit <= 0 {
 		return budgetOK
 	}
-	basis := b.pending[callID]
-	delete(b.pending, callID)
-	digest := digestResult(basis, tool, output)
+	entry, ok := b.popPendingLocked(callID, tool)
+	if !ok {
+		// Without the originating call arguments, unrelated calls cannot be
+		// distinguished from a repeat loop.
+		return budgetOK
+	}
+	if entry.opaqueEdit && !looksLikeToolError(output) {
+		// Some providers (e.g. Antigravity stream-json) only expose the file
+		// path on edit_file calls and emit a uniform success output. Sequential
+		// successful edits to different regions of the same file are normal
+		// progress, not a loop.
+		return budgetOK
+	}
+	resolvedTool := tool
+	if resolvedTool == "" {
+		resolvedTool = entry.tool
+	}
+	digest := digestResult(entry.basis, resolvedTool, output)
 	b.recentDigests = append(b.recentDigests, digest)
 	if len(b.recentDigests) > taskBudgetDigestWindow {
 		b.recentDigests = b.recentDigests[len(b.recentDigests)-taskBudgetDigestWindow:]
@@ -185,17 +265,42 @@ func (b *taskBudget) Result(callID, tool, output string) budgetVerdict {
 		}
 	}
 	if b.repeats >= b.stallLimit {
+		if b.canSteer && !b.loopNudged {
+			b.loopNudged = true
+			b.loopNudgeTool = resolvedTool
+			b.loopNudgeRepeats = b.repeats
+			b.recentDigests = nil
+			b.repeats = 0
+			return budgetLoopNudge
+		}
 		b.stopped = &taskBudgetStop{
 			kind:    "repeat",
 			steps:   b.steps,
 			limit:   b.stepLimit,
 			repeats: b.repeats,
-			tool:    tool,
+			tool:    resolvedTool,
 			recent:  append([]string(nil), b.recent...),
 		}
 		return budgetStop
 	}
 	return budgetOK
+}
+
+func (b *taskBudget) popPendingLocked(callID, tool string) (pendingBudgetCall, bool) {
+	if callID != "" {
+		entry, ok := b.pending[callID]
+		if ok {
+			delete(b.pending, callID)
+		}
+		return entry, ok
+	}
+	for i, entry := range b.unnamedPending {
+		if tool == "" || entry.tool == tool {
+			b.unnamedPending = append(b.unnamedPending[:i], b.unnamedPending[i+1:]...)
+			return entry, true
+		}
+	}
+	return pendingBudgetCall{}, false
 }
 
 // Steps reports how many tool calls the run has made.
@@ -216,13 +321,21 @@ func (b *taskBudget) WrapUpNotice() string {
 		return ""
 	}
 	b.mu.Lock()
-	steps, limit := b.steps, b.stepLimit
+	steps, limit, isChat := b.steps, b.stepLimit, b.isChat
 	if b.warnSteps > 0 {
 		// Quote the count the nudge was raised at, not whatever the run has
 		// reached by the time it is delivered.
 		steps = b.warnSteps
 	}
 	b.mu.Unlock()
+	if isChat {
+		return fmt.Sprintf(
+			"Budget check: this run has used %d of its %d tool calls. Stop exploring now. "+
+				"Finish only the step you are on, then reply directly with where the work stands — what changed, what is verified, what is still blocking you — "+
+				"and end the run. Do not start any new investigation, environment setup, or verification attempt.",
+			steps, limit,
+		)
+	}
 	return fmt.Sprintf(
 		"Budget check: this run has used %d of its %d tool calls. Stop exploring now. "+
 			"Finish only the step you are on, then write up where the work stands — what changed, what is verified, what is still blocking you — "+
@@ -231,15 +344,35 @@ func (b *taskBudget) WrapUpNotice() string {
 	)
 }
 
-// Note is the issue comment that explains a stopped run. It is written to be
-// read on its own: the run's transcript may be long, and the user needs to know
-// what to do next without reading it.
+// LoopNudgeNotice is the mid-run steer sent when a repeated call is first
+// detected, giving the agent one chance to break out of the loop on its own.
+func (b *taskBudget) LoopNudgeNotice() string {
+	if b == nil {
+		return ""
+	}
+	b.mu.Lock()
+	tool, repeats := b.loopNudgeTool, b.loopNudgeRepeats
+	b.mu.Unlock()
+	if tool == "" {
+		tool = "tool"
+	}
+	return fmt.Sprintf(
+		"Loop check: `%s` returned the same result %d times within the last %d steps. "+
+			"Do not repeat the same call again. Inspect the current file/state or error output, change your approach, "+
+			"or wrap up and clearly explain what is blocking you.",
+		tool, repeats, taskBudgetDigestWindow,
+	)
+}
+
+// Note is the explanation for a stopped run. It is written to be read on its
+// own: the run's transcript may be long, and the user needs to know what to do
+// next without reading it.
 func (b *taskBudget) Note() string {
 	if b == nil {
 		return ""
 	}
 	b.mu.Lock()
-	stop := b.stopped
+	stop, isChat := b.stopped, b.isChat
 	b.mu.Unlock()
 	if stop == nil {
 		return ""
@@ -261,9 +394,15 @@ func (b *taskBudget) Note() string {
 		}
 		sb.WriteString("\n")
 	}
-	sb.WriteString("Nothing was discarded — the working tree and the session are intact. " +
-		"Reply on this issue to continue, or split the remaining work into a smaller task; " +
-		"if the run was rebuilding something (a simulator, a build, a login), say what the environment should already provide so the next run does not repeat it.")
+	if isChat {
+		sb.WriteString("Nothing was discarded — the working tree and the session are intact. " +
+			"Retry or reply in this conversation to continue, or split the remaining work into a smaller request; " +
+			"if the run was rebuilding something (a simulator, a build, a login), say what the environment should already provide so the next run does not repeat it.")
+	} else {
+		sb.WriteString("Nothing was discarded — the working tree and the session are intact. " +
+			"Reply on this issue to continue, or split the remaining work into a smaller task; " +
+			"if the run was rebuilding something (a simulator, a build, a login), say what the environment should already provide so the next run does not repeat it.")
+	}
 	return sb.String()
 }
 
@@ -324,6 +463,61 @@ func digestResult(basis, tool, output string) [sha256.Size]byte {
 		output = output[:taskBudgetDigestBytes]
 	}
 	return sha256.Sum256([]byte(basis + "\x00" + tool + "\x00" + output))
+}
+
+// isOpaqueFileEditCall reports whether a file-editing tool call omitted its
+// edit payload (exposing only a path or nothing at all). Providers like
+// Antigravity stream-json emit `edit_file` with only `Path`, so sequential
+// edits to different sections of the same file share an identical input map.
+func isOpaqueFileEditCall(tool string, input map[string]any) bool {
+	switch strings.ToLower(strings.TrimSpace(tool)) {
+	case "edit_file", "edit", "write_file", "write", "write_to_file",
+		"replace_file_content", "multi_replace_file_content",
+		"patch_apply", "apply_patch",
+		"str_replace_editor", "str_replace_based_edit_tool",
+		"notebook_edit", "notebookedit":
+	default:
+		return false
+	}
+	for k, v := range input {
+		if v == nil {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(k)) {
+		case "old_string", "new_string", "target", "replacement",
+			"targetcontent", "replacementcontent", "replacementchunks",
+			"edits", "content", "codecontent", "patch", "diff", "changes",
+			"old_str", "new_str", "insert_line", "startline", "endline",
+			"start_line", "end_line", "file_text", "new_source", "command":
+			return false
+		}
+	}
+	return true
+}
+
+// looksLikeToolError heuristically identifies error-shaped tool outputs so
+// repeated failed opaque edits (e.g. "Tool error: target not found") still
+// feed the loop detector while successful opaque edits do not.
+func looksLikeToolError(output string) bool {
+	trimmed := strings.ToLower(strings.TrimSpace(output))
+	if trimmed == "" {
+		return false
+	}
+	for _, prefix := range []string{"tool error:", "error:", "failed:", "fatal:", "exception:"} {
+		if strings.HasPrefix(trimmed, prefix) {
+			return true
+		}
+	}
+	for _, token := range []string{
+		"not found", "no match", "does not exist", "permission denied",
+		"failed to", "cannot edit", "could not", "multiple matches",
+		"syntax error", "invalid argument",
+	} {
+		if strings.Contains(trimmed, token) {
+			return true
+		}
+	}
+	return false
 }
 
 func appendRecentStep(recent []string, step string) []string {

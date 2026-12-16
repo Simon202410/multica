@@ -10,7 +10,7 @@ import (
 
 func TestAutoMergeTaskBranch(t *testing.T) {
 	repo := t.TempDir()
-	gitTestCommand(t, repo, "init", "-b", "main")
+	gitTestCommand(t, repo, "init", "-b", "c-main")
 	gitTestCommand(t, repo, "config", "user.name", "Test User")
 	gitTestCommand(t, repo, "config", "user.email", "test@example.com")
 	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("before\n"), 0o644); err != nil {
@@ -43,7 +43,10 @@ func TestAutoMergeTaskBranch(t *testing.T) {
 	if outcome.Branch == "" || outcome.Commit == "" {
 		t.Fatalf("outcome = %+v, want branch and commit", outcome)
 	}
-	result := AutoMergeTaskBranch(context.Background(), repo, outcome.Branch, outcome.Commit)
+	if worktree.MergeTarget != "c-main" {
+		t.Fatalf("merge target = %q, want c-main", worktree.MergeTarget)
+	}
+	result := AutoMergeTaskBranch(context.Background(), repo, outcome.Branch, outcome.Commit, worktree.MergeTarget)
 	if !result.OK {
 		t.Fatalf("auto merge failed: %+v", result)
 	}
@@ -84,7 +87,7 @@ func TestAutoMergeTaskBranchHoldsWhenMainIsDirty(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result := AutoMergeTaskBranch(context.Background(), repo, outcome.Branch, outcome.Commit)
+	result := AutoMergeTaskBranch(context.Background(), repo, outcome.Branch, outcome.Commit, worktree.MergeTarget)
 	if result.OK || result.Reason != "untracked_conflict" {
 		t.Fatalf("result = %+v, want the dirty main checkout to hold the merge", result)
 	}
@@ -125,10 +128,10 @@ func TestAutoMergeTaskBranchReportsConflict(t *testing.T) {
 
 	_, first := prepare("task-first")
 	_, second := prepare("task-second")
-	if result := AutoMergeTaskBranch(context.Background(), repo, first.Branch, first.Commit); !result.OK {
+	if result := AutoMergeTaskBranch(context.Background(), repo, first.Branch, first.Commit, "main"); !result.OK {
 		t.Fatalf("first merge = %+v", result)
 	}
-	result := AutoMergeTaskBranch(context.Background(), repo, second.Branch, second.Commit)
+	result := AutoMergeTaskBranch(context.Background(), repo, second.Branch, second.Commit, "main")
 	if result.OK || result.Reason != "conflict" {
 		t.Fatalf("second merge = %+v, want a conflict", result)
 	}

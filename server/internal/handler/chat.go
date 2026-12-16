@@ -1194,6 +1194,101 @@ func (h *Handler) SendChatMessage(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type RetryChatTaskRequest struct {
+	TaskID string `json:"task_id"`
+	Fresh  bool   `json:"fresh,omitempty"`
+}
+
+type RetryChatTaskResponse struct {
+	TaskID    string `json:"task_id"`
+	Status    string `json:"status"`
+	Queued    bool   `json:"queued"`
+	CreatedAt string `json:"created_at"`
+}
+
+// RetryChatTask re-enqueues a failed or cancelled chat turn without duplicating
+// the user's message.
+func (h *Handler) RetryChatTask(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requireUserID(w, r)
+	if !ok {
+		return
+	}
+	workspaceID := ctxWorkspaceID(r.Context())
+	sessionID := chi.URLParam(r, "sessionId")
+
+	var req RetryChatTaskRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	sourceTaskID, ok := parseUUIDOrBadRequest(w, req.TaskID, "task_id")
+	if !ok {
+		return
+	}
+
+	session, ok := h.gatePublicChatSessionForUser(w, r, userID, workspaceID, sessionID)
+	if !ok {
+		return
+	}
+	if session.Status == "archived" {
+		writeError(w, http.StatusConflict, "chat session is archived")
+		return
+	}
+
+	agent, err := h.Queries.GetAgent(r.Context(), session.AgentID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load chat agent")
+		return
+	}
+	if agent.ArchivedAt.Valid {
+		writeError(w, http.StatusConflict, "chat agent is archived")
+		return
+	}
+	if verdict, err := service.AgentReadiness(r.Context(), h.runtimeLookup(obsmetrics.RuntimeLookupSourceChat), agent); err == nil && verdict.Blocked() {
+		h.writeDispatchBlocked(w, http.StatusConflict, verdict.Reason)
+		return
+	}
+
+	actorType, actorID := h.resolveActor(r, userID, workspaceID)
+	if !h.canInvokeAgent(r.Context(), agent, actorType, actorID, h.invokeOriginatorFromRequest(r, actorType, actorID), workspaceID) {
+		h.writeDispatchBlocked(w, http.StatusForbidden, ReasonInvocationNotAllowed)
+		return
+	}
+
+	actorUUID, ok := parseUUIDOrBadRequest(w, userID, "user_id")
+	if !ok {
+		return
+	}
+	retried, err := h.TaskService.RetryChatTask(r.Context(), session, agent, sourceTaskID, actorUUID, req.Fresh)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrChatSessionNotFound):
+			writeError(w, http.StatusNotFound, "chat session not found")
+		case errors.Is(err, service.ErrChatRetryTaskNotFound):
+			writeError(w, http.StatusNotFound, "chat task not found")
+		case errors.Is(err, service.ErrChatRetryTaskNotRetryable):
+			writeError(w, http.StatusConflict, "chat task cannot be retried")
+		case errors.Is(err, service.ErrChatSessionArchived):
+			writeError(w, http.StatusConflict, "chat session is archived")
+		case errors.Is(err, service.ErrChatTaskAgentArchived):
+			writeError(w, http.StatusConflict, "chat agent is archived")
+		case errors.Is(err, service.ErrChatTaskAgentNoRuntime):
+			writeError(w, http.StatusConflict, "chat agent has no runtime")
+		default:
+			slog.Warn("retry chat task failed", append(logger.RequestAttrs(r), "error", err)...)
+			writeError(w, http.StatusInternalServerError, "failed to retry chat task")
+		}
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, RetryChatTaskResponse{
+		TaskID:    uuidToString(retried.Task.ID),
+		Status:    retried.Task.Status,
+		Queued:    retried.Queued,
+		CreatedAt: timestampToString(retried.Task.CreatedAt),
+	})
+}
+
 func shouldGenerateFirstMessageTitle(hadUserMessage bool, currentTitle, initializedTitle string, channelBacked, channelSourceKnown bool) bool {
 	if hadUserMessage || currentTitle == "" || !channelSourceKnown {
 		return false

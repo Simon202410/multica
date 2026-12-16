@@ -74,6 +74,7 @@
     "no_response": "O agente concluiu este turno sem uma resposta em texto.",
     "failure": {
       "agent_error": "O agente encontrou um erro e não conseguiu concluir a resposta. Tente novamente.",
+      "agent_blocked": "O agente parou para evitar repetir a mesma etapa. Você pode tentar novamente ou enviar uma mensagem de acompanhamento.",
       "timeout": "O agente demorou demais e parou antes de terminar. Tente novamente ou divida seu pedido em etapas menores.",
       "codex_semantic_inactivity": "O agente ficou inativo e parou antes de terminar. Tente novamente.",
       "runtime_offline": "O agente está offline no momento, então não conseguiu responder. Tente novamente quando ele voltar a ficar online.",
@@ -102,6 +103,9 @@
     "process_steps_one": "{{count}} etapa",
     "process_steps_other": "{{count}} etapas",
     "copy_action": "Copiar",
+    "retry_action": "Tentar novamente",
+    "retry_failed_toast": "Não foi possível tentar novamente. Tente de novo.",
+    "retry_blocked_toast": "Você não tem mais permissão para executar este agente.",
     "copied_toast": "Copiado",
     "copy_failed_toast": "Falha ao copiar",
     "loading_older": "Carregando mensagens anteriores...",

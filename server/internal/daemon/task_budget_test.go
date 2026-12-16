@@ -255,3 +255,151 @@ func TestExecuteAndDrainLeavesRunsUnderBudgetAlone(t *testing.T) {
 		t.Fatalf("tools = %d, want 5", tools)
 	}
 }
+
+// Antigravity stream-json emits edit_file with only file_path (omitting the
+// target/replacement body) and a uniform success output. Sequential edits to
+// different regions of the same file must never be stopped as a loop.
+func TestTaskBudgetOpaqueSuccessfulFileEditsDoNotTripLoop(t *testing.T) {
+	t.Parallel()
+	budget := newTaskBudget(100, 3)
+	for i := 0; i < 6; i++ {
+		id := fmt.Sprintf("agy-step-%d", i)
+		budget.Call(id, "edit_file", map[string]any{"file_path": "/workspace/HooDay/Views/HomeView.swift"})
+		if v := budget.Result(id, "edit_file", "Successfully edited file"); v != budgetOK {
+			t.Fatalf("edit %d verdict = %v, want budgetOK", i, v)
+		}
+	}
+	if note := budget.Note(); note != "" {
+		t.Fatalf("unexpected stop note: %q", note)
+	}
+}
+
+// Repeated error outputs on an opaque edit_file ARE a genuine stall and still
+// trigger loop detection.
+func TestTaskBudgetOpaqueFailingFileEditsStillTripLoop(t *testing.T) {
+	t.Parallel()
+	budget := newTaskBudget(100, 3)
+	var last budgetVerdict
+	for i := 0; i < 3; i++ {
+		id := fmt.Sprintf("agy-step-%d", i)
+		budget.Call(id, "edit_file", map[string]any{"file_path": "/workspace/HomeView.swift"})
+		last = budget.Result(id, "edit_file", "Tool error: target not found")
+	}
+	if last != budgetStop {
+		t.Fatalf("verdict = %v, want budgetStop on repeated edit errors", last)
+	}
+}
+
+// When edit_file includes distinguishing edit arguments, distinct edits pass
+// while genuinely identical repeats still trigger loop detection.
+func TestTaskBudgetDetailedFileEditsDistinguishChangesFromLoops(t *testing.T) {
+	t.Parallel()
+	budget := newTaskBudget(100, 3)
+	for i := 0; i < 5; i++ {
+		id := fmt.Sprintf("edit-%d", i)
+		budget.Call(id, "edit_file", map[string]any{
+			"file_path":  "/workspace/HomeView.swift",
+			"old_string": fmt.Sprintf("line %d", i),
+			"new_string": fmt.Sprintf("updated %d", i),
+		})
+		if v := budget.Result(id, "edit_file", "ok"); v != budgetOK {
+			t.Fatalf("distinct edit %d verdict = %v, want budgetOK", i, v)
+		}
+	}
+	var last budgetVerdict
+	for i := 0; i < 3; i++ {
+		id := fmt.Sprintf("dup-%d", i)
+		budget.Call(id, "edit_file", map[string]any{
+			"file_path":  "/workspace/HomeView.swift",
+			"old_string": "same",
+			"new_string": "same",
+		})
+		last = budget.Result(id, "edit_file", "ok")
+	}
+	if last != budgetStop {
+		t.Fatalf("identical detailed edit verdict = %v, want budgetStop", last)
+	}
+}
+
+// Steering-capable runs receive one mid-run loop-recovery nudge and a fresh
+// digest window before hard-stopping.
+func TestTaskBudgetLoopNudgeBeforeHardStopWhenSteerable(t *testing.T) {
+	t.Parallel()
+	budget := newTaskBudget(100, 3)
+	budget.SetCanSteer(true)
+
+	emit := func(i int, cmd, output string) budgetVerdict {
+		id := fmt.Sprintf("call-%d", i)
+		budget.Call(id, "run_command", map[string]any{"command": cmd})
+		return budget.Result(id, "run_command", output)
+	}
+
+	if v := emit(1, "xcodebuild", "error: build failed"); v != budgetOK {
+		t.Fatalf("call 1 = %v", v)
+	}
+	if v := emit(2, "xcodebuild", "error: build failed"); v != budgetOK {
+		t.Fatalf("call 2 = %v", v)
+	}
+	if v := emit(3, "xcodebuild", "error: build failed"); v != budgetLoopNudge {
+		t.Fatalf("call 3 = %v, want budgetLoopNudge", v)
+	}
+	if notice := budget.LoopNudgeNotice(); !strings.Contains(notice, "run_command") {
+		t.Fatalf("loop nudge notice = %q", notice)
+	}
+	// Changing approach after the nudge keeps the run alive.
+	if v := emit(4, "swift test", "passed"); v != budgetOK {
+		t.Fatalf("call 4 = %v, want budgetOK", v)
+	}
+	// Repeating the same dead end 3 more times after the nudge stops the run.
+	if v := emit(5, "xcodebuild", "error: build failed"); v != budgetOK {
+		t.Fatalf("call 5 = %v", v)
+	}
+	if v := emit(6, "xcodebuild", "error: build failed"); v != budgetOK {
+		t.Fatalf("call 6 = %v", v)
+	}
+	if v := emit(7, "xcodebuild", "error: build failed"); v != budgetStop {
+		t.Fatalf("call 7 = %v, want budgetStop after second loop", v)
+	}
+}
+
+// Providers that omit CallID must still distinguish different tool calls
+// instead of collapsing every call onto an empty basis.
+func TestTaskBudgetEmptyCallIDPreservesDistinctInputs(t *testing.T) {
+	t.Parallel()
+	budget := newTaskBudget(100, 3)
+	for i := 0; i < 5; i++ {
+		budget.Call("", "run_command", map[string]any{"command": fmt.Sprintf("step %d", i)})
+		if v := budget.Result("", "run_command", ""); v != budgetOK {
+			t.Fatalf("step %d verdict = %v, want budgetOK", i, v)
+		}
+	}
+	// Orphan result without a matching call must not trigger a loop either.
+	for i := 0; i < 4; i++ {
+		if v := budget.Result("orphan", "run_command", ""); v != budgetOK {
+			t.Fatalf("orphan %d verdict = %v, want budgetOK", i, v)
+		}
+	}
+}
+
+func TestTaskBudgetChatSurfaceWording(t *testing.T) {
+	t.Parallel()
+	budget := newTaskBudget(3, 3)
+	budget.SetChatSurface(true)
+	budget.Call("c1", "run_command", map[string]any{"command": "ls"})
+	if v := budget.Call("c2", "run_command", map[string]any{"command": "pwd"}); v != budgetWrapUp {
+		t.Fatalf("verdict = %v, want budgetWrapUp", v)
+	}
+	if notice := budget.WrapUpNotice(); strings.Contains(notice, "issue comment") {
+		t.Fatalf("chat wrap-up notice should not mention issue comment: %q", notice)
+	}
+	if v := budget.Call("c3", "run_command", map[string]any{"command": "whoami"}); v != budgetStop {
+		t.Fatalf("verdict = %v, want budgetStop", v)
+	}
+	note := budget.Note()
+	if strings.Contains(note, "Reply on this issue") {
+		t.Fatalf("chat stop note should not say Reply on this issue: %q", note)
+	}
+	if !strings.Contains(note, "Retry or reply in this conversation") {
+		t.Fatalf("chat stop note = %q", note)
+	}
+}

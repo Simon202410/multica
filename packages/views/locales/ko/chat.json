@@ -71,6 +71,7 @@
     "no_response": "에이전트가 텍스트 답변 없이 이 턴을 마쳤습니다.",
     "failure": {
       "agent_error": "에이전트에 오류가 발생하여 답변을 완료하지 못했습니다. 다시 시도해 주세요.",
+      "agent_blocked": "같은 작업을 반복하거나 단계 한도에 도달해 에이전트가 자동으로 멈췄습니다. 다시 시도하거나 추가 안내를 보내 계속할 수 있습니다.",
       "timeout": "시간이 너무 오래 걸려 완료 전에 중단되었습니다. 다시 시도하거나 요청을 더 작게 나눠 보세요.",
       "codex_semantic_inactivity": "에이전트가 응답하지 않아 완료 전에 중단되었습니다. 다시 시도해 주세요.",
       "runtime_offline": "에이전트가 현재 오프라인 상태여서 답변할 수 없습니다. 다시 온라인이 되면 시도해 주세요.",
@@ -97,6 +98,9 @@
     "tool_result_unnamed": "결과: ",
     "process_steps_other": "단계 {{count}}개",
     "copy_action": "복사",
+    "retry_action": "다시 시도",
+    "retry_failed_toast": "다시 시도하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    "retry_blocked_toast": "이 에이전트를 실행할 권한이 더 이상 없습니다.",
     "copied_toast": "복사했습니다",
     "copy_failed_toast": "복사 실패",
     "loading_older": "이전 메시지를 불러오는 중…",
