@@ -17,16 +17,17 @@ export function AgentModelBadge({
 }) {
   const { colorScheme } = useColorScheme();
   const theme = colorScheme === "dark" ? THEME.dark : THEME.light;
-  const diameter = Math.max(9, Math.round(size * 0.56));
-  const offset = Math.round(size * 0.1);
+  const diameter = Math.max(8, Math.round(size * 0.48));
+  const offsetX = Math.round(size * 0.02);
+  const offsetY = Math.round(size * 0.08);
 
   return (
     <View
       pointerEvents="none"
       style={{
         position: "absolute",
-        left: -offset,
-        bottom: -offset,
+        left: -offsetX,
+        bottom: -offsetY,
         width: diameter,
         height: diameter,
         borderRadius: diameter / 2,

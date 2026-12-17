@@ -119,15 +119,15 @@ function ActorAvatar({
         aria-hidden="true"
         className="pointer-events-none absolute inline-flex items-center justify-center rounded-full bg-background text-foreground ring-1 ring-border"
         style={{
-          width: scaled(0.56),
-          height: scaled(0.56),
-          left: scaled(-0.1),
-          bottom: scaled(-0.1),
+          width: scaled(0.48),
+          height: scaled(0.48),
+          left: scaled(-0.02),
+          bottom: scaled(-0.08),
         }}
       >
         <span
           className="inline-flex items-center justify-center"
-          style={{ width: scaled(0.34), height: scaled(0.34) }}
+          style={{ width: scaled(0.3), height: scaled(0.3) }}
         >
           {badge}
         </span>
