@@ -1054,24 +1054,27 @@ const InboxRow = memo(function InboxRow({
       )}
     </AnimatePresence>
   );
-  // Leads the row like a Pinned or tree issue row. Display only: the link
-  // covers the row, and the hover card already names the status.
+  // Group status inside the identifier badge when the row has an issue
+  // identifier, matching `SidebarIssueRow` and `PinnedSection`. Otherwise
+  // lead the row with the status icon.
+  const statusInIdentifierGroup = Boolean(item.issue_identifier && status);
   const statusIcon = status && (
-    <span data-inbox-status={status} aria-hidden className={cn("flex shrink-0", !compact && "mt-[3px]")}>
+    <span data-inbox-status={status} aria-hidden className={cn("flex shrink-0", !compact && !statusInIdentifierGroup && "mt-[3px]")}>
       <StatusIcon
         status={status}
         category={categoryOf(status)}
         color={colorOf(status)}
         icon={iconOf(status)}
-        className="size-3.5"
+        className={statusInIdentifierGroup ? "size-3" : "size-3.5"}
       />
     </span>
   );
   const statusText = status && <span className="sr-only">, {statusLabelOf(status)}</span>;
   const titleText = (
-    <>
+    <span className="flex min-w-0 flex-1 items-center gap-1">
       {item.issue_identifier && (
         <span className={ISSUE_IDENTIFIER_GROUP_CLASS}>
+          {statusInIdentifierGroup && statusIcon}
           <span className={ISSUE_IDENTIFIER_TEXT_CLASS}>{item.issue_identifier}</span>
         </span>
       )}
@@ -1087,7 +1090,7 @@ const InboxRow = memo(function InboxRow({
       >
         {titleTextValue}
       </ShimmerText>
-    </>
+    </span>
   );
 
   const rowChildren = (
@@ -1129,11 +1132,13 @@ const InboxRow = memo(function InboxRow({
             agents && !(compact && unread) && "pr-2",
           )}
         >
-          {statusIcon ||
+          {(!statusInIdentifierGroup && statusIcon) ||
             (compact ? (
-              <span title={typeLabels[item.type]} className="flex shrink-0 items-center">
-                <Icon aria-hidden className="size-4" />
-              </span>
+              !statusInIdentifierGroup && (
+                <span title={typeLabels[item.type]} className="flex shrink-0 items-center">
+                  <Icon aria-hidden className="size-4" />
+                </span>
+              )
             ) : (
               <span className="mt-0.5 flex shrink-0">
                 <InboxActorAvatar item={item} size="xs" />
@@ -1148,7 +1153,7 @@ const InboxRow = memo(function InboxRow({
             onNavigateInPlace={land}
             className={cn(
               ISSUE_ROW_LINK_CLASS,
-              compact ? "gap-2.5" : "flex-col items-stretch gap-0",
+              !compact && "flex-col items-stretch gap-0",
               // Room for the snooze button beside the archive one.
               item.issue_id && !settled && "group-focus-within/inbox:pr-5 group-hover/inbox:pr-5",
               snoozeOpen && "pr-5",
@@ -1183,8 +1188,8 @@ const InboxRow = memo(function InboxRow({
                 </span>
                 <span className="mt-0.5 flex min-w-0 items-center gap-2 text-caption leading-4 text-muted-foreground">
                   <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                    {/* The status took the avatar's column; it stays with the name. */}
-                    {statusIcon && <InboxActorAvatar item={item} size="xs" />}
+                    {/* The status took the avatar's column when it wasn't inside the identifier badge. */}
+                    {!statusInIdentifierGroup && statusIcon && <InboxActorAvatar item={item} size="xs" />}
                     <span className="min-w-0 flex-1 truncate">
                       {kept ? (
                         kept
@@ -1436,6 +1441,7 @@ function SnoozedSectionRow({
   const unsnoozeLabel = t(($) => $.snooze.unsnooze);
   const isPresent = useIsPresent();
   const reduceMotion = useReducedMotion();
+  const statusInIdentifierGroup = Boolean(entry.issue_identifier && status);
   return (
     <motion.li
       data-inbox-snoozed-row={isPresent ? "" : undefined}
@@ -1452,32 +1458,45 @@ function SnoozedSectionRow({
       className={cn("group/inbox relative", !isPresent && "pointer-events-none")}
     >
       <div {...panelRowAnchor(active)} className={cn(PANEL_ROW_CLASS, panelRowStateClass(active), "relative")}>
-        <span aria-hidden className="flex size-3.5 shrink-0">
-          {status && (
-            <StatusIcon
-              status={status}
-              category={categoryOf(status)}
-              color={colorOf(status)}
-              icon={iconOf(status)}
-              className="size-3.5"
-            />
-          )}
-        </span>
+        {!statusInIdentifierGroup && (
+          <span aria-hidden className="flex size-3.5 shrink-0">
+            {status && (
+              <StatusIcon
+                status={status}
+                category={categoryOf(status)}
+                color={colorOf(status)}
+                icon={iconOf(status)}
+                className="size-3.5"
+              />
+            )}
+          </span>
+        )}
         <AppLink
           href={inboxTabHref(p, "snoozed", entry.issue_id)}
           newTabTitle={displayTitle}
           data-issue-id={entry.issue_id}
           draggable={false}
           aria-current={active ? "page" : undefined}
-          className={cn(ISSUE_ROW_LINK_CLASS, "gap-2.5 group-focus-within/inbox:pr-5 group-hover/inbox:pr-5")}
+          className={cn(ISSUE_ROW_LINK_CLASS, "group-focus-within/inbox:pr-5 group-hover/inbox:pr-5")}
         >
-          <span className="min-w-0 flex-1 truncate">
+          <span className="flex min-w-0 flex-1 items-center gap-1">
             {entry.issue_identifier && (
               <span className={ISSUE_IDENTIFIER_GROUP_CLASS}>
+                {status && (
+                  <span aria-hidden className="flex shrink-0">
+                    <StatusIcon
+                      status={status}
+                      category={categoryOf(status)}
+                      color={colorOf(status)}
+                      icon={iconOf(status)}
+                      className="size-3"
+                    />
+                  </span>
+                )}
                 <span className={ISSUE_IDENTIFIER_TEXT_CLASS}>{entry.issue_identifier}</span>
               </span>
             )}
-            <span className="ml-1.5">{titleText}</span>
+            <span className="min-w-0 flex-1 truncate">{titleText}</span>
           </span>
           <span
             title={t(($) => $.snooze.back_at, { time: backAt })}

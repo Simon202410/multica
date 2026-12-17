@@ -165,6 +165,18 @@ func mergeRefIntoHead(ctx context.Context, repoPath, ref, branch, target, commit
 		return failure(ReasonGitError, err.Error())
 	}
 
+	// Self-heal stale unmerged index entries left by an earlier failed stash pop
+	// (when no real merge/rebase/cherry-pick is in progress). Without this, git
+	// refuses every subsequent merge with "you have unmerged files".
+	if staleUnmerged, err := unmergedPaths(ctx, repoPath); err == nil && len(staleUnmerged) > 0 && !activeSequencer(ctx, repoPath) {
+		if _, resetErr := gitQuery(ctx, repoPath, "reset", "--mixed", "HEAD"); resetErr == nil {
+			stashArgs := append([]string{"stash", "push", "--include-untracked", "--message", "multica: auto-saved unresolved working tree", "--"}, staleUnmerged...)
+			if _, stashErr := gitQuery(ctx, repoPath, stashArgs...); stashErr != nil {
+				_, _ = gitQuery(ctx, repoPath, "stash", "push", "--include-untracked", "--message", "multica: auto-saved unresolved working tree")
+			}
+		}
+	}
+
 	// Fast-forward when history allows (the common case, and no merge commit to
 	// explain); a real merge otherwise, so the result is one reviewable commit
 	// instead of an interleaved history. Both carry the member's uncommitted work
@@ -212,9 +224,11 @@ func mergeRefIntoHead(ctx context.Context, repoPath, ref, branch, target, commit
 
 	// A merge that succeeded can still have left the member's own edits
 	// conflicted, because git replays the autostash on top of the result. The
-	// branch is in, so this is not a failure — but calling it a clean success
-	// would leave someone staring at conflict markers they never asked for.
+	// branch is in, so this is not a failure — clear the unmerged markers on the
+	// conflicted paths back to clean HEAD while keeping the autostash safely in
+	// refs/stash so the working tree never stays poisoned with UU entries.
 	if files, err := unmergedPaths(ctx, repoPath); err == nil && len(files) > 0 {
+		clearConflictedPathsToHead(ctx, repoPath, files)
 		return Result{
 			OK:      true,
 			Reason:  ReasonMergedStashConflict,
@@ -446,6 +460,54 @@ func rollBack(ctx context.Context, repoPath, before string, mergeErr error) Resu
 		return Result{Reason: ReasonConflict, Message: firstLines(mergeErr.Error(), 20) + note, Paths: conflicts}
 	}
 	return failure(ReasonGitError, firstLines(mergeErr.Error(), 3)+note)
+}
+
+// activeSequencer reports whether a manual merge, rebase, cherry-pick, or
+// revert is currently in progress.
+func activeSequencer(ctx context.Context, repoPath string) bool {
+	for _, ref := range []string{"MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"} {
+		if _, err := gitQuery(ctx, repoPath, "rev-parse", "--verify", "--quiet", ref); err == nil {
+			return true
+		}
+	}
+	for _, dir := range []string{"rebase-merge", "rebase-apply"} {
+		out, err := gitQuery(ctx, repoPath, "rev-parse", "--git-path", dir)
+		if err != nil {
+			continue
+		}
+		path := strings.TrimSpace(out)
+		if path == "" {
+			continue
+		}
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(repoPath, path)
+		}
+		if _, statErr := os.Stat(path); statErr == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// clearConflictedPathsToHead resets only the conflicted paths back to clean
+// HEAD so unmerged index entries and conflict markers are never left behind in
+// the working tree (the conflicting edits remain safely stored in git stash).
+func clearConflictedPathsToHead(ctx context.Context, repoPath string, files []string) {
+	if len(files) == 0 {
+		return
+	}
+	_, _ = gitQuery(ctx, repoPath, append([]string{"reset", "--"}, files...)...)
+	var tracked []string
+	for _, path := range files {
+		if _, err := gitQuery(ctx, repoPath, "cat-file", "-e", "HEAD:"+path); err == nil {
+			tracked = append(tracked, path)
+		} else {
+			_ = os.Remove(filepath.Join(repoPath, filepath.FromSlash(path)))
+		}
+	}
+	if len(tracked) > 0 {
+		_, _ = gitQuery(ctx, repoPath, append([]string{"checkout", "HEAD", "--"}, tracked...)...)
+	}
 }
 
 // mergeInProgress reports whether git has a merge to finish or abort.

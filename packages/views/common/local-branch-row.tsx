@@ -152,6 +152,7 @@ export function LocalBranchRow({
   agentName,
   askingAgent = false,
   onAskAgent,
+  allowCreateTask = true,
 }: {
   projectId?: string | null;
   /** The folder holding the branch, as this computer sees it. */
@@ -167,6 +168,11 @@ export function LocalBranchRow({
   agentName?: string;
   askingAgent?: boolean;
   onAskAgent?: (target: string, diagnostics: string) => void;
+  /**
+   * Whether to fall back to creating a standalone issue when no owning issue or
+   * conversation handler (`onAskAgent`) is available.
+   */
+  allowCreateTask?: boolean;
 }) {
   const { t } = useT("projects");
   const [open, setOpen] = useState(false);
@@ -323,26 +329,15 @@ export function LocalBranchRow({
 
       {failure && (
         <div className="flex flex-col gap-1 pl-[22px]">
-          <BranchMergeFailure result={failure} projectId={projectId} agentId={delivered.agent_id} />
-          {/* Git could not finish this one. Whoever is assigned can: the work is
-              ordinary conflict resolution, and it happens in their own run. */}
-          {onAskAgent && agentName && branch.target && (
-            <Button
-              size="xs"
-              variant="ghost"
-              onClick={() => onAskAgent(failure.target, mergeDiagnostics(failure))}
-              disabled={askingAgent}
-              aria-busy={askingAgent || undefined}
-              className="-ml-1.5 h-6 justify-start self-start px-1.5 text-micro text-muted-foreground hover:text-foreground"
-            >
-              {askingAgent ? (
-                <Spinner className="size-3" aria-hidden="true" />
-              ) : (
-                <Bot aria-hidden="true" className="size-3" />
-              )}
-              {t(($) => $.resources.branches_ask_agent, { name: agentName })}
-            </Button>
-          )}
+          <BranchMergeFailure
+            result={failure}
+            projectId={projectId}
+            agentId={delivered.agent_id}
+            agentName={agentName}
+            askingAgent={askingAgent}
+            onAskAgent={branch.target ? onAskAgent : undefined}
+            allowCreateTask={allowCreateTask}
+          />
         </div>
       )}
     </div>
@@ -353,10 +348,22 @@ export function LocalBranchRow({
  * Why a merge did not happen, in words the member can act on, with git's own
  * lines under it when they add something the sentence cannot.
  */
-export function BranchMergeFailure({ result, projectId, agentId }: {
+export function BranchMergeFailure({
+  result,
+  projectId,
+  agentId,
+  agentName,
+  askingAgent = false,
+  onAskAgent,
+  allowCreateTask = true,
+}: {
   result: FailedMerge;
   projectId?: string | null;
   agentId?: string | null;
+  agentName?: string;
+  askingAgent?: boolean;
+  onAskAgent?: (target: string, diagnostics: string) => void;
+  allowCreateTask?: boolean;
 }) {
   const { t } = useT("projects");
   const text = (() => {
@@ -415,7 +422,23 @@ export function BranchMergeFailure({ result, projectId, agentId }: {
           {detail}
         </pre>
       )}
-      {(result.reason === "conflict" || result.reason === "untracked_conflict" || result.reason === "working_tree_conflict") && (
+      {onAskAgent && agentName ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          className="mt-1 self-start"
+          onClick={() => onAskAgent(result.target, mergeDiagnostics(result))}
+          disabled={askingAgent}
+          aria-busy={askingAgent || undefined}
+        >
+          {askingAgent ? (
+            <Spinner className="size-3" aria-hidden="true" />
+          ) : (
+            <Bot aria-hidden="true" />
+          )}
+          {t(($) => $.resources.branches_ask_agent, { name: agentName })}
+        </Button>
+      ) : allowCreateTask && (result.reason === "conflict" || result.reason === "untracked_conflict" || result.reason === "working_tree_conflict") ? (
         <Button size="sm" variant="secondary" className="mt-1 self-start" onClick={() => {
           const diagnostics = mergeDiagnostics(result);
           const fence = "~".repeat(Math.max(3, ...(diagnostics.match(/~+/g) ?? []).map((run) => run.length + 1)));
@@ -430,7 +453,7 @@ export function BranchMergeFailure({ result, projectId, agentId }: {
         }}>
           <Bot aria-hidden="true" />{t(($) => $.resources.branch_conflict_task)}
         </Button>
-      )}
+      ) : null}
     </div>
   );
 }

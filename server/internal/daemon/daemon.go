@@ -34,6 +34,7 @@ import (
 	"github.com/multica-ai/multica/server/internal/daemon/execenv"
 	"github.com/multica-ai/multica/server/internal/daemon/localenv"
 	"github.com/multica-ai/multica/server/internal/daemon/repocache"
+	"github.com/multica-ai/multica/server/internal/gitbranch"
 	"github.com/multica-ai/multica/server/internal/selfexec"
 	"github.com/multica-ai/multica/server/internal/util"
 	"github.com/multica-ai/multica/server/pkg/agent"
@@ -554,10 +555,10 @@ type repoCacheBackend interface {
 
 // Daemon is the local agent runtime that polls for and executes tasks.
 type Daemon struct {
-	cfg        Config
-	client     *Client
-	repoCache  repoCacheBackend
-	skillCache *SkillBundleCache
+	cfg              Config
+	client           *Client
+	repoCache        repoCacheBackend
+	skillCache       *SkillBundleCache
 	warmPool         *agent.WarmSessionPool
 	larkCLIInstaller *larkCLIInstaller
 	logger           *slog.Logger
@@ -9630,16 +9631,25 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 			if finalizeErr == nil && env.LocalWorktree.AutoMerge && taskResult.Status == "completed" && outcome.Branch != "" {
 				target := env.LocalWorktree.MergeTarget
 				merge := execenv.AutoMergeTaskBranch(ctx, localAssignment.AbsPath, outcome.Branch, outcome.Commit, target)
+				targetLabel := target
+				if targetLabel == "" {
+					targetLabel = "current branch"
+				}
+				// The agent's run succeeded and Finalize already committed and
+				// preserved outcome.Branch safely. Never downgrade a completed run
+				// into a local_directory_error failure just because automatic merge
+				// had to hold or keep conflicting local WIP in git stash: the
+				// working tree stays clean and the branch remains available in the
+				// issue's Branches section for one-click merge or agent resolution.
 				if !merge.OK {
-					targetLabel := target
-					if targetLabel == "" {
-						targetLabel = "current branch"
-					}
-					taskResult.Status = "blocked"
-					taskResult.Comment = fmt.Sprintf("automatic merge into %s failed (%s): %s; branch %s was preserved for review and manual merge", targetLabel, merge.Reason, merge.Message, outcome.Branch)
-					taskResult.FailureReason = "local_directory_error"
+					taskLog.Warn("local_directory: automatic merge held; branch preserved for manual merge",
+						"branch", outcome.Branch, "target", targetLabel, "reason", merge.Reason, "message", merge.Message, "paths", merge.Paths)
+				} else if merge.Reason == gitbranch.ReasonMergedStashConflict {
+					taskLog.Warn("local_directory: task branch automatically merged; conflicting local edits preserved in git stash",
+						"branch", outcome.Branch, "target", targetLabel, "commit", merge.Commit, "paths", merge.Paths)
 				} else {
-					taskLog.Info("local_directory: task branch automatically merged", "branch", outcome.Branch, "target", target, "commit", outcome.Commit)
+					taskLog.Info("local_directory: task branch automatically merged",
+						"branch", outcome.Branch, "target", targetLabel, "commit", merge.Commit)
 				}
 			}
 			if finalizeErr == nil {

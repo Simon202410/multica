@@ -2,20 +2,22 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { MERGED_BRANCH_LOOKUP_MAX, mergedPullRequestBranchesOptions } from "@multica/core/github";
 import { projectResourcesOptions, projectResourceBranchIssuesOptions } from "@multica/core/projects";
 import { useLocalDaemonStatus } from "../../platform/use-local-daemon-status";
 import { useWorkspaceId } from "@multica/core/hooks";
-import { useCreateComment } from "@multica/core/issues/mutations";
 import { issueTasksOptions } from "@multica/core/issues/queries";
 import type { AgentTask, MergedPullRequestBranch } from "@multica/core/types";
 import { useT } from "../../i18n";
 import { canInspectLocalBranches, listLocalBranches } from "../../platform/local-branches";
 import { LocalBranchRow, type LocalBranchRowBranch } from "../../common/local-branch-row";
-import { escapeMarkdownLabel } from "../../editor/utils/escape-markdown-label";
+import {
+  resolveBranchAgent,
+  useAskAgentOnIssue,
+  type BranchConflictAgent,
+} from "../../common/branch-conflict-handoff";
 import { useActorName } from "@multica/core/workspace/hooks";
-import { RefreshCw } from "@multica/ui/icons";
+import { GitBranch, RefreshCw, Upload } from "@multica/ui/icons";
 import { IconButton } from "@multica/ui/components/common/icon-button";
 import { cn } from "@multica/ui/lib/utils";
 import { IssueSidebarCollapsible, IssueSidebarSectionHeader } from "./issue-sidebar-section";
@@ -26,6 +28,7 @@ export interface IssueDeliveredBranch {
   /** The folder the branch lives in — a path on the machine that ran the task. */
   path: string;
   deliveredAt: string;
+  agentId?: string;
 }
 
 /**
@@ -49,7 +52,12 @@ export function deliveredBranches(
     // The same branch can be delivered more than once; the row is one per
     // branch, dated by the last run that landed on it.
     if (!existing || task.created_at > existing.deliveredAt) {
-      byBranch.set(key, { branch, path, deliveredAt: task.created_at });
+      byBranch.set(key, {
+        branch,
+        path,
+        deliveredAt: task.created_at,
+        agentId: task.agent_id?.trim() || undefined,
+      });
     }
   }
   return [...byBranch.values()].sort((a, b) => (a.deliveredAt < b.deliveredAt ? 1 : -1));
@@ -86,16 +94,24 @@ export function IssueBranchesSection({
   const wsId = useWorkspaceId();
   const qc = useQueryClient();
   const { getActorName } = useActorName();
-  const createComment = useCreateComment(issueId);
+  const { askAgent, askingBranch } = useAskAgentOnIssue(issueId);
   const [open, setOpen] = useState(true);
-  const [asking, setAsking] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const { data: tasks } = useQuery(issueTasksOptions(issueId));
   const rows = useMemo(() => deliveredBranches(tasks), [tasks]);
   const { daemonId } = useLocalDaemonStatus();
   const resources = useQuery({ ...projectResourcesOptions(wsId, projectId ?? ""), enabled: !!projectId && rows.length > 0 && canInspectLocalBranches() });
   const folder = resources.data?.find((resource) => resource.resource_type === "local_directory" && "daemon_id" in resource.resource_ref && resource.resource_ref.daemon_id === daemonId);
-  const folderPath = folder && "local_path" in folder.resource_ref ? folder.resource_ref.local_path : undefined;
+  const folderPath =
+    folder && "local_path" in folder.resource_ref && typeof folder.resource_ref.local_path === "string"
+      ? folder.resource_ref.local_path
+      : undefined;
+  const localBranches = useQuery({
+    queryKey: ["local-branches", folderPath],
+    queryFn: () => listLocalBranches(folderPath!),
+    enabled: !!folderPath && canInspectLocalBranches(),
+    staleTime: 30_000,
+  });
   const deliveries = useQuery({ ...projectResourceBranchIssuesOptions(wsId, projectId ?? "", folder?.id ?? ""), enabled: !!folder });
   // Work can land upstream before anyone merges locally; the merged PR is the
   // only thing that says so, and it is one name lookup for the whole section.
@@ -124,15 +140,16 @@ export function IssueBranchesSection({
   const shown = resultTaskId ? rows.filter((row) => resultTask && row.branch === resultTask.branch_name && row.path === (resultTask.durable_work_dir || resultTask.work_dir) && row.deliveredAt === resultTask.created_at) : rows;
   if (!shown.length) return null;
 
+  const localForShown = localBranches.data?.ok
+    ? localBranches.data.branches.filter((branch) => shown.some((row) => row.branch === branch.branch))
+    : [];
+  const pendingCount = localForShown.filter((branch) => branch.state === "pending").length;
+  const currentBranches = [...new Set(localForShown.map((branch) => branch.target).filter(Boolean))];
+  const hasUnpushed = localForShown.some((branch) => branch.push_targets?.some((target) => !target.pushed));
+  const hasPushed = localForShown.some((branch) => branch.push_targets?.some((target) => target.pushed));
+
   // One folder needs no label; several do, or the branches blur together.
   const showFolder = new Set(rows.map((row) => row.path)).size > 1;
-
-  // Resolving a merge is work for whoever is assigned; a human assignee or an
-  // unassigned issue has nobody to ask, so the offer stays hidden.
-  const agent =
-    assigneeId && (assigneeType === "agent" || assigneeType === "squad")
-      ? { type: assigneeType, id: assigneeId, name: getActorName(assigneeType, assigneeId) }
-      : null;
 
   const refresh = async () => {
     setRefreshing(true);
@@ -146,39 +163,31 @@ export function IssueBranchesSection({
     }
   };
 
-  const askAgent = (branch: string, target: string, diagnostics: string) => {
-    if (!agent || asking) return;
-    setAsking(branch);
-    const mention = `[@${escapeMarkdownLabel(agent.name)}](mention://${agent.type}/${agent.id})`;
-    createComment.mutate(
-      {
-        content: `${mention}
-${t(($) => $.detail.branches_agent_instruction, { branch, target })}
-
-${diagnostics}`,
-      },
-      {
-        onSuccess: () => {
-          toast.success(t(($) => $.detail.branches_agent_asked, { name: agent.name }));
-        },
-        onError: (error) => {
-          toast.error(t(($) => $.detail.branches_agent_ask_failed), {
-            description: error instanceof Error ? error.message : undefined,
-          });
-        },
-        onSettled: () => setAsking(null),
-      },
-    );
-  };
-
   return (
     <div>
       <IssueSidebarSectionHeader
-        title={t(($) => $.detail.section_branches)}
+        title={t(($) => $.detail.section_git_management)}
         open={open}
         onOpenChange={setOpen}
         count={shown.length}
         countWhenOpen
+        status={(
+          <div className="flex min-w-0 items-center gap-2 text-micro text-muted-foreground" title={t(($) => $.detail.git_management_status)}>
+            {pendingCount > 0 && <span className="text-warning">{t(($) => $.detail.git_pending_count, { count: pendingCount })}</span>}
+            {currentBranches.length > 0 && (
+              <span className="inline-flex min-w-0 items-center gap-1">
+                <GitBranch className="size-3 shrink-0" aria-hidden="true" />
+                <span className="max-w-24 truncate font-mono">{currentBranches.join(", ")}</span>
+              </span>
+            )}
+            {(hasUnpushed || hasPushed) && (
+              <span className={hasUnpushed ? "inline-flex items-center gap-1 text-warning" : "inline-flex items-center gap-1 text-success"}>
+                <Upload className="size-3 shrink-0" aria-hidden="true" />
+                {hasUnpushed ? t(($) => $.detail.git_unpushed) : t(($) => $.detail.git_pushed)}
+              </span>
+            )}
+          </div>
+        )}
         actions={
           <IconButton
             label={t(($) => $.detail.branches_refresh)}
@@ -215,11 +224,13 @@ ${diagnostics}`,
                 row={row}
                 upstream={upstreamMerged?.[row.branch]}
                 onMerged={() => qc.invalidateQueries({ queryKey: ["local-branches", row.path] })}
-                agentName={agent?.name}
-                askingAgent={asking === row.branch}
+                assigneeType={assigneeType}
+                assigneeId={assigneeId}
+                getActorName={getActorName}
+                askingAgent={askingBranch === row.branch}
                 issueId={issueId}
                 resultTaskId={resultTaskId}
-                onAskAgent={agent ? (target, diagnostics) => askAgent(row.branch, target, diagnostics) : undefined}
+                onAskAgent={(resolvedAgent, target, diagnostics) => askAgent(resolvedAgent, row.branch, target, diagnostics)}
               />
             </li>
           ))}
@@ -239,7 +250,9 @@ function IssueBranchRow({
   row,
   upstream,
   onMerged,
-  agentName,
+  assigneeType,
+  assigneeId,
+  getActorName,
   askingAgent,
   onAskAgent,
 }: {
@@ -252,10 +265,11 @@ function IssueBranchRow({
   onComplete?: () => void;
   upstream?: MergedPullRequestBranch;
   onMerged: () => void;
-  /** Who would resolve a merge this computer cannot finish, when anyone can. */
-  agentName?: string;
+  assigneeType?: string | null;
+  assigneeId?: string | null;
+  getActorName: (type: string, id: string) => string;
   askingAgent?: boolean;
-  onAskAgent?: (target: string, diagnostics: string) => void;
+  onAskAgent: (agent: BranchConflictAgent, target: string, diagnostics: string) => void;
 }) {
   const wsId = useWorkspaceId();
   const { t } = useT("projects");
@@ -275,6 +289,13 @@ function IssueBranchRow({
     staleTime: 30_000,
   });
 
+  const resolvedAgent = resolveBranchAgent(
+    { type: assigneeType, id: assigneeId },
+    branch?.agent_id ?? row.agentId,
+    undefined,
+    getActorName,
+  );
+
   return (
     <LocalBranchRow
       projectId={projectId}
@@ -285,9 +306,10 @@ function IssueBranchRow({
       branch={branch ?? { branch: row.branch }}
       upstream={upstream}
       onMerged={onMerged}
-      agentName={agentName}
+      agentName={resolvedAgent?.name}
       askingAgent={askingAgent}
-      onAskAgent={onAskAgent}
+      onAskAgent={resolvedAgent ? (target, diagnostics) => onAskAgent(resolvedAgent, target, diagnostics) : undefined}
+      allowCreateTask={false}
     />
   );
 }

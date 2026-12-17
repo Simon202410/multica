@@ -14,10 +14,11 @@ import { BranchPushControl } from "./branch-push-control";
 import { ActorAvatar } from "./actor-avatar";
 import { BranchTargetMenu, useBranchTarget } from "./local-branch-target";
 import { BranchMergeFailure, useLocalBranchActions } from "./local-branch-row";
+import { resolveBranchAgent, useAskAgentOnIssue } from "./branch-conflict-handoff";
 
 const fileStatusLetters: Record<string, string> = { added: "A", modified: "M", deleted: "D", renamed: "R" };
 
-type BranchIssue = Pick<ProjectBranchIssue, "assignee_type" | "assignee_id" | "title" | "status">;
+type BranchIssue = Pick<ProjectBranchIssue, "id" | "assignee_type" | "assignee_id" | "title" | "status">;
 
 export function cardPushTarget(row: LocalBranch, selected: string) {
   const targets = row.push_targets ?? [];
@@ -48,6 +49,16 @@ export function ProjectBranchCard({ projectId, branch: delivered, path, issues, 
   const inProgress = issues.some((issue) => issue.status === "in_progress");
   const mergeDisabled = inProgress || checkingIssues || choice.waiting;
   const { merge, merging, failure, copyMerge } = useLocalBranchActions(path, branch, onMerged, undefined, mergeDisabled);
+  const primaryIssue = issues.find((item) => item.id === delivered.conversation_id) ?? issues[0];
+  const { askAgent, askingBranch } = useAskAgentOnIssue(primaryIssue?.id);
+  const conflictAgent = primaryIssue
+    ? resolveBranchAgent(
+        { type: primaryIssue.assignee_type, id: primaryIssue.assignee_id },
+        delivered.agent_id,
+        issues.map((item) => ({ type: item.assignee_type, id: item.assignee_id })),
+        getActorName,
+      )
+    : null;
   const pushTargets = delivered.push_targets ?? [];
   const destination = branch.state === "merged" && cardPushTarget(delivered, choice.selected);
   const target = choice.selected || (destination && destination.branch) || branch.merged_into || branch.target;
@@ -131,7 +142,21 @@ export function ProjectBranchCard({ projectId, branch: delivered, path, issues, 
             <dd><time dateTime={date} title={new Date(date).toLocaleString(locale)}>{timeAgo(date)}</time></dd>
           </div>}
         </dl>}
-        {failure && <BranchMergeFailure result={failure} projectId={projectId} agentId={delivered.agent_id} />}
+        {failure && (
+          <BranchMergeFailure
+            result={failure}
+            projectId={projectId}
+            agentId={delivered.agent_id}
+            agentName={conflictAgent?.name}
+            askingAgent={askingBranch === branch.branch}
+            onAskAgent={
+              conflictAgent
+                ? (targetBranch, diagnostics) => askAgent(conflictAgent, branch.branch, targetBranch, diagnostics)
+                : undefined
+            }
+            allowCreateTask={!primaryIssue}
+          />
+        )}
       </div>
       {(children || count > 0) && <div className="space-y-1 px-4 py-2">
         {children}

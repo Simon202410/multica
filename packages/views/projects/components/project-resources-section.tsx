@@ -30,8 +30,10 @@ import {
   mergedPullRequestBranchesOptions,
   splitGithubUrlRef,
 } from "@multica/core/github";
-import { canInspectLocalBranches, listLocalBranches } from "../../platform/local-branches";
+import { canInspectLocalBranches, listLocalBranches, type LocalBranch } from "../../platform/local-branches";
 import { LocalBranchRow } from "../../common/local-branch-row";
+import { resolveBranchAgent, useAskAgentOnIssue } from "../../common/branch-conflict-handoff";
+import { useActorName } from "@multica/core/workspace/hooks";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { useCurrentWorkspace } from "@multica/core/paths";
 import type {
@@ -39,6 +41,8 @@ import type {
   GithubRepoResourceRef,
   LocalDirectoryExecutionMode,
   LocalDirectoryResourceRef,
+  MergedPullRequestBranch,
+  ProjectBranchIssue,
   ProjectResource,
 } from "@multica/core/types";
 import {
@@ -1358,10 +1362,11 @@ function BranchStatusChip({
         <ul className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
           {visible.map((branch) => (
             <li key={branch.branch}>
-              <LocalBranchRow
+              <FolderBranchPopoverRow
                 projectId={projectId}
                 path={path}
                 branch={branch}
+                deliveries={deliveries.data}
                 mergeDisabled={deliveries.isPending || activeBranches.has(branch.branch)}
                 mergeHint={activeBranches.has(branch.branch) ? t(($) => $.resources.branch_task_in_progress) : undefined}
                 upstream={upstreamMerged?.[branch.branch]}
@@ -1378,6 +1383,59 @@ function BranchStatusChip({
         )}
       </PopoverContent>
     </Popover>
+  );
+}
+
+function FolderBranchPopoverRow({
+  projectId,
+  path,
+  branch,
+  deliveries,
+  mergeDisabled,
+  mergeHint,
+  upstream,
+  onMerged,
+}: {
+  projectId: string;
+  path: string;
+  branch: LocalBranch;
+  deliveries?: readonly ProjectBranchIssue[];
+  mergeDisabled: boolean;
+  mergeHint?: string;
+  upstream?: MergedPullRequestBranch;
+  onMerged: () => void;
+}) {
+  const { getActorName } = useActorName();
+  const linked = deliveries?.filter((item) => item.branch === branch.branch) ?? [];
+  const primaryIssue = linked.find((item) => item.id === branch.conversation_id) ?? linked[0];
+  const { askAgent, askingBranch } = useAskAgentOnIssue(primaryIssue?.id);
+  const conflictAgent = primaryIssue
+    ? resolveBranchAgent(
+        { type: primaryIssue.assignee_type, id: primaryIssue.assignee_id },
+        branch.agent_id,
+        linked.map((item) => ({ type: item.assignee_type, id: item.assignee_id })),
+        getActorName,
+      )
+    : null;
+
+  return (
+    <LocalBranchRow
+      projectId={projectId}
+      path={path}
+      branch={branch}
+      mergeDisabled={mergeDisabled}
+      mergeHint={mergeHint}
+      upstream={upstream}
+      onMerged={onMerged}
+      agentName={conflictAgent?.name}
+      askingAgent={askingBranch === branch.branch}
+      onAskAgent={
+        conflictAgent
+          ? (targetBranch, diagnostics) => askAgent(conflictAgent, branch.branch, targetBranch, diagnostics)
+          : undefined
+      }
+      allowCreateTask={!primaryIssue}
+    />
   );
 }
 

@@ -15,6 +15,14 @@ import (
 // checked out in the local project when the task started. The repository lock
 // covers only this short delivery section, so task execution never holds it
 // while the agent is running.
+//
+// All commit merging and dirty-baseline stripping happen inside an isolated
+// temporary worktree first so the user's live checkout is never touched unless
+// a clean merged tip exists. When landing onto the user's checkout, only
+// overlapping local edits are temporarily stashed, stale unmerged index entries
+// left by earlier failed stash pops are self-healed, and a stash-restore
+// conflict never leaves UU entries or conflict markers behind in the working
+// tree (the user's conflicting edits stay safely preserved in git stash).
 func AutoMergeTaskBranch(ctx context.Context, repoPath, source, sourceCommit, target string) gitbranch.Result {
 	root, err := resolveGitRoot(repoPath)
 	if err != nil {
@@ -60,62 +68,437 @@ func AutoMergeTaskBranch(ctx context.Context, repoPath, source, sourceCommit, ta
 	if len(agentCommits) == 0 {
 		return gitbranch.Result{OK: true, Reason: gitbranch.ReasonAlreadyMerged, Commit: targetCommit}
 	}
-	agentFiles, err := autoMergeChangedFiles(root, mergeBase, sourceCommit, hasDirtyBaseline, agentCommits)
-	if err != nil {
-		return gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: err.Error()}
+
+	// Step 1: Produce a clean merged tip in isolation (never touching the user's
+	// checked-out working tree). When the task started from a dirty checkout,
+	// this always strips the daemon baseline commit before landing.
+	mergedTip, alreadyMerged, prepFailure := prepareCleanMergedTip(
+		root, target, targetCommit, mergeBase, source, sourceCommit, hasDirtyBaseline, agentCommits,
+	)
+	if prepFailure != nil {
+		return *prepFailure
+	}
+	if alreadyMerged {
+		if hasDirtyBaseline {
+			if _, err := runGit(root, "update-ref", "refs/heads/"+source, targetCommit, sourceCommit); err == nil {
+				refreshBranchRecordCheckpoint(root, source, targetCommit)
+			}
+		}
+		return gitbranch.Result{OK: true, Reason: gitbranch.ReasonAlreadyMerged, Commit: targetCommit}
 	}
 
-	// Only the target branch's checkout matters here. Unrelated dirty or
-	// untracked files in the user's checkout should not block automatic merge;
-	// hold only when the working copy has unresolved conflicts or uncommitted
-	// edits overlapping the files this task actually changed.
+	// Step 2: Land the clean fast-forward descendant onto the target branch
+	// without ever leaving unmerged index entries or conflict markers behind.
+	result := landMergedTipOntoTarget(ctx, root, target, targetCommit, mergedTip)
+	if !result.OK {
+		return result
+	}
+	if hasDirtyBaseline && mergedTip != sourceCommit {
+		if _, err := runGit(root, "update-ref", "refs/heads/"+source, mergedTip, sourceCommit); err == nil {
+			refreshBranchRecordCheckpoint(root, source, mergedTip)
+		}
+	}
+	return result
+}
+
+func prepareCleanMergedTip(
+	root, target, targetCommit, mergeBase, source, sourceCommit string,
+	hasDirtyBaseline bool,
+	agentCommits []string,
+) (mergedTip string, alreadyMerged bool, failure *gitbranch.Result) {
+	if hasDirtyBaseline {
+		return replayAgentCommitsOntoTarget(root, target, targetCommit, mergeBase, source, agentCommits)
+	}
+	// Fast-forward when history allows: sourceCommit already descends from targetCommit.
+	if _, err := runGit(root, "merge-base", "--is-ancestor", targetCommit, sourceCommit); err == nil {
+		if _, diffErr := runGit(root, "diff", "--quiet", targetCommit, sourceCommit); diffErr == nil {
+			return targetCommit, true, nil
+		}
+		return sourceCommit, false, nil
+	}
+
+	tmpParent, err := os.MkdirTemp("", "multica-automerge-")
+	if err != nil {
+		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: err.Error()}
+		return "", false, &res
+	}
+	defer os.RemoveAll(tmpParent)
+
+	tmpWorktree := filepath.Join(tmpParent, "wt")
+	if out, err := runGit(root, "worktree", "add", "--detach", tmpWorktree, targetCommit); err != nil {
+		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("create temporary merge worktree: %s: %v", strings.TrimSpace(out), err)}
+		return "", false, &res
+	}
+	removed := false
+	defer func() {
+		if !removed {
+			_ = removeLocalWorktreeDir(root, tmpWorktree, nil)
+		}
+	}()
+
+	identity := commitIdentityArgs(root)
+	args := append(append([]string(nil), identity...), "merge", "--no-edit", sourceCommit)
+	if out, err := runGit(tmpWorktree, args...); err != nil {
+		conflicts, _ := unmergedPaths(tmpWorktree)
+		_, _ = runGit(tmpWorktree, "merge", "--abort")
+		if len(conflicts) > 0 {
+			res := gitbranch.Result{Reason: gitbranch.ReasonConflict, Message: strings.TrimSpace(out), Paths: conflicts}
+			return "", false, &res
+		}
+		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("merge %s into %s: %s", source, target, strings.TrimSpace(out))}
+		return "", false, &res
+	}
+
+	if _, err := runGit(tmpWorktree, "diff", "--quiet", targetCommit, "HEAD"); err == nil {
+		_ = removeLocalWorktreeDir(root, tmpWorktree, nil)
+		removed = true
+		return targetCommit, true, nil
+	}
+	tip, err := runGitTrimmed(tmpWorktree, "rev-parse", "--verify", "HEAD")
+	if err != nil || tip == "" {
+		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("resolve merged tip: %v", err)}
+		return "", false, &res
+	}
+	_ = removeLocalWorktreeDir(root, tmpWorktree, nil)
+	removed = true
+	return tip, false, nil
+}
+
+func landMergedTipOntoTarget(ctx context.Context, root, target, targetCommit, mergedTip string) gitbranch.Result {
+	_ = ctx
 	targetPath, checkedOut, err := autoMergeTargetWorktree(root, target)
 	if err != nil {
 		return gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: err.Error()}
 	}
-	if checkedOut {
-		dirtyPaths, unmerged, statusErr := inspectTargetWorkingTree(targetPath)
-		if statusErr != nil {
-			return gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: statusErr.Error()}
+	if !checkedOut {
+		if out, err := runGit(root, "update-ref", "refs/heads/"+target, mergedTip, targetCommit); err != nil {
+			return gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("update %s: %s: %v", target, strings.TrimSpace(out), err)}
+		}
+		return gitbranch.Result{OK: true, Reason: gitbranch.ReasonMerged, Commit: mergedTip}
+	}
+
+	dirtyPaths, unmerged, err := inspectTargetWorkingTree(targetPath)
+	if err != nil {
+		return gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: err.Error()}
+	}
+
+	var (
+		healedConflictMarkers bool
+		forceStashPaths       []string
+	)
+	if len(unmerged) > 0 {
+		// Never interrupt an active manual merge/rebase/cherry-pick.
+		if hasActiveGitSequencer(targetPath) {
+			return gitbranch.Result{
+				Reason:  gitbranch.ReasonConflict,
+				Message: fmt.Sprintf("local branch %q has an active git merge or rebase (%s); automatic merge was held", target, summarizeAutoMergePaths(unmerged, 5)),
+				Paths:   unmerged,
+			}
+		}
+		// Stale UU entries without an active sequencer come from an earlier failed
+		// stash pop. Reset only the index stages so disk contents stay intact, then
+		// stash them safely before landing the clean merge.
+		healedConflictMarkers = anyFileHasConflictMarkers(targetPath, unmerged)
+		if out, resetErr := runGit(targetPath, "reset", "--mixed", "HEAD"); resetErr != nil {
+			return gitbranch.Result{
+				Reason:  gitbranch.ReasonGitError,
+				Message: fmt.Sprintf("clear stale unmerged index on %q: %s: %v", target, strings.TrimSpace(out), resetErr),
+				Paths:   unmerged,
+			}
+		}
+		forceStashPaths = append(forceStashPaths, unmerged...)
+		dirtyPaths, unmerged, err = inspectTargetWorkingTree(targetPath)
+		if err != nil {
+			return gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: err.Error()}
 		}
 		if len(unmerged) > 0 {
 			return gitbranch.Result{
 				Reason:  gitbranch.ReasonConflict,
-				Message: fmt.Sprintf("local branch %q has unresolved merge conflicts (%s); automatic merge was held", target, summarizeAutoMergePaths(unmerged, 5)),
+				Message: fmt.Sprintf("local branch %q still has unresolved files (%s)", target, summarizeAutoMergePaths(unmerged, 5)),
 				Paths:   unmerged,
 			}
 		}
-		if overlapping := overlappingAutoMergePaths(dirtyPaths, agentFiles); len(overlapping) > 0 {
-			return gitbranch.Result{
-				Reason:  gitbranch.ReasonUntrackedConflict,
-				Message: fmt.Sprintf("local branch %q has uncommitted changes in overlapping files (%s); automatic merge was held so they remain untouched", target, summarizeAutoMergePaths(overlapping, 5)),
-				Paths:   overlapping,
-			}
+	}
+
+	mergedFiles, err := diffChangedFiles(root, targetCommit, mergedTip)
+	if err != nil {
+		return gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: err.Error()}
+	}
+	overlapping := unionPaths(overlappingAutoMergePaths(dirtyPaths, mergedFiles), forceStashPaths)
+
+	if len(overlapping) == 0 {
+		if out, err := runGit(targetPath, "merge", "--ff-only", mergedTip); err != nil {
+			return gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("fast-forward %s: %s", target, strings.TrimSpace(out))}
+		}
+		return gitbranch.Result{OK: true, Reason: gitbranch.ReasonMerged, Commit: mergedTip}
+	}
+
+	stashRef, stashedPaths, stashErr := stashTargetPaths(targetPath, overlapping)
+	if stashErr != nil {
+		return gitbranch.Result{
+			Reason:  gitbranch.ReasonUntrackedConflict,
+			Message: fmt.Sprintf("local branch %q has overlapping uncommitted changes that could not be stashed: %v", target, stashErr),
+			Paths:   overlapping,
 		}
 	}
 
-	if !hasDirtyBaseline {
-		return gitbranch.MergeIntoTarget(ctx, root, source, target, sourceCommit, targetCommit)
+	if out, err := runGit(targetPath, "merge", "--ff-only", mergedTip); err != nil {
+		if stashRef != "" {
+			if restoreErr := popTargetStashOntoOriginal(targetPath, stashRef); restoreErr != nil {
+				return gitbranch.Result{
+					Reason:  gitbranch.ReasonGitError,
+					Message: fmt.Sprintf("fast-forward %s failed (%s); local changes remain in stash %s: %v", target, strings.TrimSpace(out), stashRef, restoreErr),
+				}
+			}
+		}
+		return gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("fast-forward %s: %s", target, strings.TrimSpace(out))}
 	}
 
-	// When the worktree started from a dirty local directory, the task branch
-	// carries a daemon baseline commit with the user's WIP/untracked files.
-	// Replay only the agent's own commits onto the target tip so the user's
-	// uncommitted files are never committed into the target branch.
-	cleanTip, replayRes := replayAgentCommitsOntoTarget(root, target, targetCommit, source, agentCommits)
-	if replayRes != nil {
-		return *replayRes
+	if stashRef == "" {
+		return gitbranch.Result{OK: true, Reason: gitbranch.ReasonMerged, Commit: mergedTip}
 	}
-	if out, err := runGit(root, "update-ref", "refs/heads/"+source, cleanTip, sourceCommit); err != nil {
-		return gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("update branch %s: %s: %v", source, strings.TrimSpace(out), err)}
+
+	// If we just self-healed a working tree that carried stale conflict markers
+	// from an earlier broken stash pop, do not re-inject those markers on top of
+	// the clean merged result; keep the backup safely in git stash.
+	if healedConflictMarkers {
+		return gitbranch.Result{OK: true, Reason: gitbranch.ReasonMerged, Commit: mergedTip}
 	}
-	result := gitbranch.MergeIntoTarget(ctx, root, source, target, cleanTip, targetCommit)
-	if !result.OK {
-		_, _ = runGit(root, "update-ref", "refs/heads/"+source, sourceCommit, cleanTip)
-		return result
+
+	// Apply without dropping first so a conflict can be cleaned up without ever
+	// losing the user's edits or poisoning the working tree with UU markers.
+	if applied := applyStashCleanly(targetPath, stashRef, stashedPaths); applied {
+		_, _ = runGit(targetPath, "stash", "drop", stashRef)
+		return gitbranch.Result{OK: true, Reason: gitbranch.ReasonMerged, Commit: mergedTip}
 	}
-	refreshBranchRecordCheckpoint(root, source, cleanTip)
-	return result
+
+	// Reapplying local edits conflicted with the merged commit. Keep the merged
+	// branch cleanly landed and leave the working tree free of UU entries and
+	// conflict markers; the user's conflicting edits remain safely in git stash.
+	conflicted, _ := unmergedPaths(targetPath)
+	pathsToClear := unionPaths(stashedPaths, conflicted)
+	clearPathsToHead(targetPath, pathsToClear)
+	if len(conflicted) == 0 {
+		conflicted = overlapping
+	}
+	return gitbranch.Result{
+		OK:      true,
+		Reason:  gitbranch.ReasonMergedStashConflict,
+		Commit:  mergedTip,
+		Paths:   conflicted,
+		Message: fmt.Sprintf("merged cleanly; conflicting local edits in %s were preserved in git stash (%s)", summarizeAutoMergePaths(conflicted, 5), stashRef),
+	}
+}
+
+func hasActiveGitSequencer(repoPath string) bool {
+	for _, ref := range []string{"MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"} {
+		if _, err := runGit(repoPath, "rev-parse", "--verify", "--quiet", ref); err == nil {
+			return true
+		}
+	}
+	for _, dir := range []string{"rebase-merge", "rebase-apply"} {
+		gitPath, err := runGitTrimmed(repoPath, "rev-parse", "--git-path", dir)
+		if err != nil || gitPath == "" {
+			continue
+		}
+		if !filepath.IsAbs(gitPath) {
+			gitPath = filepath.Join(repoPath, gitPath)
+		}
+		if _, statErr := os.Stat(gitPath); statErr == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func anyFileHasConflictMarkers(repoPath string, paths []string) bool {
+	for _, p := range paths {
+		data, err := os.ReadFile(filepath.Join(repoPath, filepath.FromSlash(p)))
+		if err != nil {
+			continue
+		}
+		if textHasConflictMarkers(string(data)) {
+			return true
+		}
+	}
+	return false
+}
+
+func textHasConflictMarkers(text string) bool {
+	var hasStart, hasMid, hasEnd bool
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimRight(line, "\r")
+		switch {
+		case strings.HasPrefix(line, "<<<<<<< "):
+			hasStart = true
+		case line == "=======":
+			if hasStart {
+				hasMid = true
+			}
+		case strings.HasPrefix(line, ">>>>>>> "):
+			if hasMid {
+				hasEnd = true
+			}
+		}
+		if hasStart && hasMid && hasEnd {
+			return true
+		}
+	}
+	return false
+}
+
+func blobHasConflictMarkers(root, spec string) bool {
+	out, err := runGitStdout(root, "show", spec)
+	if err != nil {
+		return false
+	}
+	return textHasConflictMarkers(out)
+}
+
+// stashTargetPaths stashes only the overlapping paths so unrelated WIP in the
+// user's checkout is never disturbed. Falls back to a full stash if pathspec
+// stashing fails on an unusual path shape.
+func stashTargetPaths(targetPath string, paths []string) (stashRef string, stashedPaths []string, err error) {
+	beforeTop, _ := runGitTrimmed(targetPath, "rev-parse", "--verify", "--quiet", "refs/stash")
+
+	args := []string{"stash", "push", "--include-untracked", "--message", "multica: automatic merge", "--"}
+	args = append(args, paths...)
+	out, pushErr := runGit(targetPath, args...)
+	if pushErr != nil {
+		// Fall back to full working-tree stash if pathspec stash failed.
+		out, pushErr = runGit(targetPath, "stash", "push", "--include-untracked", "--message", "multica: automatic merge")
+		if pushErr != nil {
+			return "", nil, fmt.Errorf("stash local changes: %s: %w", strings.TrimSpace(out), pushErr)
+		}
+	}
+
+	afterTop, revErr := runGitTrimmed(targetPath, "rev-parse", "--verify", "--quiet", "refs/stash")
+	if revErr != nil || afterTop == "" || afterTop == beforeTop {
+		// Nothing actually needed to be stashed (e.g. paths were clean).
+		return "", nil, nil
+	}
+	stashRef = "stash@{0}"
+	recorded := listStashPaths(targetPath, stashRef)
+	if len(recorded) == 0 {
+		recorded = paths
+	}
+	return stashRef, recorded, nil
+}
+
+func listStashPaths(targetPath, stashRef string) []string {
+	out, err := runGitStdout(targetPath, "stash", "show", "--include-untracked", "--name-only", "-z", stashRef)
+	if err != nil || out == "" {
+		return nil
+	}
+	seen := make(map[string]struct{})
+	for _, p := range strings.Split(out, "\x00") {
+		p = strings.TrimSpace(filepath.ToSlash(p))
+		if p != "" {
+			seen[p] = struct{}{}
+		}
+	}
+	res := make([]string, 0, len(seen))
+	for p := range seen {
+		res = append(res, p)
+	}
+	sort.Strings(res)
+	return res
+}
+
+func applyStashCleanly(targetPath, stashRef string, stashedPaths []string) bool {
+	if _, err := runGit(targetPath, "stash", "apply", "--index", stashRef); err == nil {
+		if unmerged, _ := unmergedPaths(targetPath); len(unmerged) == 0 {
+			return true
+		}
+	}
+	// Reset only the paths touched by the failed --index attempt and retry
+	// without --index (handles cases where only staged vs unstaged metadata
+	// collided while the file diff itself applies cleanly).
+	unmerged, _ := unmergedPaths(targetPath)
+	clearPathsToHead(targetPath, unionPaths(stashedPaths, unmerged))
+	if _, err := runGit(targetPath, "stash", "apply", stashRef); err == nil {
+		if unmerged, _ := unmergedPaths(targetPath); len(unmerged) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func popTargetStashOntoOriginal(targetPath, stashRef string) error {
+	if _, err := runGit(targetPath, "stash", "pop", "--index", stashRef); err == nil {
+		return nil
+	}
+	out, err := runGit(targetPath, "stash", "pop", stashRef)
+	if err != nil {
+		return fmt.Errorf("restore local changes: %s: %w", strings.TrimSpace(out), err)
+	}
+	return nil
+}
+
+// clearPathsToHead restores only the specified paths back to clean HEAD without
+// disturbing any unrelated modified, staged, or untracked files in the tree.
+func clearPathsToHead(targetPath string, paths []string) {
+	if len(paths) == 0 {
+		return
+	}
+	resetArgs := append([]string{"reset", "--"}, paths...)
+	_, _ = runGit(targetPath, resetArgs...)
+
+	var tracked []string
+	for _, p := range paths {
+		if _, err := runGit(targetPath, "cat-file", "-e", "HEAD:"+p); err == nil {
+			tracked = append(tracked, p)
+		} else {
+			_ = os.Remove(filepath.Join(targetPath, filepath.FromSlash(p)))
+		}
+	}
+	if len(tracked) > 0 {
+		checkoutArgs := append([]string{"checkout", "HEAD", "--"}, tracked...)
+		_, _ = runGit(targetPath, checkoutArgs...)
+	}
+}
+
+func diffChangedFiles(root, fromCommit, toCommit string) ([]string, error) {
+	out, err := runGitStdout(root, "diff", "--name-only", "-z", fromCommit, toCommit)
+	if err != nil {
+		return nil, fmt.Errorf("list changed files between %s and %s: %w", shortID(fromCommit), shortID(toCommit), err)
+	}
+	seen := make(map[string]struct{})
+	for _, p := range strings.Split(out, "\x00") {
+		p = strings.TrimSpace(filepath.ToSlash(p))
+		if p != "" {
+			seen[p] = struct{}{}
+		}
+	}
+	paths := make([]string, 0, len(seen))
+	for p := range seen {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	return paths, nil
+}
+
+func unionPaths(a, b []string) []string {
+	if len(a) == 0 && len(b) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(a)+len(b))
+	for _, p := range a {
+		if clean := strings.TrimSpace(filepath.ToSlash(p)); clean != "" {
+			seen[clean] = struct{}{}
+		}
+	}
+	for _, p := range b {
+		if clean := strings.TrimSpace(filepath.ToSlash(p)); clean != "" {
+			seen[clean] = struct{}{}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for p := range seen {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func classifyAutoMergeCommits(root, mergeBase, sourceCommit string) (hasDirtyBaseline bool, agentCommits []string, err error) {
@@ -142,39 +525,6 @@ func classifyAutoMergeCommits(root, mergeBase, sourceCommit string) (hasDirtyBas
 		}
 	}
 	return hasDirtyBaseline, agentCommits, nil
-}
-
-func autoMergeChangedFiles(root, mergeBase, sourceCommit string, hasDirtyBaseline bool, agentCommits []string) ([]string, error) {
-	seen := make(map[string]struct{})
-	addNulPaths := func(out string) {
-		for _, p := range strings.Split(out, "\x00") {
-			p = strings.TrimSpace(filepath.ToSlash(p))
-			if p != "" {
-				seen[p] = struct{}{}
-			}
-		}
-	}
-	if !hasDirtyBaseline {
-		out, err := runGitStdout(root, "diff", "--name-only", "-z", mergeBase, sourceCommit)
-		if err != nil {
-			return nil, fmt.Errorf("list changed files on task branch: %w", err)
-		}
-		addNulPaths(out)
-	} else {
-		for _, commit := range agentCommits {
-			out, err := runGitStdout(root, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "--root", commit)
-			if err != nil {
-				return nil, fmt.Errorf("list changed files for commit %s: %w", shortID(commit), err)
-			}
-			addNulPaths(out)
-		}
-	}
-	paths := make([]string, 0, len(seen))
-	for p := range seen {
-		paths = append(paths, p)
-	}
-	sort.Strings(paths)
-	return paths, nil
 }
 
 func inspectTargetWorkingTree(targetPath string) (dirtyPaths []string, unmerged []string, err error) {
@@ -234,7 +584,7 @@ func overlappingAutoMergePaths(dirtyPaths, agentFiles []string) []string {
 			if cleanDirty == cleanAgent ||
 				strings.HasPrefix(cleanDirty, cleanAgent+"/") ||
 				strings.HasPrefix(cleanAgent, cleanDirty+"/") {
-				seen[cleanAgent] = struct{}{}
+				seen[cleanDirty] = struct{}{}
 			}
 		}
 	}
@@ -249,33 +599,18 @@ func overlappingAutoMergePaths(dirtyPaths, agentFiles []string) []string {
 	return result
 }
 
-func replayAgentCommitsOntoTarget(root, target, targetCommit, source string, agentCommits []string) (string, *gitbranch.Result) {
-	for _, commit := range agentCommits {
-		parentsOut, err := runGitTrimmed(root, "rev-list", "--parents", "-n", "1", commit)
-		if err != nil {
-			res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("inspect commit %s: %v", shortID(commit), err)}
-			return "", &res
-		}
-		if len(strings.Fields(parentsOut)) > 2 {
-			res := gitbranch.Result{
-				Reason:  gitbranch.ReasonConflict,
-				Message: fmt.Sprintf("branch %q contains a merge commit on top of uncommitted local changes and could not be automatically replayed onto %q", source, target),
-			}
-			return "", &res
-		}
-	}
-
+func replayAgentCommitsOntoTarget(root, target, targetCommit, mergeBase, source string, agentCommits []string) (string, bool, *gitbranch.Result) {
 	tmpParent, err := os.MkdirTemp("", "multica-automerge-")
 	if err != nil {
 		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: err.Error()}
-		return "", &res
+		return "", false, &res
 	}
 	defer os.RemoveAll(tmpParent)
 
 	tmpWorktree := filepath.Join(tmpParent, "wt")
 	if out, err := runGit(root, "worktree", "add", "--detach", tmpWorktree, targetCommit); err != nil {
 		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("create temporary merge worktree: %s: %v", strings.TrimSpace(out), err)}
-		return "", &res
+		return "", false, &res
 	}
 	removed := false
 	defer func() {
@@ -286,31 +621,146 @@ func replayAgentCommitsOntoTarget(root, target, targetCommit, source string, age
 
 	identity := commitIdentityArgs(root)
 	for _, commit := range agentCommits {
-		args := append(append([]string(nil), identity...), "cherry-pick", "--allow-empty", commit)
-		if out, err := runGit(tmpWorktree, args...); err != nil {
-			conflicts, _ := unmergedPaths(tmpWorktree)
-			_, _ = runGit(tmpWorktree, "cherry-pick", "--abort")
-			if len(conflicts) > 0 {
-				res := gitbranch.Result{
-					Reason:  gitbranch.ReasonConflict,
-					Message: strings.TrimSpace(out),
-					Paths:   conflicts,
-				}
-				return "", &res
-			}
-			res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("replay commit %s onto %s: %s", shortID(commit), target, strings.TrimSpace(out))}
-			return "", &res
+		parentsOut, err := runGitTrimmed(root, "rev-list", "--parents", "-n", "1", commit)
+		if err != nil {
+			res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("inspect commit %s: %v", shortID(commit), err)}
+			return "", false, &res
 		}
+		parents := strings.Fields(parentsOut)
+		firstParent := ""
+		if len(parents) >= 2 {
+			firstParent = parents[1]
+		}
+		if len(parents) <= 2 {
+			args := append(append([]string(nil), identity...), "cherry-pick", "--allow-empty", commit)
+			if out, err := runGit(tmpWorktree, args...); err != nil {
+				conflicts, _ := unmergedPaths(tmpWorktree)
+				if len(conflicts) > 0 && firstParent != "" && resolveConflictMarkerBaseline(root, tmpWorktree, mergeBase, targetCommit, firstParent, commit, conflicts) {
+					commitArgs := append(append([]string(nil), identity...), "commit", "--no-edit", "--allow-empty")
+					if cOut, cErr := runGit(tmpWorktree, commitArgs...); cErr == nil {
+						continue
+					} else {
+						_, _ = runGit(tmpWorktree, "cherry-pick", "--abort")
+						res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("commit replayed %s onto %s: %s", shortID(commit), target, strings.TrimSpace(cOut))}
+						return "", false, &res
+					}
+				}
+				_, _ = runGit(tmpWorktree, "cherry-pick", "--abort")
+				if len(conflicts) > 0 {
+					res := gitbranch.Result{Reason: gitbranch.ReasonConflict, Message: strings.TrimSpace(out), Paths: conflicts}
+					return "", false, &res
+				}
+				res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("replay commit %s onto %s: %s", shortID(commit), target, strings.TrimSpace(out))}
+				return "", false, &res
+			}
+			continue
+		}
+
+		// A merge commit cannot be cherry-picked without choosing a mainline.
+		// Its first-parent diff is the agent's resolved result relative to the
+		// task branch before it synchronized the target branch. Apply that diff
+		// to the temporary target checkout, which keeps the user's baseline out
+		// of the target while retaining conflict resolutions from the merge.
+		patch, err := runGitStdout(root, "diff", "--binary", firstParent, commit, "--")
+		if err != nil {
+			res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("read merge commit %s: %v", shortID(commit), err)}
+			return "", false, &res
+		}
+		if strings.TrimSpace(patch) == "" {
+			continue
+		}
+		patchPath := filepath.Join(tmpParent, shortID(commit)+".patch")
+		if err := os.WriteFile(patchPath, []byte(patch), 0o600); err != nil {
+			res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("save merge patch %s: %v", shortID(commit), err)}
+			return "", false, &res
+		}
+		if out, err := runGit(tmpWorktree, "apply", "--3way", "--index", patchPath); err != nil {
+			conflicts, _ := unmergedPaths(tmpWorktree)
+			if len(conflicts) > 0 && resolveConflictMarkerBaseline(root, tmpWorktree, mergeBase, targetCommit, firstParent, commit, conflicts) {
+				// Resolved cleanly by adopting the agent's cleaned file(s); fall
+				// through to commit the staged result.
+			} else {
+				_, _ = runGit(tmpWorktree, "reset", "--hard", "HEAD")
+				if len(conflicts) > 0 {
+					res := gitbranch.Result{Reason: gitbranch.ReasonConflict, Message: fmt.Sprintf("merge commit %s needs manual merge: %s", shortID(commit), strings.TrimSpace(out)), Paths: conflicts}
+					return "", false, &res
+				}
+				// The target may already contain the second parent's changes.
+				if _, reverseErr := runGit(tmpWorktree, "apply", "--reverse", "--check", patchPath); reverseErr == nil {
+					continue
+				}
+				// When the dirty baseline itself contained stale conflict markers,
+				// git apply --3way may fail before recording unmerged paths. Check if
+				// every file touched by this merge commit was cleaning conflict markers
+				// from an untouched target file.
+				changed, _ := diffChangedFiles(root, firstParent, commit)
+				if len(changed) > 0 && resolveConflictMarkerBaseline(root, tmpWorktree, mergeBase, targetCommit, firstParent, commit, changed) {
+					// Resolved cleanly; fall through to commit below.
+				} else {
+					res := gitbranch.Result{Reason: gitbranch.ReasonConflict, Message: fmt.Sprintf("merge commit %s needs manual merge: %s", shortID(commit), strings.TrimSpace(out))}
+					return "", false, &res
+				}
+			}
+		}
+		if _, err := runGit(tmpWorktree, "diff", "--cached", "--quiet"); err == nil {
+			continue
+		}
+		args := append(append([]string(nil), identity...), "commit", "-m", fmt.Sprintf("chore(agent): replay merge resolution %s", shortID(commit)))
+		if out, err := runGit(tmpWorktree, args...); err != nil {
+			res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("commit merge resolution %s: %s", shortID(commit), strings.TrimSpace(out))}
+			return "", false, &res
+		}
+	}
+
+	if _, err := runGit(tmpWorktree, "diff", "--quiet", targetCommit, "HEAD"); err == nil {
+		_ = removeLocalWorktreeDir(root, tmpWorktree, nil)
+		removed = true
+		return targetCommit, true, nil
 	}
 
 	cleanTip, err := runGitTrimmed(tmpWorktree, "rev-parse", "--verify", "HEAD")
 	if err != nil || cleanTip == "" {
 		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("resolve replayed tip: %v", err)}
-		return "", &res
+		return "", false, &res
 	}
 	_ = removeLocalWorktreeDir(root, tmpWorktree, nil)
 	removed = true
-	return cleanTip, nil
+	return cleanTip, false, nil
+}
+
+// resolveConflictMarkerBaseline recovers when a dirty baseline captured stale
+// git conflict markers (e.g. from an earlier failed stash pop) and the agent
+// intentionally cleaned and resolved those files while target stayed unchanged.
+func resolveConflictMarkerBaseline(root, tmpWorktree, mergeBase, targetCommit, firstParent, commit string, paths []string) bool {
+	if len(paths) == 0 {
+		return false
+	}
+	for _, p := range paths {
+		// Target branch must not have modified this file since the branch diverged.
+		if _, err := runGit(root, "diff", "--quiet", mergeBase, targetCommit, "--", p); err != nil {
+			return false
+		}
+		// The dirty baseline must have contained conflict markers, and the agent's
+		// commit must have cleanly resolved them.
+		if !blobHasConflictMarkers(root, firstParent+":"+p) || blobHasConflictMarkers(root, commit+":"+p) {
+			return false
+		}
+	}
+	for _, p := range paths {
+		if _, err := runGit(root, "cat-file", "-e", commit+":"+p); err == nil {
+			if _, err := runGit(tmpWorktree, "checkout", commit, "--", p); err != nil {
+				return false
+			}
+			if _, err := runGit(tmpWorktree, "add", "--", p); err != nil {
+				return false
+			}
+		} else {
+			if _, err := runGit(tmpWorktree, "rm", "-f", "--", p); err != nil {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func refreshBranchRecordCheckpoint(root, branch, checkpoint string) {

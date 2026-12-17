@@ -5,9 +5,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderWithI18n } from "../test/i18n";
 import { ProjectBranches } from "./project-branches";
 
-const mocks = vi.hoisted(() => ({ upstream: vi.fn(), pull: vi.fn(), list: vi.fn(), merge: vi.fn(), push: vi.fn(), deliveries: vi.fn() }));
+const mocks = vi.hoisted(() => ({ upstream: vi.fn(), pull: vi.fn(), list: vi.fn(), merge: vi.fn(), push: vi.fn(), deliveries: vi.fn(), createComment: vi.fn() }));
 vi.mock("@multica/core/workspace/hooks", () => ({ useActorName: () => ({ getActorName: (_type: string, id: string) => "Name " + id, getActorAvatarUrl: (_type: string, id: string) => "https://example.test/avatars/" + id, getActorInitials: () => "A" }) }));
 vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "space" }));
+vi.mock("@multica/core/issues/mutations", () => ({
+  useCreateComment: (issueId: string) => ({
+    mutateAsync: (vars: { content: string }) => mocks.createComment(issueId, vars),
+  }),
+}));
 vi.mock("@multica/core/paths", async (original) => ({ ...await original<typeof import("@multica/core/paths")>(), useWorkspacePaths: () => ({ chat: () => "/chat", issueDetail: (ref: string) => "/issues/" + ref }) }));
 vi.mock("@multica/core/chat/queries", () => ({ chatSessionsOptions: () => ({ queryKey: ["chats"], queryFn: async () => [] }) }));
 vi.mock("@multica/core/issues/queries", () => ({ issueListOptions: () => ({ queryKey: ["issues"], queryFn: async () => [{ id: "first", project_id: "project", title: "First change", identifier: "DEV-1", status: "done" }] }) }));
@@ -23,7 +28,7 @@ vi.mock("@multica/core/projects", () => ({ projectResourceBranchIssuesOptions: (
 
 describe("chat branch delivery", () => {
   const branch = { branch: "agent/chat", workspace_id: "space", conversation_id: "chat", task_id: "latest", state: "pending", commit: "abc", target: "release" };
-  beforeEach(() => { vi.clearAllMocks(); mocks.upstream.mockResolvedValue(null); mocks.deliveries.mockResolvedValue([]); });
+  beforeEach(() => { vi.clearAllMocks(); mocks.upstream.mockResolvedValue(null); mocks.deliveries.mockResolvedValue([]); mocks.createComment.mockResolvedValue({}); });
   function renderTurn() {
     return renderWithI18n(<QueryClientProvider client={new QueryClient()}><ProjectBranches projectId="project" conversationId="chat" taskId="latest" /></QueryClientProvider>);
   }
@@ -93,6 +98,49 @@ describe("chat branch delivery", () => {
     await client.invalidateQueries({ queryKey: ["branch-issues"] });
     await waitFor(() => expect(merge).toBeEnabled());
     expect(screen.queryByText("A related issue is in progress.")).not.toBeInTheDocument();
+  });
+  it("appends conflict resolution to the original issue instead of opening a new task", async () => {
+    mocks.list.mockResolvedValue({ ok: true, branches: [{ ...branch, conversation_id: "first", agent_id: "editor" }] });
+    mocks.deliveries.mockResolvedValue([
+      { branch: branch.branch, id: "first", identifier: "DEV-1", title: "First change", status: "in_review", assignee_type: "agent", assignee_id: "editor" },
+    ]);
+    mocks.merge.mockResolvedValue({ ok: false, reason: "conflict", message: "CONFLICT (content)", paths: ["draft.ts"] });
+    const open = vi.spyOn(useModalStore.getState(), "open").mockImplementation(() => {});
+    try {
+      renderWithI18n(<QueryClientProvider client={new QueryClient()}><ProjectBranches projectId="project" /></QueryClientProvider>);
+      fireEvent.click(await screen.findByRole("button", { name: "Merge into release" }));
+      const ask = await screen.findByRole("button", { name: "Ask Name editor to resolve" });
+      expect(screen.queryByRole("button", { name: /Assign conflict to an agent/ })).not.toBeInTheDocument();
+      fireEvent.click(ask);
+      await waitFor(() => expect(mocks.createComment).toHaveBeenCalledWith(
+        "first",
+        expect.objectContaining({
+          content: expect.stringContaining("mention://agent/editor"),
+        }),
+      ));
+      const content = String((mocks.createComment.mock.calls[0]?.[1] as { content: string }).content);
+      expect(content).toContain("agent/chat @ abc → release\nconflict\nCONFLICT (content)\ndraft.ts");
+      expect(open).not.toHaveBeenCalled();
+    } finally { open.mockRestore(); }
+  });
+  it("deduplicates conflict actions in inline chat mode and replies in the chat", async () => {
+    mocks.list.mockResolvedValue({ ok: true, branches: [{ ...branch, agent_id: "editor" }] });
+    mocks.merge.mockResolvedValue({ ok: false, reason: "conflict", message: "CONFLICT (content)", paths: ["draft.ts"] });
+    const onAskAgent = vi.fn().mockResolvedValue(undefined);
+    const open = vi.spyOn(useModalStore.getState(), "open").mockImplementation(() => {});
+    try {
+      renderWithI18n(
+        <QueryClientProvider client={new QueryClient()}>
+          <ProjectBranches projectId="project" conversationId="chat" taskId="latest" onAskAgent={onAskAgent} />
+        </QueryClientProvider>,
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Merge into release" }));
+      const ask = await screen.findByRole("button", { name: "Ask agent to resolve" });
+      expect(screen.queryByRole("button", { name: /Assign conflict to an agent/ })).not.toBeInTheDocument();
+      fireEvent.click(ask);
+      await waitFor(() => expect(onAskAgent).toHaveBeenCalledWith(expect.stringContaining("CONFLICT (content)")));
+      expect(open).not.toHaveBeenCalled();
+    } finally { open.mockRestore(); }
   });
   it("hands the failed merge to an editable task with its agent and Git diagnostics", async () => {
     mocks.list.mockResolvedValue({ ok: true, branches: [{ ...branch, agent_id: "editor" }] });

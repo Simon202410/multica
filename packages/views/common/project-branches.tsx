@@ -101,6 +101,7 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
       <li key={row.branch}>
         <LocalBranchRow projectId={projectId} path={path} branch={row} mergeDisabled={deliveries.isPending || activeBranches.has(row.branch)}
           mergeHint={activeBranches.has(row.branch) ? t(($) => $.resources.branch_task_in_progress) : undefined} onMerged={refresh} askingAgent={asking}
+          allowCreateTask={false}
           agentName={onAskAgent ? t(($) => $.resources.branch_agent) : undefined}
           onAskAgent={onAskAgent ? async (target, diagnostics) => {
             if (asking) return;

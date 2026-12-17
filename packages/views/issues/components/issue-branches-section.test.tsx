@@ -2,6 +2,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { useModalStore } from "@multica/core/modals";
 import { renderWithI18n } from "../../test/i18n";
 import en from "../../locales/en/issues.json";
 import projectStrings from "../../locales/en/projects.json";
@@ -49,7 +50,7 @@ vi.mock("@multica/core/issues/queries", async (importOriginal) => ({
 }));
 vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "workspace-1" }));
 vi.mock("@multica/core/issues/mutations", () => ({
-  useCreateComment: () => ({ mutate: state.createComment }),
+  useCreateComment: () => ({ mutateAsync: state.createComment }),
 }));
 vi.mock("@multica/core/workspace/hooks", () => ({
   useActorName: () => ({ getActorName: (type: string, id: string) => (type === "agent" && id === "agent-1" ? "Dr-设计师" : "Someone") }),
@@ -96,7 +97,7 @@ beforeEach(() => {
   state.toastWarning.mockReset();
   state.toastSuccess.mockReset();
   state.toastInfo.mockReset();
-  state.createComment.mockReset();
+  state.createComment.mockReset().mockResolvedValue({});
   state.invalidateQueries.mockReset().mockResolvedValue(undefined);
 });
 
@@ -136,7 +137,7 @@ describe("IssueBranchesSection", () => {
     };
     renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
 
-    expect(screen.getByText(detail.section_branches)).toBeInTheDocument();
+    expect(screen.getByText(detail.section_git_management)).toBeInTheDocument();
     expect(screen.getByText("agent/eng-1/fix-pricing")).toBeInTheDocument();
     expect(screen.getByText(projectStrings.resources.branches_state_pending)).toBeInTheDocument();
   });
@@ -333,41 +334,87 @@ describe("IssueBranchesSection", () => {
 
   // A merge this computer cannot finish is ordinary work for whoever is assigned.
   // The offer only exists after a refusal: before that there is nothing to hand
-  // over, and the mention would be noise in the issue's history.
+  // over, and the mention would be noise in the issue's history. It appends
+  // directly to the original issue instead of opening a standalone new issue.
   it("offers the assigned agent after a merge git could not finish", async () => {
     state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
     state.branches = {
       ok: true,
-      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending", target: "main", commit: "abc" }],
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending", target: "main", commit: "abc", agent_id: "agent-1" }],
     };
     state.mergeBranch.mockResolvedValueOnce({
       ok: false,
       reason: "untracked_conflict",
       message: "pricing.ts",
     });
-    renderWithI18n(
-      <IssueBranchesSection issueId="issue-1" assigneeType="agent" assigneeId="agent-1" />,
-    );
+    const openModal = vi.spyOn(useModalStore.getState(), "open").mockImplementation(() => {});
+    try {
+      renderWithI18n(
+        <IssueBranchesSection issueId="issue-1" assigneeType="agent" assigneeId="agent-1" />,
+      );
 
-    const askName = projectStrings.resources.branches_ask_agent.replace("{{name}}", "Dr-设计师");
-    expect(screen.queryByRole("button", { name: askName })).not.toBeInTheDocument();
+      const askName = projectStrings.resources.branches_ask_agent.replace("{{name}}", "Dr-设计师");
+      expect(screen.queryByRole("button", { name: askName })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge_into.replace("{{target}}", "main") }));
+
+      const ask = await screen.findByRole("button", { name: askName });
+      expect(
+        screen.queryByRole("button", { name: projectStrings.resources.branch_conflict_task }),
+      ).not.toBeInTheDocument();
+      fireEvent.click(ask);
+
+      await waitFor(() => expect(state.createComment).toHaveBeenCalled());
+      const content = String((state.createComment.mock.calls[0]?.[0] as { content: string }).content);
+      // The mention is what actually starts the run; the instruction is what it runs.
+      expect(content).toContain("mention://agent/agent-1");
+      expect(content).toContain("agent/eng-1/fix-pricing");
+      expect(content).toContain(
+        detail.branches_agent_instruction.replace("{{branch}}", "agent/eng-1/fix-pricing").replace("{{target}}", "main"),
+      );
+      expect(openModal).not.toHaveBeenCalled();
+    } finally {
+      openModal.mockRestore();
+    }
+  });
+
+  // When a human owns the issue (e.g. during review) but an agent delivered the
+  // branch, conflict resolution still appends under the original issue using
+  // the delivering agent rather than creating a separate issue.
+  it("falls back to the delivering agent on the original issue when assigned to a human", async () => {
+    state.tasks = [
+      task({
+        branch_name: "agent/eng-1/fix-pricing",
+        durable_work_dir: "/work/site",
+        agent_id: "agent-1",
+      }),
+    ];
+    state.branches = {
+      ok: true,
+      branches: [{ branch: "agent/eng-1/fix-pricing", state: "pending", target: "main", commit: "abc", agent_id: "agent-1" }],
+    };
+    state.mergeBranch.mockResolvedValueOnce({ ok: false, reason: "conflict", message: "CONFLICT" });
+    renderWithI18n(
+      <IssueBranchesSection issueId="issue-1" assigneeType="member" assigneeId="user-1" />,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_merge_into.replace("{{target}}", "main") }));
 
-    const ask = await screen.findByRole("button", { name: askName });
+    const ask = await screen.findByRole("button", {
+      name: projectStrings.resources.branches_ask_agent.replace("{{name}}", "Dr-设计师"),
+    });
+    expect(
+      screen.queryByRole("button", { name: projectStrings.resources.branch_conflict_task }),
+    ).not.toBeInTheDocument();
     fireEvent.click(ask);
 
     await waitFor(() => expect(state.createComment).toHaveBeenCalled());
     const content = String((state.createComment.mock.calls[0]?.[0] as { content: string }).content);
-    // The mention is what actually starts the run; the instruction is what it runs.
     expect(content).toContain("mention://agent/agent-1");
-    expect(content).toContain("agent/eng-1/fix-pricing");
-    expect(content).toContain(
-      detail.branches_agent_instruction.replace("{{branch}}", "agent/eng-1/fix-pricing").replace("{{target}}", "main"),
-    );
   });
 
-  // A human assignee (or nobody) has no agent to run the merge.
+  // A human assignee (or nobody) with no delivering agent has nobody to ask,
+  // and still must not offer a standalone create-issue flow inside an issue.
   it("offers no agent when the issue is not assigned to one", async () => {
     state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
     state.branches = {
@@ -388,6 +435,9 @@ describe("IssueBranchesSection", () => {
       screen.queryByRole("button", {
         name: projectStrings.resources.branches_ask_agent.replace("{{name}}", "Someone"),
       }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: projectStrings.resources.branch_conflict_task }),
     ).not.toBeInTheDocument();
   });
 
@@ -433,7 +483,7 @@ describe("IssueBranchesSection", () => {
   it("stays out of the sidebar when no run delivered a branch", () => {
     state.tasks = [task({ work_dir: "/work/site" })];
     renderWithI18n(<IssueBranchesSection issueId="issue-1" />);
-    expect(screen.queryByText(detail.section_branches)).not.toBeInTheDocument();
+    expect(screen.queryByText(detail.section_git_management)).not.toBeInTheDocument();
   });
 
   it("counts only the filtered branch when scoped to a single task result", () => {

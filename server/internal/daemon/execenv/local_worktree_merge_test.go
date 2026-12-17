@@ -63,6 +63,64 @@ func TestAutoMergeTaskBranch(t *testing.T) {
 	}
 }
 
+func TestAutoMergeTaskBranchReplaysMergeCommitWithDirtyBaseline(t *testing.T) {
+	repo := t.TempDir()
+	initMergeTestRepo(t, repo)
+	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("user draft\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	worktree, err := PrepareLocalWorktree(LocalWorktreeParams{
+		LocalPath: repo,
+		EnvRoot:   mergeTestEnvRoot(t),
+		AgentName: "builder",
+		TaskID:    "task-merge-with-dirty-baseline",
+		AutoMerge: true,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(worktree.WorkDir, "agent.txt"), []byte("agent\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitTestCommand(t, worktree.WorkDir, "add", "agent.txt")
+	gitTestCommand(t, worktree.WorkDir, "commit", "-m", "agent change")
+
+	// Advance the target branch while the task is running, then merge it into
+	// the task branch. This produces the history that previously could not be
+	// replayed when the user's checkout also had uncommitted work.
+	if err := os.WriteFile(filepath.Join(repo, "main.txt"), []byte("main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitTestCommand(t, repo, "add", "main.txt")
+	gitTestCommand(t, repo, "commit", "-m", "main update")
+	gitTestCommand(t, worktree.WorkDir, "merge", "--no-edit", "main")
+
+	outcome, err := worktree.Finalize(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := AutoMergeTaskBranch(context.Background(), repo, outcome.Branch, outcome.Commit, worktree.MergeTarget)
+	if !result.OK {
+		t.Fatalf("auto merge with merge commit failed: %+v", result)
+	}
+	for _, want := range []struct {
+		file, body string
+	}{
+		{"agent.txt", "agent\n"},
+		{"main.txt", "main\n"},
+		{"README.md", "user draft\n"},
+	} {
+		content, readErr := os.ReadFile(filepath.Join(repo, want.file))
+		if readErr != nil || string(content) != want.body {
+			t.Fatalf("%s = %q (%v), want %q", want.file, content, readErr, want.body)
+		}
+	}
+	if got := gitTestOutput(t, repo, "show", "HEAD:README.md"); got != "before\n" {
+		t.Fatalf("HEAD:README.md = %q, want user's draft excluded from main", got)
+	}
+}
+
 func TestAutoMergeTaskBranchBindsSingleBranchPerIssue(t *testing.T) {
 	repo := t.TempDir()
 	initMergeTestRepo(t, repo)
@@ -306,21 +364,186 @@ func TestAutoMergeTaskBranchHoldsWhenOverlappingFileIsDirty(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("user draft\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(repo, "notes.txt"), []byte("keep me untouched\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	result := AutoMergeTaskBranch(context.Background(), repo, outcome.Branch, outcome.Commit, worktree.MergeTarget)
-	if result.OK || result.Reason != gitbranch.ReasonUntrackedConflict || !slices.Contains(result.Paths, "README.md") {
-		t.Fatalf("result = %+v, want overlapping dirty file to hold the merge", result)
+	if !result.OK || result.Reason != gitbranch.ReasonMergedStashConflict || !slices.Contains(result.Paths, "README.md") {
+		t.Fatalf("result = %+v, want merge success with conflicting edits preserved in stash", result)
 	}
+	// Working tree must stay clean and free of conflict markers or UU entries
+	// so future tasks and merges are never poisoned.
 	content, err := os.ReadFile(filepath.Join(repo, "README.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(content) != "user draft\n" {
-		t.Fatalf("main content = %q, want the user's draft preserved", content)
+	if string(content) != "agent edit\n" {
+		t.Fatalf("main content = %q, want clean agent edit without conflict markers", content)
+	}
+	if _, unmerged, err := inspectTargetWorkingTree(repo); err != nil || len(unmerged) != 0 {
+		t.Fatalf("unmerged = %v (%v), want zero unmerged entries", unmerged, err)
+	}
+	if notes, err := os.ReadFile(filepath.Join(repo, "notes.txt")); err != nil || string(notes) != "keep me untouched\n" {
+		t.Fatalf("unrelated notes.txt = %q (%v), want untouched", notes, err)
+	}
+	if stash := gitTestOutput(t, repo, "stash", "list"); !strings.Contains(stash, "multica: automatic merge") {
+		t.Fatalf("stash list = %q, want the user's changes preserved in stash", stash)
 	}
 	listed := requireListedBranch(t, repo, "agent/builder/g-47")
-	if listed.State != gitbranch.StatePending {
-		t.Fatalf("listed branch = %+v, want pending branch preserved for manual review", listed)
+	if listed.State != gitbranch.StateMerged {
+		t.Fatalf("listed branch = %+v, want merged branch after automatic delivery", listed)
+	}
+
+	// Verify a subsequent task can still auto-merge cleanly with zero errors.
+	next, err := PrepareLocalWorktree(LocalWorktreeParams{
+		LocalPath: repo,
+		EnvRoot:   mergeTestEnvRoot(t),
+		AgentName: "builder",
+		TaskID:    "task-after-stash-conflict",
+		AutoMerge: true,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(next.WorkDir, "next.txt"), []byte("next\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	nextOutcome, err := next.Finalize(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nextRes := AutoMergeTaskBranch(context.Background(), repo, nextOutcome.Branch, nextOutcome.Commit, next.MergeTarget); !nextRes.OK {
+		t.Fatalf("follow-up auto merge failed after stash conflict: %+v", nextRes)
+	}
+}
+
+func TestAutoMergeTaskBranchStripsDirtyBaselineBeforeOverlappingStash(t *testing.T) {
+	repo := t.TempDir()
+	initMergeTestRepo(t, repo)
+	base := strings.Join([]string{
+		"line 1",
+		"line 2",
+		"line 3",
+		"line 4",
+		"line 5",
+		"line 6",
+		"line 7",
+		"line 8",
+		"",
+	}, "\n")
+	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte(base), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitTestCommand(t, repo, "add", "README.md")
+	gitTestCommand(t, repo, "commit", "-m", "multiline base")
+
+	// User has an uncommitted edit near the top BEFORE the task starts.
+	userDirty := strings.Replace(base, "line 1", "user line 1", 1)
+	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte(userDirty), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	worktree, err := PrepareLocalWorktree(LocalWorktreeParams{
+		LocalPath: repo,
+		EnvRoot:   mergeTestEnvRoot(t),
+		AgentName: "builder",
+		TaskID:    "task-dirty-baseline-overlap",
+		AutoMerge: true,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Agent edits a non-overlapping line near the bottom of the same file.
+	agentEdited := strings.Replace(userDirty, "line 8", "agent line 8", 1)
+	if err := os.WriteFile(filepath.Join(worktree.WorkDir, "README.md"), []byte(agentEdited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outcome, err := worktree.Finalize(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result := AutoMergeTaskBranch(context.Background(), repo, outcome.Branch, outcome.Commit, worktree.MergeTarget)
+	if !result.OK || result.Reason != gitbranch.ReasonMerged {
+		t.Fatalf("result = %+v, want clean merged without stash conflict", result)
+	}
+	// Committed HEAD has ONLY the agent's edit; user's WIP stays uncommitted on disk.
+	committed := gitTestOutput(t, repo, "show", "HEAD:README.md")
+	if strings.Contains(committed, "user line 1") || !strings.Contains(committed, "agent line 8") {
+		t.Fatalf("HEAD:README.md = %q, want agent edit only", committed)
+	}
+	onDisk, err := os.ReadFile(filepath.Join(repo, "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(onDisk), "user line 1") || !strings.Contains(string(onDisk), "agent line 8") {
+		t.Fatalf("working tree README.md = %q, want both user WIP and agent edit", onDisk)
+	}
+	if stash := strings.TrimSpace(gitTestOutput(t, repo, "stash", "list")); stash != "" {
+		t.Fatalf("stash list = %q, want empty after clean restore", stash)
+	}
+}
+
+func TestAutoMergeTaskBranchSelfHealsStaleStashPopUnmergedTree(t *testing.T) {
+	repo := t.TempDir()
+	initMergeTestRepo(t, repo)
+	if err := os.WriteFile(filepath.Join(repo, "render.js"), []byte("const vase = 'v1';\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitTestCommand(t, repo, "add", "render.js")
+	gitTestCommand(t, repo, "commit", "-m", "add render.js")
+
+	// Simulate an older failed `git stash pop` that left UU unmerged entries and
+	// conflict markers in the main working directory (with no MERGE_HEAD).
+	if err := os.WriteFile(filepath.Join(repo, "render.js"), []byte("const vase = 'user';\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitTestCommand(t, repo, "stash", "push", "-m", "old stash")
+	if err := os.WriteFile(filepath.Join(repo, "render.js"), []byte("const vase = 'main-v2';\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitTestCommand(t, repo, "add", "render.js")
+	gitTestCommand(t, repo, "commit", "-m", "advance render.js")
+	// Intentionally trigger a stash pop conflict to poison the working tree.
+	_ = exec.Command("git", "-C", repo, "stash", "pop").Run()
+	if _, unmerged, err := inspectTargetWorkingTree(repo); err != nil || len(unmerged) == 0 {
+		t.Fatalf("setup failed: expected poisoned unmerged render.js, got %v (%v)", unmerged, err)
+	}
+
+	// Agent starts a task on this poisoned repo (inheriting conflict markers in
+	// its dirty baseline) and cleanly resolves render.js.
+	worktree, err := PrepareLocalWorktree(LocalWorktreeParams{
+		LocalPath: repo,
+		EnvRoot:   mergeTestEnvRoot(t),
+		AgentName: "dr",
+		TaskID:    "task-self-heal",
+		AutoMerge: true,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(worktree.WorkDir, "render.js"), []byte("const vase = 'resolved-clean';\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outcome, err := worktree.Finalize(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result := AutoMergeTaskBranch(context.Background(), repo, outcome.Branch, outcome.Commit, worktree.MergeTarget)
+	if !result.OK {
+		t.Fatalf("auto merge failed to self-heal stale unmerged tree: %+v", result)
+	}
+	content, err := os.ReadFile(filepath.Join(repo, "render.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(content) != "const vase = 'resolved-clean';\n" {
+		t.Fatalf("render.js = %q, want clean resolved version", content)
+	}
+	if _, unmerged, err := inspectTargetWorkingTree(repo); err != nil || len(unmerged) != 0 {
+		t.Fatalf("unmerged after self-heal = %v (%v), want empty", unmerged, err)
 	}
 }
 

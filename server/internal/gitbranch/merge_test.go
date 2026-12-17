@@ -117,6 +117,47 @@ func TestMergeReportsEditsItCouldNotReapply(t *testing.T) {
 	if stash := testGit(t, dir, "stash", "list"); !strings.Contains(stash, "autostash") {
 		t.Fatalf("stash list = %q, want the member's edits kept", stash)
 	}
+	// Conflicted paths must be cleared back to clean HEAD so the repo is never
+	// left poisoned with UU unmerged entries or conflict markers.
+	if files, err := unmergedPaths(context.Background(), dir); err != nil || len(files) != 0 {
+		t.Fatalf("unmergedPaths = %v (%v), want empty after cleanup", files, err)
+	}
+	if content, err := os.ReadFile(filepath.Join(dir, "README.md")); err != nil || strings.Contains(string(content), "<<<<<<<") {
+		t.Fatalf("README.md = %q (%v), want clean merged content without conflict markers", content, err)
+	}
+}
+
+func TestMergeSelfHealsStaleUnmergedFiles(t *testing.T) {
+	dir := newTestRepo(t)
+
+	// Prepare a clean task branch ahead of main v2, then poison main's working
+	// tree with stale UU unmerged entries from an earlier failed stash pop (no MERGE_HEAD).
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("user stale edit\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testGit(t, dir, "stash", "push", "-m", "old stash")
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("main v2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testGit(t, dir, "add", "README.md")
+	testGit(t, dir, "commit", "-m", "advance main")
+	commitOn(t, dir, "agent/x/clean-after-v2", "feature.txt", "clean feature\n")
+
+	_, _ = gitQuery(context.Background(), dir, "stash", "pop")
+	if files, err := unmergedPaths(context.Background(), dir); err != nil || len(files) == 0 {
+		t.Fatalf("setup expected stale unmerged files, got %v (%v)", files, err)
+	}
+
+	result := Merge(context.Background(), dir, "agent/x/clean-after-v2")
+	if !result.OK {
+		t.Fatalf("result = %+v, want Merge to self-heal stale unmerged files", result)
+	}
+	if files, err := unmergedPaths(context.Background(), dir); err != nil || len(files) != 0 {
+		t.Fatalf("unmergedPaths = %v (%v), want empty", files, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "feature.txt")); err != nil {
+		t.Fatalf("feature.txt did not arrive: %v", err)
+	}
 }
 
 // Untracked files are the one thing autostash cannot carry: git refuses before it

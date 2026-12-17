@@ -115,6 +115,12 @@ vi.mock("@multica/core/runtimes", async (importOriginal) => ({
   runtimeAdvertisesLocalWorktree: () => true,
 }));
 vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "workspace-1" }));
+vi.mock("@multica/core/workspace/hooks", () => ({
+  useActorName: () => ({ getActorName: (_type: string, id: string) => `Agent ${id}` }),
+}));
+vi.mock("@multica/core/issues/mutations", () => ({
+  useCreateComment: () => ({ mutateAsync: vi.fn().mockResolvedValue({}) }),
+}));
 vi.mock("@multica/core/paths", () => ({
   useCurrentWorkspace: () => ({ id: "workspace-1", slug: "ws", repos: [] }),
 }));
