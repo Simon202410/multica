@@ -13,6 +13,7 @@ import { useWorkspaceId } from "@multica/core/hooks";
 import { agentTaskSnapshotOptions } from "@multica/core/agents";
 import { useActorName } from "@multica/core/workspace/hooks";
 import type { AgentTask, WorkingAgentSummary } from "@multica/core/types";
+import { ModelProviderBadge } from "../../common/model-provider-badge";
 import { AgentAvatarStack } from "../../agents/components/agent-avatar-stack";
 import {
   collapseWorkingAgentsWithSnapshot,
@@ -107,7 +108,8 @@ export function WorkingAgentsHoverContent({
   units?: readonly WorkingExecutionUnit[] | undefined;
 }) {
   const { t } = useT("issues");
-  const { getActorName, getActorInitials, getActorAvatarUrl } = useActorName();
+  const { getActorName, getActorInitials, getActorAvatarUrl, getActorModelProvider } =
+    useActorName();
   const derivedUnits = useWorkingExecutionUnits(unitsProp === undefined ? agents : undefined);
   const units = unitsProp ?? derivedUnits;
 
@@ -134,6 +136,10 @@ export function WorkingAgentsHoverContent({
       </div>
       <div className="flex flex-col gap-1.5">
         {units.map((unit) => {
+          const modelProvider =
+            unit.type === "agent"
+              ? (getActorModelProvider?.("agent", unit.id) ?? null)
+              : null;
           const memberNames =
             unit.type === "squad" && unit.memberAgentIds.length > 0
               ? unit.memberAgentIds
@@ -149,6 +155,11 @@ export function WorkingAgentsHoverContent({
                 isAgent={unit.type === "agent"}
                 isSquad={unit.type === "squad"}
                 size="sm"
+                badge={
+                  modelProvider ? (
+                    <ModelProviderBadge provider={modelProvider} />
+                  ) : undefined
+                }
               />
               <span className="min-w-0 flex-1 truncate">
                 <span className="font-medium">{getActorName(unit.type, unit.id)}</span>

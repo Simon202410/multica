@@ -9,6 +9,7 @@ import {
 } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useReducedMotion } from "@multica/core/appearance";
+import { useIssueImageLayoutStore } from "@multica/core/issues/stores";
 import { UI_EASE_IN, UI_EASE_OUT, UI_MOTION_DURATION } from "@multica/ui/lib/motion";
 import type { Editor } from "@tiptap/core";
 import type { EditorView } from "@tiptap/pm/view";
@@ -106,6 +107,7 @@ export function measureBlockHandle(
   container: HTMLElement,
   clientX: number,
   clientY: number,
+  imageLayout: "list" | "grid" = "list",
 ): HandlePosition | null {
   if (editor.isDestroyed || !editor.isEditable) return null;
   const { view } = editor;
@@ -123,11 +125,12 @@ export function measureBlockHandle(
   const blockRect = dom.getBoundingClientRect();
   const center = firstLineCenter(view, target) ?? blockRect.top + HANDLE_HEIGHT / 2;
   const markerGap = target.node.type.name === "listItem" ? LIST_MARKER_GAP : 0;
+  const imageInGrid = imageLayout === "grid" && target.node.type.name === "image";
   // Hide gracefully on narrow/mobile viewports where the gutter cannot fit the
   // handle without clipping (skip when jsdom has zero-width synthetic rects).
   if (blockRect.width > 0) {
     const clipLeft = horizontalClipLeft(container);
-    if (blockRect.left - HANDLE_OFFSET - markerGap < clipLeft - 4) {
+    if (!imageInGrid && blockRect.left - HANDLE_OFFSET - markerGap < clipLeft - 4) {
       return null;
     }
   }
@@ -137,8 +140,10 @@ export function measureBlockHandle(
   return {
     target,
     top: blockRect.top - containerRect.top,
-    left: blockRect.left - containerRect.left - HANDLE_OFFSET - markerGap,
-    width: HANDLE_OFFSET + markerGap,
+    left: imageInGrid
+      ? blockRect.left - containerRect.left + 4
+      : blockRect.left - containerRect.left - HANDLE_OFFSET - markerGap,
+    width: imageInGrid ? HANDLE_OFFSET : HANDLE_OFFSET + markerGap,
     height: Math.max(blockRect.height, HANDLE_HEIGHT),
     buttonTop: Math.max(0, center - blockRect.top - HANDLE_HEIGHT / 2),
   };
@@ -168,6 +173,7 @@ export function BlockHandle({
 }) {
   const { t } = useT("editor");
   const reduceMotion = useReducedMotion();
+  const imageLayout = useIssueImageLayoutStore((state) => state.layout);
   const [position, setPosition] = useState<HandlePosition | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const gripRef = useRef<HTMLButtonElement>(null);
@@ -210,7 +216,7 @@ export function BlockHandle({
       const { clientX, clientY } = event;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        setPosition(measureBlockHandle(editor, container, clientX, clientY));
+        setPosition(measureBlockHandle(editor, container, clientX, clientY, imageLayout));
       });
     };
     container.addEventListener("mousemove", onMove);
@@ -227,7 +233,7 @@ export function BlockHandle({
       editor.view.dom.removeEventListener("keydown", hide);
       editor.off("update", hide);
     };
-  }, [editor, containerRef]);
+  }, [editor, containerRef, imageLayout]);
 
   const run = (action: () => void) => {
     action();
@@ -237,8 +243,12 @@ export function BlockHandle({
 
   const onDragStart = (event: ReactDragEvent<HTMLButtonElement>) => {
     if (!position) return;
+    draggingRef.current = true;
     const { target } = position;
     const { view } = editor;
+    // The grip lives outside the editable DOM. Focus the editor before drop so
+    // Tiptap's focus listener cannot invalidate ProseMirror's drop transaction.
+    view.focus();
     // Not dispatched as the editor selection: a selected block would raise the
     // formatting toolbar over the drop targets for the whole drag.
     const selection = NodeSelection.create(view.state.doc, target.pos);
@@ -254,7 +264,6 @@ export function BlockHandle({
     // drop point and removes the original through `node`. `node` is part of
     // prosemirror-view's runtime Dragging but missing from its typings.
     view.dragging = { slice, move: true, node: selection } as EditorView["dragging"];
-    draggingRef.current = true;
   };
 
   const onDragEnd = () => {
@@ -264,6 +273,8 @@ export function BlockHandle({
 
   const target = position?.target ?? null;
   const current = target ? targetKind(editor, target) : null;
+  const imageInGrid =
+    imageLayout === "grid" && target?.node.type.name === "image";
 
   return (
     <AnimatePresence>
@@ -282,6 +293,7 @@ export function BlockHandle({
           }}
           className={cn(
             "absolute z-10",
+            imageInGrid && "pointer-events-none",
             shouldGlide &&
               "transition-[top,left] duration-150 ease-ui-out motion-reduce:transition-none",
           )}
@@ -295,6 +307,7 @@ export function BlockHandle({
           <div
             className={cn(
               "absolute left-0 flex items-center gap-0.5",
+              imageInGrid && "pointer-events-auto",
               shouldGlide &&
                 "transition-[top] duration-150 ease-ui-out motion-reduce:transition-none",
             )}

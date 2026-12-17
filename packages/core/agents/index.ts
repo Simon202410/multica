@@ -4,6 +4,7 @@ export * from "./stored-draft";
 export * from "./manual-draft-store";
 export * from "./builder-protocol";
 export * from "./derive-presence";
+export * from "./model-provider";
 export * from "./failure-reason";
 export * from "./effective-access";
 export * from "./queries";

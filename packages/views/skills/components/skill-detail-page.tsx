@@ -53,9 +53,11 @@ import {
   workspaceKeys,
 } from "@multica/core/workspace/queries";
 import { resolvePublicFileUrl } from "@multica/core/workspace/avatar-url";
+import { resolveModelLogoProvider } from "@multica/core/agents/model-provider";
 import { runtimeListOptions } from "@multica/core/runtimes";
 import { parseFrontmatter } from "@multica/core/skills/frontmatter";
 import { ActorAvatar } from "@multica/ui/components/common/actor-avatar";
+import { ModelProviderBadge } from "../../common/model-provider-badge";
 import { IconButton } from "@multica/ui/components/common/icon-button";
 import { Button, buttonVariants } from "@multica/ui/components/ui/button";
 import {
@@ -348,16 +350,22 @@ function SupportingFileList({
   );
 }
 
-function UsedByList({ agents }: { agents: Agent[] }) {
+function UsedByList({ agents, runtimes }: { agents: Agent[]; runtimes: AgentRuntime[] }) {
   const { t } = useT("skills");
   if (agents.length === 0) {
     return (
       <ObjectSectionEmpty icon={Bot} description={t(($) => $.detail.overview.used_by_empty)} />
     );
   }
+  const runtimeById = new Map(runtimes.map((r) => [r.id, r] as const));
   return (
     <ObjectSectionCard>
-      {agents.map((a) => (
+      {agents.map((a) => {
+        const modelProvider = resolveModelLogoProvider(
+          a.model,
+          runtimeById.get(a.runtime_id)?.provider,
+        );
+        return (
         <div key={a.id} className="flex min-h-11 items-center gap-2.5 px-3 py-2">
           <ActorAvatar
             name={a.name}
@@ -365,6 +373,11 @@ function UsedByList({ agents }: { agents: Agent[] }) {
             avatarUrl={resolvePublicFileUrl(a.avatar_url)}
             isAgent
             size="md"
+            badge={
+              modelProvider ? (
+                <ModelProviderBadge provider={modelProvider} />
+              ) : undefined
+            }
           />
           <div className="min-w-0 flex-1">
             <div className="truncate text-body font-medium">{a.name}</div>
@@ -375,7 +388,8 @@ function UsedByList({ agents }: { agents: Agent[] }) {
             )}
           </div>
         </div>
-      ))}
+        );
+      })}
     </ObjectSectionCard>
   );
 }
@@ -1037,7 +1051,7 @@ export function SkillDetailPage({ skillId }: { skillId: string }) {
           </ObjectSectionAction>
         }
       >
-        <UsedByList agents={skillAgents} />
+        <UsedByList agents={skillAgents} runtimes={runtimes} />
       </ObjectSection>
     </div>
   );

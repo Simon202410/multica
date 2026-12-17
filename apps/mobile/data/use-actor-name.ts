@@ -3,6 +3,8 @@ import { useWorkspaceStore } from "@/data/workspace-store";
 import { memberListOptions } from "@/data/queries/members";
 import { agentListOptions } from "@/data/queries/agents";
 import { squadListOptions } from "@/data/queries/squads";
+import { runtimeListOptions } from "@/data/queries/runtimes";
+import { resolveModelLogoProvider } from "@multica/core/agents/model-provider";
 
 /**
  * Resolve actor (member / agent / squad) name + avatar URL from the
@@ -17,6 +19,7 @@ export function useActorLookup() {
   const { data: members = [] } = useQuery(memberListOptions(wsId));
   const { data: agents = [] } = useQuery(agentListOptions(wsId));
   const { data: squads = [] } = useQuery(squadListOptions(wsId));
+  const { data: runtimes = [] } = useQuery(runtimeListOptions(wsId));
 
   const getName = (
     type: "member" | "agent" | "squad" | null | undefined,
@@ -48,7 +51,18 @@ export function useActorLookup() {
     return squads.find((s) => s.id === id)?.avatar_url ?? null;
   };
 
-  return { getName, getAvatarUrl };
+  const getModelProvider = (
+    type: "member" | "agent" | "squad" | null | undefined,
+    id: string | null | undefined,
+  ): string | null => {
+    if (type !== "agent" || !id) return null;
+    const agent = agents.find((a) => a.id === id);
+    if (!agent) return null;
+    const runtime = runtimes.find((r) => r.id === agent.runtime_id);
+    return resolveModelLogoProvider(agent.model, runtime?.provider);
+  };
+
+  return { getName, getAvatarUrl, getModelProvider };
 }
 
 export function getInitials(name: string): string {

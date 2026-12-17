@@ -2,7 +2,13 @@
 
 import { useCallback, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { Agent, MemberWithUser, Squad, Workspace } from "../types";
+import type {
+  Agent,
+  AgentRuntime,
+  MemberWithUser,
+  Squad,
+  Workspace,
+} from "../types";
 import { useWorkspaceId } from "../hooks";
 import {
   memberListOptions,
@@ -10,6 +16,8 @@ import {
   squadListOptions,
   workspaceListOptions,
 } from "./queries";
+import { runtimeListOptions } from "../runtimes/queries";
+import { resolveModelLogoProvider } from "../agents/model-provider";
 import { resolvePublicFileUrl } from "./avatar-url";
 import { useFeatureEnabled } from "../config";
 import { PLUGINS_V1_FLAG } from "../feature-flags";
@@ -29,6 +37,7 @@ const EMPTY_MEMBERS: MemberWithUser[] = [];
 const EMPTY_AGENTS: Agent[] = [];
 const EMPTY_SQUADS: Squad[] = [];
 const EMPTY_WORKSPACES: Workspace[] = [];
+const EMPTY_RUNTIMES: AgentRuntime[] = [];
 
 /**
  * Shared authoritative-state contract for the workspace list.
@@ -96,9 +105,11 @@ export function useActorName() {
   const { data: memberData } = useQuery(memberListOptions(wsId));
   const { data: agentData } = useQuery(agentListOptions(wsId));
   const { data: squadData } = useQuery(squadListOptions(wsId));
+  const { data: runtimeData } = useQuery(runtimeListOptions(wsId));
   const members = memberData ?? EMPTY_MEMBERS;
   const agents = agentData ?? EMPTY_AGENTS;
   const squads = squadData ?? EMPTY_SQUADS;
+  const runtimes = runtimeData ?? EMPTY_RUNTIMES;
   // Only for naming a plugin-authored row. Gated on the flag so a workspace
   // without plugins does not fetch a list it can never render an author from.
   const pluginsEnabled = useFeatureEnabled(PLUGINS_V1_FLAG, false);
@@ -174,6 +185,17 @@ export function useActorName() {
     [agentData, agents, memberData, members, pluginData, squadData, squads],
   );
 
+  const getActorModelProvider = useCallback(
+    (type: string, id: string): string | null => {
+      if (type !== "agent") return null;
+      const agent = agents.find((a) => a.id === id);
+      if (!agent) return null;
+      const runtime = runtimes.find((r) => r.id === agent.runtime_id);
+      return resolveModelLogoProvider(agent.model, runtime?.provider);
+    },
+    [agents, runtimes],
+  );
+
   return useMemo(
     () => ({
       getMemberName,
@@ -182,11 +204,13 @@ export function useActorName() {
       getActorName,
       getActorInitials,
       getActorAvatarUrl,
+      getActorModelProvider,
       hasActor,
     }),
     [
       getActorAvatarUrl,
       getActorInitials,
+      getActorModelProvider,
       getActorName,
       getAgentName,
       getMemberName,

@@ -8,6 +8,7 @@ import {
   ConversationStarterList,
   useFallbackConversationStarters,
 } from "../../chat/components/conversation-starter-list";
+import { ModelProviderBadge } from "../../common/model-provider-badge";
 import { useT } from "../../i18n";
 
 /**
@@ -22,11 +23,13 @@ export function NewChatPreview({
   description,
   avatarUrl,
   starters,
+  modelProvider,
 }: {
   name: string;
   description: string;
   avatarUrl: string | null;
   starters: AgentConversationStarter[];
+  modelProvider?: string | null;
 }) {
   const { t } = useT("agents");
   const { t: tChat } = useT("chat");
@@ -46,6 +49,9 @@ export function NewChatPreview({
           isAgent
           size="xl"
           className="ring-1 ring-inset ring-border"
+          badge={
+            modelProvider ? <ModelProviderBadge provider={modelProvider} /> : undefined
+          }
         />
         <div className="min-w-0 space-y-0.5">
           <p className="text-body font-semibold break-words">

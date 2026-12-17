@@ -5,6 +5,7 @@ import { AVATAR_SIZE_PX, type AvatarSize } from "@multica/ui/lib/avatar-size";
 import { useActorName } from "@multica/core/workspace/hooks";
 import { cn } from "@multica/ui/lib/utils";
 import { useT } from "../../i18n";
+import { ModelProviderBadge } from "../../common/model-provider-badge";
 import type { ExecutionActorRef } from "../../issues/surface/execution-actors";
 
 interface AgentAvatarStackProps {
@@ -43,7 +44,12 @@ export function AgentAvatarStack({
   opacity = "full",
   className,
 }: AgentAvatarStackProps) {
-  const { getActorName, getActorInitials, getActorAvatarUrl } = useActorName();
+  const {
+    getActorName,
+    getActorInitials,
+    getActorAvatarUrl,
+    getActorModelProvider,
+  } = useActorName();
   const { t } = useT("agents");
   const resolvedActors: readonly ExecutionActorRef[] =
     actors ?? agentIds.map((id) => ({ type: "agent" as const, id }));
@@ -64,24 +70,35 @@ export function AgentAvatarStack({
       )}
       style={{ paddingLeft: 0 }}
     >
-      {visible.map((actor, i) => (
-        <span
-          key={`${actor.type}:${actor.id}`}
-          // Each subsequent head sits negative-margin over the previous so
-          // the stack collapses horizontally instead of growing linearly.
-          style={{ marginLeft: i === 0 ? 0 : -overlap }}
-          className="ring-2 ring-background rounded-full inline-flex"
-        >
-          <ActorAvatarBase
-            name={getActorName(actor.type, actor.id)}
-            initials={getActorInitials(actor.type, actor.id)}
-            avatarUrl={getActorAvatarUrl(actor.type, actor.id)}
-            isAgent={actor.type === "agent"}
-            isSquad={actor.type === "squad"}
-            size={size}
-          />
-        </span>
-      ))}
+      {visible.map((actor, i) => {
+        const modelProvider =
+          actor.type === "agent"
+            ? (getActorModelProvider?.(actor.type, actor.id) ?? null)
+            : null;
+        return (
+          <span
+            key={`${actor.type}:${actor.id}`}
+            // Each subsequent head sits negative-margin over the previous so
+            // the stack collapses horizontally instead of growing linearly.
+            style={{ marginLeft: i === 0 ? 0 : -overlap }}
+            className="ring-2 ring-background rounded-full inline-flex"
+          >
+            <ActorAvatarBase
+              name={getActorName(actor.type, actor.id)}
+              initials={getActorInitials(actor.type, actor.id)}
+              avatarUrl={getActorAvatarUrl(actor.type, actor.id)}
+              isAgent={actor.type === "agent"}
+              isSquad={actor.type === "squad"}
+              size={size}
+              badge={
+                modelProvider ? (
+                  <ModelProviderBadge provider={modelProvider} />
+                ) : undefined
+              }
+            />
+          </span>
+        );
+      })}
       {overflow > 0 && (
         <span
           style={{

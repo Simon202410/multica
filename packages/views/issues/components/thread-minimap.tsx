@@ -4,6 +4,7 @@ import { CheckCircle2, ChevronRight } from "@multica/ui/icons";
 import type { TimelineEntry } from "@multica/core/types";
 import { isDeletedComment } from "@multica/core/issues/comment-deletion";
 import { useActorName } from "@multica/core/workspace/hooks";
+import { ModelProviderBadge } from "../../common/model-provider-badge";
 import { useReducedMotion } from "@multica/core/appearance";
 import { UI_EASE_OUT_CSS, UI_MOTION_DURATION } from "@multica/ui/lib/motion";
 import { cn } from "@multica/ui/lib/utils";
@@ -422,7 +423,7 @@ export function ThreadMinimap({
 }: ThreadMinimapProps) {
   const { t } = useT("issues");
   const timeAgo = useTimeAgo();
-  const { getActorName, getActorInitials, getActorAvatarUrl } = useActorName();
+  const { getActorName, getActorInitials, getActorAvatarUrl, getActorModelProvider } = useActorName();
   const [expandedResolvedIds, setExpandedResolvedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -686,6 +687,10 @@ export function ThreadMinimap({
     const avatarUrl = entry.actor_avatar_url?.startsWith("/")
       ? resolvePublicFileUrl(entry.actor_avatar_url)
       : entry.actor_avatar_url ?? getActorAvatarUrl(entry.actor_type, entry.actor_id);
+    const modelProvider =
+      entry.actor_type === "agent"
+        ? (getActorModelProvider?.("agent", entry.actor_id) ?? null)
+        : null;
     return (
       <ActorAvatar
         name={name}
@@ -693,6 +698,11 @@ export function ThreadMinimap({
         avatarUrl={avatarUrl}
         isAgent={entry.actor_type === "agent"}
         size={size}
+        badge={
+          modelProvider ? (
+            <ModelProviderBadge provider={modelProvider} />
+          ) : undefined
+        }
       />
     );
   };

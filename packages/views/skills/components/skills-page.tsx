@@ -29,6 +29,7 @@ import {
 } from "@multica/core/workspace/queries";
 import { runtimeDisplayLabel, runtimeListOptions } from "@multica/core/runtimes";
 import { resolvePublicFileUrl } from "@multica/core/workspace/avatar-url";
+import { resolveModelLogoProvider } from "@multica/core/agents/model-provider";
 import { Button } from "@multica/ui/components/ui/button";
 import {
   Tooltip,
@@ -36,6 +37,7 @@ import {
   TooltipTrigger,
 } from "@multica/ui/components/ui/tooltip";
 import { ActorAvatar } from "@multica/ui/components/common/actor-avatar";
+import { ModelProviderBadge } from "../../common/model-provider-badge";
 import { rowLinkInteractiveProps, useNavigation } from "../../navigation";
 import {
   CollectionNoMatches,
@@ -113,12 +115,19 @@ function NameCell({ row }: { row: SkillRow }) {
   );
 }
 
-function UsedByCell({ agents }: { agents: Agent[] }) {
+function UsedByCell({ agents, runtimes }: { agents: Agent[]; runtimes: AgentRuntime[] }) {
   const { t } = useT("skills");
   if (agents.length === 0) return <span>{t(($) => $.table.unused)}</span>;
+  const runtimeById = new Map(runtimes.map((r) => [r.id, r] as const));
+  const providerFor = (agent: Agent) =>
+    resolveModelLogoProvider(
+      agent.model,
+      runtimeById.get(agent.runtime_id)?.provider,
+    );
   const soleAgent = agents.length === 1 ? agents[0] : undefined;
   if (soleAgent) {
     const agent = soleAgent;
+    const modelProvider = providerFor(agent);
     return (
       <>
         <ActorAvatar
@@ -127,6 +136,9 @@ function UsedByCell({ agents }: { agents: Agent[] }) {
           avatarUrl={resolvePublicFileUrl(agent.avatar_url)}
           isAgent
           size="sm"
+          badge={
+            modelProvider ? <ModelProviderBadge provider={modelProvider} /> : undefined
+          }
         />
         <span className="min-w-0 truncate">{agent.name}</span>
       </>
@@ -136,7 +148,9 @@ function UsedByCell({ agents }: { agents: Agent[] }) {
   const extra = agents.length - visible.length;
   return (
     <div className="flex items-center -space-x-1.5">
-        {visible.map((a) => (
+        {visible.map((a) => {
+          const modelProvider = providerFor(a);
+          return (
           <Tooltip key={a.id}>
             <TooltipTrigger
               render={
@@ -147,13 +161,19 @@ function UsedByCell({ agents }: { agents: Agent[] }) {
                     avatarUrl={resolvePublicFileUrl(a.avatar_url)}
                     isAgent
                     size="sm"
+                    badge={
+                      modelProvider ? (
+                        <ModelProviderBadge provider={modelProvider} />
+                      ) : undefined
+                    }
                   />
                 </span>
               }
             />
             <TooltipContent>{a.name}</TooltipContent>
           </Tooltip>
-        ))}
+          );
+        })}
         {extra > 0 && (
           <span className="inline-flex size-5 items-center justify-center rounded-full bg-muted text-micro font-medium text-muted-foreground ring-2 ring-background">
             +{extra}
@@ -399,7 +419,7 @@ export default function SkillsPage() {
         sortKey: "usedBy",
         core: true,
         hideable: true,
-        cell: (row) => <UsedByCell agents={row.agents} />,
+        cell: (row) => <UsedByCell agents={row.agents} runtimes={runtimes} />,
       },
       {
         key: "source",
@@ -484,6 +504,7 @@ export default function SkillsPage() {
             filters={filters}
             onToggleFilter={toggleFilter}
             rows={scopeRows}
+            runtimes={runtimes}
           />
           <CollectionSearch
             value={search}

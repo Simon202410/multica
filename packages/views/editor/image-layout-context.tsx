@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { useIssueImageLayoutStore, type IssueImageLayout } from "@multica/core/issues/stores";
 
-export type ImageLayout = "list" | "grid";
+export type ImageLayout = IssueImageLayout;
 
 interface ImageLayoutContextValue {
   enabled: boolean;
@@ -17,7 +18,7 @@ const ImageLayoutContext = createContext<ImageLayoutContextValue>({
 });
 
 /**
- * Keeps the image presentation choice local to one rich-content surface. The
+ * Shares the user's image presentation choice across every issue detail. The
  * wrapper uses `display: contents`, so it does not add a visual container.
  */
 export function ImageLayoutProvider({
@@ -27,10 +28,11 @@ export function ImageLayoutProvider({
   children: ReactNode;
   enabled?: boolean;
 }) {
-  const [layout, setLayout] = useState<ImageLayout>("list");
+  const layout = useIssueImageLayoutStore((state) => state.layout);
+  const setLayout = useIssueImageLayoutStore((state) => state.setLayout);
   const value = useMemo(
     () => ({ enabled, layout, setLayout }),
-    [enabled, layout],
+    [enabled, layout, setLayout],
   );
 
   return (

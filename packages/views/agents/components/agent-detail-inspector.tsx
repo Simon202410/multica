@@ -16,6 +16,7 @@ import {
 } from "@multica/core/agents";
 import { useConfigStore } from "@multica/core/config";
 import { isImeComposing } from "@multica/core/utils";
+import { resolveModelLogoProvider } from "@multica/core/agents/model-provider";
 import { Input } from "@multica/ui/components/ui/input";
 import { Textarea } from "@multica/ui/components/ui/textarea";
 import { cn } from "@multica/ui/lib/utils";
@@ -385,6 +386,7 @@ export function AgentDetailInspector({
             description={description}
             avatarUrl={agent.avatar_url ?? null}
             starters={showStarters ? starters : []}
+            modelProvider={resolveModelLogoProvider(agent.model, runtime?.provider)}
           />
         </SettingsSection>
       </div>

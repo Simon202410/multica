@@ -11,10 +11,12 @@ import {
   Search,
   Trash2,
 } from "@multica/ui/icons";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { Agent, SkillSummary } from "@multica/core/types";
 import { api } from "@multica/core/api";
+import { resolveModelLogoProvider } from "@multica/core/agents/model-provider";
+import { runtimeListOptions } from "@multica/core/runtimes/queries";
 import { workspaceKeys } from "@multica/core/workspace/queries";
 import { useWorkspacePaths } from "@multica/core/paths";
 import { resolvePublicFileUrl } from "@multica/core/workspace/avatar-url";
@@ -44,6 +46,7 @@ import {
   TooltipTrigger,
 } from "@multica/ui/components/ui/tooltip";
 import { ActorAvatar } from "@multica/ui/components/common/actor-avatar";
+import { ModelProviderBadge } from "../../common/model-provider-badge";
 import { cn } from "@multica/ui/lib/utils";
 import { useT } from "../../i18n";
 import { useIntentNavigate } from "../../navigation";
@@ -88,11 +91,13 @@ function partitionAgents(ctx: SkillActionsContext) {
 
 function AgentPickerRow({
   agent,
+  runtimeProvider,
   skillIds,
   selected,
   onToggle,
 }: {
   agent: Agent;
+  runtimeProvider?: string;
   skillIds: string[];
   selected: boolean;
   onToggle: (agent: Agent) => void;
@@ -102,6 +107,7 @@ function AgentPickerRow({
     agent.skills.some((s) => s.id === id),
   ).length;
   const hasAll = owned === skillIds.length;
+  const modelProvider = resolveModelLogoProvider(agent.model, runtimeProvider);
   return (
     <button
       type="button"
@@ -129,6 +135,9 @@ function AgentPickerRow({
         avatarUrl={resolvePublicFileUrl(agent.avatar_url)}
         isAgent
         size="md"
+        badge={
+          modelProvider ? <ModelProviderBadge provider={modelProvider} /> : undefined
+        }
       />
       <span className="min-w-0 flex-1 truncate text-body">{agent.name}</span>
       {hasAll ? (
@@ -187,6 +196,7 @@ function SkillChips({ skills }: { skills: SkillSummary[] }) {
 function AgentGroup({
   label,
   agents,
+  runtimeProviderById,
   defaultOpen,
   skillIds,
   selectedIds,
@@ -194,6 +204,7 @@ function AgentGroup({
 }: {
   label: string;
   agents: Agent[];
+  runtimeProviderById: ReadonlyMap<string, string>;
   defaultOpen: boolean;
   skillIds: string[];
   selectedIds: ReadonlySet<string>;
@@ -212,6 +223,7 @@ function AgentGroup({
           <AgentPickerRow
             key={agent.id}
             agent={agent}
+            runtimeProvider={runtimeProviderById.get(agent.runtime_id)}
             skillIds={skillIds}
             selected={selectedIds.has(agent.id)}
             onToggle={onToggle}
@@ -235,6 +247,10 @@ export function AddToAgentDialog({
 }) {
   const { t } = useT("skills");
   const qc = useQueryClient();
+  const { data: runtimes = [] } = useQuery(runtimeListOptions(ctx.wsId));
+  const runtimeProviderById = new Map(
+    runtimes.map((r) => [r.id, r.provider] as const),
+  );
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     new Set(),
   );
@@ -349,6 +365,7 @@ export function AddToAgentDialog({
                 key={`mine-${searching}`}
                 label={t(($) => $.actions.my_agents)}
                 agents={filteredMine}
+                runtimeProviderById={runtimeProviderById}
                 defaultOpen
                 skillIds={skillIds}
                 selectedIds={selectedIds}
@@ -358,6 +375,7 @@ export function AddToAgentDialog({
                 key={`others-${searching}`}
                 label={t(($) => $.actions.other_agents)}
                 agents={filteredOthers}
+                runtimeProviderById={runtimeProviderById}
                 defaultOpen={searching}
                 skillIds={skillIds}
                 selectedIds={selectedIds}

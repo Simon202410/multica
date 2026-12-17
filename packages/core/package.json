@@ -109,6 +109,8 @@
     "./agents": "./agents/index.ts",
     "./agents/queries": "./agents/queries.ts",
     "./agents/derive-presence": "./agents/derive-presence.ts",
+    "./agents/model-mark-data": "./agents/model-mark-data.ts",
+    "./agents/model-provider": "./agents/model-provider.ts",
     "./agents/use-agent-presence": "./agents/use-agent-presence.ts",
     "./agents/visibility-label": "./agents/visibility-label.ts",
     "./agents/stores": "./agents/stores/index.ts",

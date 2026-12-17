@@ -24,6 +24,7 @@ import { useActorLookup, getInitials } from "@/data/use-actor-name";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { useAgentPresence } from "@/lib/use-agent-presence";
 import { PresenceDot } from "@/components/ui/presence-dot";
+import { AgentModelBadge } from "@/components/ui/agent-model-badge";
 import { THEME } from "@/lib/theme";
 import { resolveAttachmentUrl } from "@/lib/attachment-url";
 
@@ -88,7 +89,7 @@ function BareAvatar({
   avatarUrl: Props["avatarUrl"];
   size: number;
 }) {
-  const { getName, getAvatarUrl } = useActorLookup();
+  const { getName, getAvatarUrl, getModelProvider } = useActorLookup();
   const { colorScheme } = useColorScheme();
   // Ionicons takes a hex string, not a className — go through THEME so the
   // glyph follows light/dark instead of locking to a single hardcoded zinc.
@@ -125,9 +126,20 @@ function BareAvatar({
     !emoji && resolvedUrl && /^(https?:|data:|file:|asset:)/.test(resolvedUrl)
       ? resolvedUrl
       : null;
+  const modelProvider =
+    type === "agent" && id ? getModelProvider("agent", id) : null;
+  const withModelBadge = (content: React.ReactElement): React.ReactElement => {
+    if (!modelProvider) return content;
+    return (
+      <View style={{ width: size, height: size }}>
+        {content}
+        <AgentModelBadge provider={modelProvider} size={size} />
+      </View>
+    );
+  };
 
   if (emoji) {
-    return (
+    return withModelBadge(
       <View
         style={{ width: size, height: size, borderRadius: radius }}
         className="items-center justify-center bg-muted"
@@ -138,45 +150,45 @@ function BareAvatar({
         >
           {emoji}
         </Text>
-      </View>
+      </View>,
     );
   }
 
   if (url) {
-    return (
+    return withModelBadge(
       <Image
         source={{ uri: url }}
         accessibilityLabel={displayName}
         style={{ width: size, height: size, borderRadius: radius }}
         className="bg-muted"
-      />
+      />,
     );
   }
 
   if (type === "system") {
-    return (
+    return withModelBadge(
       <View
         style={{ width: size, height: size, borderRadius: radius }}
         className="items-center justify-center bg-muted"
       >
         <Ionicons name="cog" size={Math.round(size * 0.55)} color={iconColor} />
-      </View>
+      </View>,
     );
   }
 
   if (type === "squad") {
-    return (
+    return withModelBadge(
       <View
         style={{ width: size, height: size, borderRadius: radius }}
         className="items-center justify-center bg-muted"
       >
         <Ionicons name="people" size={Math.round(size * 0.55)} color={iconColor} />
-      </View>
+      </View>,
     );
   }
 
   const isAgent = type === "agent";
-  return (
+  return withModelBadge(
     <View
       style={{ width: size, height: size, borderRadius: radius }}
       className={cn(
@@ -192,7 +204,7 @@ function BareAvatar({
       >
         {getInitials(displayName)}
       </Text>
-    </View>
+    </View>,
   );
 }
 

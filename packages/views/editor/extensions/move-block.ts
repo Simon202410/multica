@@ -1,6 +1,7 @@
 import { Extension, type Editor } from "@tiptap/core";
-import { Fragment } from "@tiptap/pm/model";
-import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+import { Fragment, type Node as ProseMirrorNode, type Slice } from "@tiptap/pm/model";
+import { NodeSelection, Plugin, TextSelection } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 
 const INNER_MOVABLE_PARENTS = new Set([
   "bulletList",
@@ -131,6 +132,56 @@ export function moveBlock(editor: Editor, direction: -1 | 1): boolean {
   return true;
 }
 
+const GRID_IMAGE_DROP_ATTR = "data-image-grid-drop";
+const GRID_IMAGE_DROP_ACTIVE_ATTR = "data-image-grid-drop-active";
+
+interface GridImageTarget {
+  layoutRoot: HTMLElement;
+  pos: number;
+  node: ProseMirrorNode;
+  dom: HTMLElement;
+}
+
+function draggedImageNode(view: EditorView, slice: Slice): ProseMirrorNode | null {
+  if (!view.dragging) return null;
+  if (slice.openStart !== 0 || slice.openEnd !== 0 || slice.content.childCount !== 1) {
+    return null;
+  }
+  const node = slice.content.firstChild;
+  return node?.type.name === "image" ? node : null;
+}
+
+function gridImageLayoutRoot(view: EditorView): HTMLElement | null {
+  const layoutRoot = view.dom.closest("[data-image-layout]");
+  return layoutRoot instanceof HTMLElement &&
+    layoutRoot.getAttribute("data-image-layout") === "grid"
+    ? layoutRoot
+    : null;
+}
+
+function gridImageTarget(
+  view: EditorView,
+  clientX: number,
+  clientY: number,
+): GridImageTarget | null {
+  const layoutRoot = gridImageLayoutRoot(view);
+  if (!layoutRoot) return null;
+  const hit = view.posAtCoords({ left: clientX, top: clientY });
+  if (!hit || hit.inside < 0) return null;
+  const $hit = view.state.doc.resolve(hit.inside);
+  if ($hit.depth !== 0) return null;
+  const node = $hit.nodeAfter;
+  if (!node || node.type.name !== "image") return null;
+  const dom = view.nodeDOM(hit.inside);
+  if (!(dom instanceof HTMLElement) || dom.parentElement !== view.dom) return null;
+  return { layoutRoot, pos: hit.inside, node, dom };
+}
+
+function gridImageDropSide(target: GridImageTarget, event: DragEvent): "before" | "after" {
+  const rect = target.dom.getBoundingClientRect();
+  return event.clientX > rect.left + rect.width / 2 ? "after" : "before";
+}
+
 /**
  * Keyboard block reordering (`Option+ArrowUp` / `Option+ArrowDown` on macOS,
  * `Alt+ArrowUp` / `Alt+ArrowDown` on Windows & Linux). Verified conflict-free
@@ -144,5 +195,118 @@ export const MoveBlockExtension = Extension.create({
       "Alt-ArrowUp": () => moveBlock(this.editor, -1),
       "Alt-ArrowDown": () => moveBlock(this.editor, 1),
     };
+  },
+
+  addProseMirrorPlugins() {
+    let markedTarget: HTMLElement | null = null;
+    let markedLayout: HTMLElement | null = null;
+
+    const clearIndicator = () => {
+      markedTarget?.removeAttribute(GRID_IMAGE_DROP_ATTR);
+      markedLayout?.removeAttribute(GRID_IMAGE_DROP_ACTIVE_ATTR);
+      markedTarget = null;
+      markedLayout = null;
+    };
+
+    const markIndicator = (target: GridImageTarget, side: "before" | "after") => {
+      if (markedTarget === target.dom && markedLayout === target.layoutRoot) {
+        markedTarget.setAttribute(GRID_IMAGE_DROP_ATTR, side);
+        return;
+      }
+      clearIndicator();
+      markedTarget = target.dom;
+      markedLayout = target.layoutRoot;
+      markedLayout.setAttribute(GRID_IMAGE_DROP_ACTIVE_ATTR, "");
+      markedTarget.setAttribute(GRID_IMAGE_DROP_ATTR, side);
+    };
+
+    return [
+      new Plugin({
+        props: {
+          handleDOMEvents: {
+            dragover(view, event) {
+              const dragEvent = event as DragEvent;
+              if (
+                !view.dragging ||
+                !draggedImageNode(view, view.dragging.slice)
+              ) {
+                clearIndicator();
+                return false;
+              }
+              const target = gridImageTarget(view, dragEvent.clientX, dragEvent.clientY);
+              if (!target) {
+                clearIndicator();
+                return false;
+              }
+              markIndicator(target, gridImageDropSide(target, dragEvent));
+              return false;
+            },
+            dragleave(view, event) {
+              const related = (event as DragEvent).relatedTarget;
+              if (!(related instanceof Node) || !view.dom.contains(related)) {
+                clearIndicator();
+              }
+              return false;
+            },
+          },
+          handleDrop(view, event, slice, moved) {
+            if (!view.dragging) return false;
+            const dragged = draggedImageNode(view, slice);
+            if (!dragged || !gridImageLayoutRoot(view)) {
+              clearIndicator();
+              return false;
+            }
+            // Focus before building the transaction so Tiptap's focus listener
+            // cannot replace the state under a pending drop transaction.
+            view.focus();
+            const dragEvent = event as DragEvent;
+            const target = gridImageTarget(view, dragEvent.clientX, dragEvent.clientY);
+            if (!target) {
+              clearIndicator();
+              return false;
+            }
+            const insertPos =
+              target.pos +
+              (gridImageDropSide(target, dragEvent) === "after" ? target.node.nodeSize : 0);
+            const tr = view.state.tr;
+            if (moved) {
+              const dragging = view.dragging as { node?: NodeSelection };
+              if (dragging.node) dragging.node.replace(tr);
+              else tr.deleteSelection();
+            }
+            const pos = tr.mapping.map(insertPos);
+            const beforeInsert = tr.doc;
+            tr.replaceRangeWith(pos, pos, dragged);
+            const changed = !tr.doc.eq(beforeInsert);
+            if (changed) {
+              const $pos = tr.doc.resolve(pos);
+              if (
+                NodeSelection.isSelectable(dragged) &&
+                $pos.nodeAfter?.sameMarkup(dragged)
+              ) {
+                tr.setSelection(new NodeSelection($pos));
+              }
+            }
+            clearIndicator();
+            if (changed) {
+              view.dispatch(tr.setMeta("uiEvent", "drop"));
+            }
+            return true;
+          },
+        },
+        view() {
+          const clearOnEnd = () => clearIndicator();
+          document.addEventListener("dragend", clearOnEnd, true);
+          document.addEventListener("drop", clearOnEnd, true);
+          return {
+            destroy() {
+              document.removeEventListener("dragend", clearOnEnd, true);
+              document.removeEventListener("drop", clearOnEnd, true);
+              clearIndicator();
+            },
+          };
+        },
+      }),
+    ];
   },
 });

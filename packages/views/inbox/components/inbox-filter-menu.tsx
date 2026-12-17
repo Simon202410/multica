@@ -43,6 +43,7 @@ import {
 } from "@multica/ui/components/ui/dropdown-menu";
 import { cn } from "@multica/ui/lib/utils";
 import { FILTER_ITEM_CLASS, HoverCheck } from "../../common/hover-check";
+import { ModelProviderBadge } from "../../common/model-provider-badge";
 import { PriorityIcon } from "../../issues/components/priority-icon";
 import { StatusIcon } from "../../issues/components/status-icon";
 import { FilterOperator } from "../../issues/components/filter-chips-bar";
@@ -176,7 +177,12 @@ export function InboxFilterMenu({
   const [activeAtOpen, setActiveAtOpen] = useState<ReadonlySet<InboxFilterKey> | null>(null);
   const query = search.trim().toLowerCase();
   const [wasOpen, setWasOpen] = useState(false);
-  const { getActorName, getActorInitials, getActorAvatarUrl } = useActorName();
+  const {
+    getActorName,
+    getActorInitials,
+    getActorAvatarUrl,
+    getActorModelProvider,
+  } = useActorName();
 
   const effectiveFilters = useMemo(
     () => effectiveInboxFilters(filters, { priority: priorityFilterSupport, issueFields: issueFieldsSupport, archived }),
@@ -289,17 +295,28 @@ export function InboxFilterMenu({
         onNegatedChange={(negated) => store.setFilterNegated(wsId, dimension, negated)}
       />
     ) : null;
-  const actorAvatar = (option: { type: string; id: string; name: string }) => (
-    <ActorAvatar
-      size="xs"
-      name={option.name}
-      initials={getActorInitials(option.type, option.id)}
-      avatarUrl={getActorAvatarUrl(option.type, option.id)}
-      isAgent={option.type === "agent"}
-      isSquad={option.type === "squad"}
-      isSystem={option.type === "system"}
-    />
-  );
+  const actorAvatar = (option: { type: string; id: string; name: string }) => {
+    const modelProvider =
+      option.type === "agent"
+        ? (getActorModelProvider?.("agent", option.id) ?? null)
+        : null;
+    return (
+      <ActorAvatar
+        size="xs"
+        name={option.name}
+        initials={getActorInitials(option.type, option.id)}
+        avatarUrl={getActorAvatarUrl(option.type, option.id)}
+        isAgent={option.type === "agent"}
+        isSquad={option.type === "squad"}
+        isSystem={option.type === "system"}
+        badge={
+          modelProvider ? (
+            <ModelProviderBadge provider={modelProvider} />
+          ) : undefined
+        }
+      />
+    );
+  };
   const statusIcon = (key: string) => {
     const option = statusOptions.find((candidate) => candidate.key === key);
     return option ? (

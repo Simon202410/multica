@@ -8,6 +8,7 @@ import { useAgentPresenceDetail } from "@multica/core/agents";
 import { mentionLabelsByTarget } from "@multica/core/issues/comment-trigger-outcomes";
 import { resolvePublicFileUrl } from "@multica/core/workspace/avatar-url";
 import { useCurrentWorkspace } from "@multica/core/paths";
+import { useActorName } from "@multica/core/workspace/hooks";
 import { ActorAvatar as ActorAvatarBase } from "@multica/ui/components/common/actor-avatar";
 import { AVATAR_SIZE_PX } from "@multica/ui/lib/avatar-size";
 import {
@@ -26,6 +27,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@multica/ui/components/ui/tooltip";
 import { cn } from "@multica/ui/lib/utils";
 import { AgentStatusDot } from "../../common/actor-avatar";
+import { ModelProviderBadge } from "../../common/model-provider-badge";
 import { useT } from "../../i18n";
 import { useEditorOverlayOwner } from "../../editor/overlay-owner";
 import { blockedReasonLabel, blockedShortReasonLabel } from "../blocked-trigger-copy";
@@ -446,6 +448,9 @@ function TriggerAgentAvatar({
   suppressed: boolean;
   showDot?: boolean;
 }) {
+  const { getActorModelProvider } = useActorName();
+  const modelProvider =
+    getActorModelProvider?.("agent", agent.id) ?? null;
   return (
     <span
       className={cn(
@@ -459,6 +464,11 @@ function TriggerAgentAvatar({
         avatarUrl={resolvePublicFileUrl(agent.avatar_url)}
         isAgent
         size="xs"
+        badge={
+          modelProvider ? (
+            <ModelProviderBadge provider={modelProvider} />
+          ) : undefined
+        }
       />
       {showDot && !suppressed && <AgentStatusDot agentId={agent.id} size="xs" />}
     </span>

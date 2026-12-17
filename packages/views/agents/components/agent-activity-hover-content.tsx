@@ -12,6 +12,8 @@ import { deriveAgentPresenceDetail } from "@multica/core/agents/derive-presence"
 import type { AgentTask, Issue } from "@multica/core/types";
 import { groupExecutionTasksByActor } from "../../issues/surface/execution-actors";
 import { workloadConfig } from "../presence";
+import { ModelProviderBadge } from "../../common/model-provider-badge";
+import { resolveModelLogoProvider } from "@multica/core/agents/model-provider";
 import { useT } from "../../i18n";
 
 interface AgentActivityHoverContentProps {
@@ -75,6 +77,10 @@ function AgentActivityTaskRow({
 
   const agent = agentById.get(task.agent_id);
   const runtime = runtimeFrom(agent?.runtime_id, runtimeById);
+  const modelProvider = resolveModelLogoProvider(
+    agent?.model,
+    runtime?.provider,
+  );
   const availability = agent
     ? deriveAgentPresenceDetail({ agent, runtime, tasks: [], now })
         .availability
@@ -109,6 +115,11 @@ function AgentActivityTaskRow({
         avatarUrl={getActorAvatarUrl("agent", task.agent_id)}
         isAgent
         size="sm"
+        badge={
+          modelProvider ? (
+            <ModelProviderBadge provider={modelProvider} />
+          ) : undefined
+        }
       />
       <span className="flex-1 truncate font-medium">
         {getActorName("agent", task.agent_id)}

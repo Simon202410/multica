@@ -5,6 +5,7 @@ import { ActorAvatar as ActorAvatarBase } from "@multica/ui/components/common/ac
 import { Skeleton } from "@multica/ui/components/ui/skeleton";
 import { TruncatedTooltip } from "@multica/ui/components/common/truncated-tooltip";
 import { useWorkspaceId } from "@multica/core/hooks";
+import { useActorName } from "@multica/core/workspace/hooks";
 import { useWorkspacePaths, issueRouteRef, type IssueRouteRef } from "@multica/core/paths";
 import { agentListOptions } from "@multica/core/workspace/queries";
 import { resolvePublicFileUrl } from "@multica/core/workspace/avatar-url";
@@ -18,6 +19,7 @@ import { AlertTriangle } from "@multica/ui/icons";
 import { AppLink } from "../../navigation";
 import { useT, useTimeAgo } from "../../i18n";
 import { availabilityConfig, workloadConfig } from "../presence";
+import { ModelProviderBadge } from "../../common/model-provider-badge";
 
 interface AgentLivePeekCardProps {
   agentId: string;
@@ -31,6 +33,7 @@ interface AgentLivePeekCardProps {
 export function AgentLivePeekCard({ agentId }: AgentLivePeekCardProps) {
   const { t } = useT("agents");
   const wsId = useWorkspaceId();
+  const { getActorModelProvider } = useActorName();
   const p = useWorkspacePaths();
   const { data: agents = [], isLoading: agentsLoading } = useQuery(
     agentListOptions(wsId),
@@ -61,6 +64,7 @@ export function AgentLivePeekCard({ agentId }: AgentLivePeekCardProps) {
   }
 
   const agentTasks = snapshot.filter((t) => t.agent_id === agentId);
+  const modelProvider = getActorModelProvider?.("agent", agentId) ?? null;
   const runningTask = agentTasks.find(
     (t) => t.status === "running" && !!t.issue_id,
   );
@@ -93,6 +97,9 @@ export function AgentLivePeekCard({ agentId }: AgentLivePeekCardProps) {
           avatarUrl={resolvePublicFileUrl(agent.avatar_url)}
           isAgent
           size="xl"
+          badge={
+            modelProvider ? <ModelProviderBadge provider={modelProvider} /> : undefined
+          }
         />
         <div className="min-w-0 flex-1">
           <p className="truncate text-body font-semibold">{agent.name}</p>

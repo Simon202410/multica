@@ -32,6 +32,7 @@ export {
   selectExpandedResolved,
 } from "./resolved-expand-store";
 export { useCommentComposerStore, type CommentImageLayout, type RunningAgentReply } from "./comment-composer-store";
+export { useIssueImageLayoutStore, type IssueImageLayout } from "./issue-image-layout-store";
 export { useCommentDraftStore, type CommentDraftKey, type PendingAnnotationDraft } from "./comment-draft-store";
 export {
   usePendingCommentsStore,

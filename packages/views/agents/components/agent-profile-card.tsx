@@ -11,6 +11,7 @@ import {
 } from "@multica/core/runtimes";
 import { agentListOptions, memberListOptions } from "@multica/core/workspace/queries";
 import { resolvePublicFileUrl } from "@multica/core/workspace/avatar-url";
+import { resolveModelLogoProvider } from "@multica/core/agents/model-provider";
 import { runtimeListOptions } from "@multica/core/runtimes/queries";
 import { useWorkspacePaths } from "@multica/core/paths";
 import { ActorAvatar as ActorAvatarBase } from "@multica/ui/components/common/actor-avatar";
@@ -21,6 +22,7 @@ import { TruncatedTooltip } from "@multica/ui/components/common/truncated-toolti
 import { AppLink } from "../../navigation";
 import { HealthIcon } from "../../runtimes/components/shared";
 import { availabilityConfig } from "../presence";
+import { ModelProviderBadge } from "../../common/model-provider-badge";
 import { VisibilityBadge } from "./visibility-badge";
 import { useT } from "../../i18n";
 
@@ -60,6 +62,7 @@ export function AgentProfileCard({ agentId }: AgentProfileCardProps) {
     ? members.find((m) => m.user_id === agent.owner_id) ?? null
     : null;
   const runtime = runtimes.find((r) => r.id === agent.runtime_id) ?? null;
+  const modelProvider = resolveModelLogoProvider(agent.model, runtime?.provider);
   const isArchived = !!agent.archived_at;
   const initials = agent.name
     .split(" ")
@@ -87,6 +90,9 @@ export function AgentProfileCard({ agentId }: AgentProfileCardProps) {
           avatarUrl={resolvePublicFileUrl(agent.avatar_url)}
           isAgent
           size="xl"
+          badge={
+            modelProvider ? <ModelProviderBadge provider={modelProvider} /> : undefined
+          }
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">

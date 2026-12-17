@@ -19,6 +19,7 @@ import { useCurrentWorkspace, useWorkspacePaths, issueRouteRef } from "@multica/
 import { runtimeListOptions } from "@multica/core/runtimes/queries";
 import { memberListOptions, skillListOptions, squadListOptions } from "@multica/core/workspace/queries";
 import { resolvePublicFileUrl } from "@multica/core/workspace/avatar-url";
+import { useActorName } from "@multica/core/workspace/hooks";
 import type { Agent, AgentTask, Squad } from "@multica/core/types";
 import { useNavigation } from "../../navigation";
 import { isFloatingChatRouteSuppressed } from "../../chat/floating-chat-visibility";
@@ -26,6 +27,7 @@ import { AgentRowActions } from "../../agents/components/agent-row-actions";
 import { shouldOpenRowMenu, useRowMenu } from "../../common/point-menu";
 import { CollectionRowContext } from "../collection-list/row-context";
 import { availabilityConfig } from "../../agents/presence";
+import { ModelProviderBadge } from "../../common/model-provider-badge";
 import { useLocale, useT } from "../../i18n";
 import { buildAppDirectory } from "../../apps/lib/directory";
 import { useComposioAvailable } from "../../common/use-composio-available";
@@ -94,6 +96,8 @@ function AgentStatusSection({
 }
 
 function AgentAvatar({ agent, detail }: { agent: Agent; detail: AgentPresenceDetail | undefined }) {
+  const { getActorModelProvider } = useActorName();
+  const modelProvider = getActorModelProvider?.("agent", agent.id) ?? null;
   return (
     <span className="relative shrink-0">
       <ActorAvatar
@@ -102,6 +106,9 @@ function AgentAvatar({ agent, detail }: { agent: Agent; detail: AgentPresenceDet
         avatarUrl={resolvePublicFileUrl(agent.avatar_url)}
         isAgent
         size="md"
+        badge={
+          modelProvider ? <ModelProviderBadge provider={modelProvider} /> : undefined
+        }
       />
       {detail && (
         <span

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactElement } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 import {
   Download,
   FolderOpen,
@@ -11,7 +11,8 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { labelListOptions } from "@multica/core/labels/queries";
-import type { Agent, Label, MemberWithUser } from "@multica/core/types";
+import { resolveModelLogoProvider } from "@multica/core/agents/model-provider";
+import type { Agent, AgentRuntime, Label, MemberWithUser } from "@multica/core/types";
 import { resolvePublicFileUrl } from "@multica/core/workspace/avatar-url";
 import {
   DropdownMenu,
@@ -24,6 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@multica/ui/components/ui/dropdown-menu";
 import { ActorAvatar } from "@multica/ui/components/common/actor-avatar";
+import { ModelProviderBadge } from "../../common/model-provider-badge";
 import { FILTER_ITEM_CLASS, HoverCheck } from "../../common/hover-check";
 import { stopMenuSearchKeys } from "../../issues/components/advanced-filter-panel";
 import {
@@ -71,21 +73,30 @@ function CountBadge({ n }: { n: number }) {
   );
 }
 
+const EMPTY_RUNTIMES: readonly AgentRuntime[] = [];
+
 /** The header's filter icon and its menu: one submenu per dimension. */
 export function SkillFilterMenu({
   filters,
   onToggleFilter,
   rows,
+  runtimes = EMPTY_RUNTIMES,
 }: {
   filters: SkillListFilters;
   onToggleFilter: (key: keyof SkillListFilters, value: string) => void;
   /** Rows of the current scope, unfiltered: options and counts derive from them. */
   rows: SkillRow[];
+  /** Workspace runtimes used to resolve model marks beside agent avatars. */
+  runtimes?: readonly AgentRuntime[];
 }) {
   const { t } = useT("skills");
   const [labelSearch, setLabelSearch] = useState("");
   const wsId = useWorkspaceId();
   const { data: catalogLabels = [] } = useQuery(labelListOptions(wsId, "skill"));
+  const runtimeById = useMemo(
+    () => new Map(runtimes.map((r) => [r.id, r] as const)),
+    [runtimes],
+  );
 
   // Counted over the unfiltered rows so toggling one dimension doesn't make
   // the others' options vanish.
@@ -199,7 +210,12 @@ export function SkillFilterMenu({
             {dimensionCount(filters.agents.length)}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="max-h-72 w-auto min-w-48 overflow-y-auto">
-            {[...agentOptions.values()].map(({ agent, count }) => (
+            {[...agentOptions.values()].map(({ agent, count }) => {
+              const modelProvider = resolveModelLogoProvider(
+                agent.model,
+                runtimeById.get(agent.runtime_id)?.provider,
+              );
+              return (
               <DropdownMenuCheckboxItem
                 key={agent.id}
                 checked={filters.agents.includes(agent.id)}
@@ -213,11 +229,17 @@ export function SkillFilterMenu({
                   avatarUrl={resolvePublicFileUrl(agent.avatar_url)}
                   isAgent
                   size="sm"
+                  badge={
+                    modelProvider ? (
+                      <ModelProviderBadge provider={modelProvider} />
+                    ) : undefined
+                  }
                 />
                 <span className="min-w-0 truncate">{agent.name}</span>
                 <CountBadge n={count} />
               </DropdownMenuCheckboxItem>
-            ))}
+              );
+            })}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
 

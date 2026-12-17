@@ -17,6 +17,7 @@ import { AgentLivePeekCard } from "../agents/components/agent-live-peek-card";
 import { MemberProfileCard } from "../members/member-profile-card";
 import { SquadProfileCard } from "../squads/components/squad-profile-card";
 import { availabilityConfig } from "../agents/presence";
+import { ModelProviderBadge } from "./model-provider-badge";
 import { useT } from "../i18n";
 import {
   resolveClickIntent,
@@ -101,6 +102,7 @@ export function ActorAvatar({
     getActorName,
     getActorInitials,
     getActorAvatarUrl,
+    getActorModelProvider,
     hasActor,
   } = useActorName();
   const paths = useWorkspacePaths();
@@ -111,6 +113,10 @@ export function ActorAvatar({
       : avatarUrl?.startsWith("/")
         ? resolvePublicFileUrl(avatarUrl)
         : avatarUrl;
+  const modelProvider =
+    actorType === "agent"
+      ? (getActorModelProvider?.(actorType, actorId) ?? null)
+      : null;
   const avatar = (
     <ActorAvatarBase
       name={resolvedName}
@@ -121,6 +127,9 @@ export function ActorAvatar({
       isSquad={actorType === "squad"}
       size={size}
       className={className}
+      badge={
+        modelProvider ? <ModelProviderBadge provider={modelProvider} /> : undefined
+      }
     />
   );
 

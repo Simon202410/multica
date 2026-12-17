@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { Bot, Users } from "@multica/ui/icons";
 import { cn } from "@multica/ui/lib/utils";
 import {
@@ -20,6 +20,12 @@ interface ActorAvatarProps {
   isSquad?: boolean;
   size?: AvatarSize;
   className?: string;
+  /**
+   * Optional artwork for the circular model badge at the avatar's bottom-left
+   * corner. The avatar owns the badge's position, size, and chrome; callers
+   * provide only the mark for the agent's model/provider.
+   */
+  badge?: ReactNode;
 }
 
 function ActorAvatar({
@@ -31,6 +37,7 @@ function ActorAvatar({
   isSquad,
   size = DEFAULT_AVATAR_SIZE,
   className,
+  badge,
 }: ActorAvatarProps) {
   const [imgError, setImgError] = useState(false);
   // A control that fixes its own content size (e.g. a toolbar pill) sets
@@ -50,7 +57,7 @@ function ActorAvatar({
   // `--avatar-radius`, a circle unless a theme sets it. This is the single
   // source of truth for avatar shape; the upload editors mirror it
   // (packages/views/common/avatar-upload-control.tsx, avatar-crop-dialog.tsx).
-  return (
+  const avatar = (
     <div
       data-slot="avatar"
       data-mc="avatar"
@@ -96,6 +103,36 @@ function ActorAvatar({
         initials
       )}
     </div>
+  );
+
+  if (!badge) return avatar;
+
+  return (
+    <span
+      data-slot="avatar-frame"
+      className="relative inline-flex shrink-0"
+      style={{ width: diameter, height: diameter }}
+    >
+      {avatar}
+      <span
+        data-slot="avatar-badge"
+        aria-hidden="true"
+        className="pointer-events-none absolute inline-flex items-center justify-center rounded-full bg-background text-foreground ring-1 ring-border"
+        style={{
+          width: scaled(0.56),
+          height: scaled(0.56),
+          left: scaled(-0.1),
+          bottom: scaled(-0.1),
+        }}
+      >
+        <span
+          className="inline-flex items-center justify-center"
+          style={{ width: scaled(0.34), height: scaled(0.34) }}
+        >
+          {badge}
+        </span>
+      </span>
+    </span>
   );
 }
 
