@@ -106,7 +106,7 @@
     "review_requested": "Revisión solicitada",
     "task_completed": "Ejecución completada",
     "task_failed": "Ejecución fallida",
-    "agent_blocked": "Agente bloqueado",
+    "agent_blocked": "Agente en pausa: responde para continuar",
     "agent_completed": "Agente completado",
     "reaction_added": "Reaccionó",
     "quick_create_done": "Creada con agente",

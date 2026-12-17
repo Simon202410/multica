@@ -31,8 +31,9 @@ import (
 //     outside — including the alternating kind (tap, snapshot, tap again).
 //
 // Neither signal claims the work is wrong. Both mean only that the run should
-// hand back to a human with an explanation, which is why the stop is reported
-// as agent_blocked with a comment on the issue rather than as an error.
+// hand back to a human with an explanation. A step-budget stop preserves the
+// session and working tree, reports agent_blocked, and waits for a reply before
+// continuing rather than treating the partial run as a provider error.
 //
 // A nil *taskBudget is valid and inert: callers build one only when a limit is
 // configured, and every method tolerates the nil receiver.
@@ -40,10 +41,10 @@ import (
 const (
 	// DefaultAgentTaskStepBudget bounds one run's tool calls. Measured against
 	// this daemon's own history: ordinary issue runs on the tracker land at
-	// 45-85 calls and complete, a long refactor at 250-300. 150 leaves the
-	// normal shape untouched and still ends a run that is going nowhere, while
-	// the loop detector below catches the sharper failure far earlier.
-	DefaultAgentTaskStepBudget = 150
+	// 45-85 calls and complete, while long refactors can reach 250-300. 300
+	// leaves room for those runs while the loop detector below catches the
+	// sharper failure far earlier.
+	DefaultAgentTaskStepBudget = 300
 	// DefaultAgentTaskStallLimit is how many times the same call may return
 	// the same output inside the digest window before the run is treated as
 	// looping.
@@ -383,9 +384,12 @@ func (b *taskBudget) Note() string {
 		sb.WriteString("**The run stopped itself: the same action kept returning the same result.**\n\n")
 		fmt.Fprintf(&sb, "`%s` produced an identical result %d times within the last %d steps, so the run was treated as looping and ended after %d tool calls.\n\n",
 			stop.tool, stop.repeats, taskBudgetDigestWindow, stop.steps)
-	default:
-		sb.WriteString("**The run stopped itself: it reached its tool-call budget without finishing.**\n\n")
+	case "steps":
+		sb.WriteString("**The run is paused: it reached its tool-call budget before finishing.**\n\n")
 		fmt.Fprintf(&sb, "It used %d of its %d tool calls on this run.\n\n", stop.steps, stop.limit)
+	default:
+		sb.WriteString("**The run stopped itself before finishing.**\n\n")
+		fmt.Fprintf(&sb, "It used %d tool calls on this run.\n\n", stop.steps)
 	}
 	if len(stop.recent) > 0 {
 		sb.WriteString("Last actions:\n\n")
@@ -396,10 +400,10 @@ func (b *taskBudget) Note() string {
 	}
 	if isChat {
 		sb.WriteString("Nothing was discarded — the working tree and the session are intact. " +
-			"Retry or reply in this conversation to continue, or split the remaining work into a smaller request; " +
+			"Reply in this conversation to continue from here, or split the remaining work into a smaller request; " +
 			"if the run was rebuilding something (a simulator, a build, a login), say what the environment should already provide so the next run does not repeat it.")
 	} else {
-		sb.WriteString("Nothing was discarded — the working tree and the session are intact. " +
+		sb.WriteString("The working tree and the session are intact. " +
 			"Reply on this issue to continue, or split the remaining work into a smaller task; " +
 			"if the run was rebuilding something (a simulator, a build, a login), say what the environment should already provide so the next run does not repeat it.")
 	}

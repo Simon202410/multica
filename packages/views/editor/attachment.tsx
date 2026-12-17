@@ -32,6 +32,8 @@ import {
   Eye,
   Loader2,
   Link as LinkIcon,
+  LayoutGrid,
+  List,
   Maximize2,
   Trash2,
 } from "@multica/ui/icons";
@@ -74,6 +76,7 @@ import { useAttachmentDownloadResolver } from "./attachment-download-context";
 import { useAttachmentPreview } from "./attachment-preview-modal";
 import { usePreviewSequence } from "./preview-sequence-context";
 import { useImageThumbnails } from "./image-thumbnails-context";
+import { useImageLayout } from "./image-layout-context";
 import { OriginalImageMenu } from "./original-image-menu";
 import {
   isObjectURL,
@@ -672,6 +675,7 @@ function ImageAttachmentView({
   className,
 }: ImageAttachmentViewProps) {
   const { t } = useT("editor");
+  const imageLayout = useImageLayout();
   const copyLink = useCopyAttachmentLink();
   const handleCopyLink = () => copyLink(linkUrl);
   const figureRef = useRef<HTMLSpanElement>(null);
@@ -694,6 +698,7 @@ function ImageAttachmentView({
     onDownload()?.finally(hideToolbarIfIdle),
   );
   const hasToolbar = !uploading && !!src;
+  const hasLayoutToggle = imageLayout.enabled;
   const toolbarOpen = hasToolbar && (toolbarActivation !== null || downloading);
 
   useEffect(() => {
@@ -954,6 +959,37 @@ function ImageAttachmentView({
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
+            {hasLayoutToggle && (
+              <DeferredTooltip
+                content={t(($) =>
+                  imageLayout.layout === "grid"
+                    ? $.image.layout_list
+                    : $.image.layout_grid,
+                )}
+                trigger={
+                  <button
+                    type="button"
+                    onClick={() =>
+                      imageLayout.setLayout(
+                        imageLayout.layout === "grid" ? "list" : "grid",
+                      )
+                    }
+                    aria-label={t(($) =>
+                      imageLayout.layout === "grid"
+                        ? $.image.layout_list
+                        : $.image.layout_grid,
+                    )}
+                    aria-pressed={imageLayout.layout === "grid"}
+                  >
+                    {imageLayout.layout === "grid" ? (
+                      <List className="size-3.5" />
+                    ) : (
+                      <LayoutGrid className="size-3.5" />
+                    )}
+                  </button>
+                }
+              />
+            )}
             <DeferredTooltip
               content={t(($) => $.image.view)}
               trigger={

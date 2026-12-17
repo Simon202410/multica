@@ -1396,7 +1396,7 @@ describe("ChatMessageList failure copy (MUL-5370 regression)", () => {
     expect(screen.queryByText(FALLBACK)).not.toBeInTheDocument();
   });
 
-  it("renders a Retry button on failed turns with a task_id and invokes onRetryTask", async () => {
+  it("renders a Continue button on paused turns with a task_id and invokes onRetryTask", async () => {
     const onRetryTask = vi.fn().mockResolvedValue(undefined);
     const taskId = "019a0000-0000-7000-8000-000000000001";
     render(
@@ -1424,7 +1424,7 @@ describe("ChatMessageList failure copy (MUL-5370 regression)", () => {
     );
 
     const retryBtn = await screen.findByRole("button", {
-      name: enChat.message_list.retry_action,
+      name: enChat.message_list.continue_action,
     });
     expect(retryBtn).toBeEnabled();
     fireEvent.click(retryBtn);

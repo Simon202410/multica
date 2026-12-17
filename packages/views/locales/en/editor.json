@@ -49,7 +49,9 @@
     "resize_right": "Resize image from right edge",
     "caption_placeholder": "Add a caption...",
     "caption_label": "Image caption",
-    "resize_badge": "{{width}} px · {{percent}}%"
+    "resize_badge": "{{width}} px · {{percent}}%",
+    "layout_grid": "Show images as a grid",
+    "layout_list": "Show images as a list"
   },
   "canvas": {
     "zoom_in": "Zoom in",

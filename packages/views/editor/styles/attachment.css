@@ -348,6 +348,38 @@
   background: color-mix(in srgb, white 15%, transparent);
 }
 
+/* The issue description can switch between one image per row and a compact
+   two-column gallery. The provider wrapper is `display: contents`, so the
+   rules apply to both editable Tiptap nodes and readonly Markdown paragraphs. */
+[data-image-layout="grid"] .rich-text-editor > [data-node-view-wrapper]:has(> .image-node),
+[data-image-layout="grid"] .rich-text-editor > p:has(> .image-node) {
+  display: inline-block;
+  width: calc(50% - 0.25rem);
+  margin: 0.25rem 0.25rem 0.25rem 0;
+  vertical-align: top;
+}
+
+[data-image-layout="grid"] .rich-text-editor > [data-node-view-wrapper]:has(> .image-node) .image-node,
+[data-image-layout="grid"] .rich-text-editor > p:has(> .image-node) .image-node {
+  display: block !important;
+  width: 100%;
+}
+
+[data-image-layout="grid"] .rich-text-editor > [data-node-view-wrapper]:has(> .image-node) .image-figure,
+[data-image-layout="grid"] .rich-text-editor > p:has(> .image-node) .image-figure {
+  display: block;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+[data-image-layout="grid"] .rich-text-editor > [data-node-view-wrapper]:has(> .image-node) .image-content,
+[data-image-layout="grid"] .rich-text-editor > p:has(> .image-node) .image-content {
+  width: 100%;
+  height: 12rem;
+  object-fit: contain;
+}
+
 /*
  * Issue-timeline comment images. `data-comment-images` sits on the timeline
  * and the bottom composer, carrying the personal "Images in comments"

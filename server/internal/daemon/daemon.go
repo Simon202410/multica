@@ -10699,17 +10699,16 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 			Usage:         usageEntries,
 		}, nil
 	case "task_budget":
-		// The run stopped itself on its tool budget or on a repeated
-		// action, and its explanation is meant for the thread — the user
-		// needs to know where it got stuck to decide whether to continue
-		// or split the task. Post it, then close the run as blocked so no
-		// auto-retry replays the same hole.
+		// The run paused on its tool budget or on a repeated action, and its
+		// explanation is meant for the thread. Preserve the session and worktree,
+		// then wait for an explicit reply so the next turn can continue without
+		// replaying the same hole.
 		comment := result.Error
 		if comment == "" {
 			if task.ChatSessionID != "" && task.IssueID == "" {
-				comment = "The run reached its task budget and stopped. Retry or reply in this conversation to continue."
+				comment = "The run is paused at its tool-call budget. The session and working files are preserved. Reply in this conversation to continue."
 			} else {
-				comment = "The run reached its task budget and stopped. Reply on this issue to continue."
+				comment = "The run is paused at its tool-call budget. The session and working files are preserved. Reply on this issue to continue."
 			}
 		}
 		d.postTaskBudgetNote(task, comment, taskLog)

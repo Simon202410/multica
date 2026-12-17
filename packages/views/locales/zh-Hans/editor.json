@@ -49,7 +49,9 @@
     "resize_right": "拖动右侧边缘调整图片宽度",
     "caption_placeholder": "添加图片说明...",
     "caption_label": "图片说明",
-    "resize_badge": "{{width}} px · {{percent}}%"
+    "resize_badge": "{{width}} px · {{percent}}%",
+    "layout_grid": "以宫格显示图片",
+    "layout_list": "以列表显示图片"
   },
   "canvas": {
     "zoom_in": "放大",

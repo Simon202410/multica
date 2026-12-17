@@ -74,7 +74,7 @@
     "no_response": "The agent finished this turn without a text reply.",
     "failure": {
       "agent_error": "The agent ran into an error and couldn't finish replying. Please try again.",
-      "agent_blocked": "The agent stopped to avoid repeating the same step. You can retry or send a follow-up message.",
+      "agent_blocked": "The agent is paused to avoid repeating the same step. Your session and working files are preserved. Continue or send a follow-up message.",
       "timeout": "The agent took too long and stopped before finishing. Try again, or break your request into smaller steps.",
       "codex_semantic_inactivity": "The agent went idle and stopped before finishing. Please try again.",
       "runtime_offline": "The agent is offline right now, so it couldn't reply. Please try again once it's back online.",
@@ -104,6 +104,7 @@
     "process_steps_other": "{{count}} steps",
     "copy_action": "Copy",
     "retry_action": "Retry",
+    "continue_action": "Continue",
     "retry_failed_toast": "Couldn't retry this turn. Please try again.",
     "retry_blocked_toast": "You no longer have permission to run this agent.",
     "copied_toast": "Copied",

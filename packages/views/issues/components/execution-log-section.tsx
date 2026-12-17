@@ -512,7 +512,7 @@ function PastRow({ task, issueId, showIssue = false }: { task: AgentTask; issueI
           )}
           <TaskCommentCoverage task={task} />
           <RowStatus title={statusTitle} wrap={!!usage?.credits.size}>
-            <TaskStatusIcon status={task.status} />
+            <TaskStatusIcon status={task.status} failureReason={task.failure_reason} />
             <span className="sr-only">{[label, time].filter(Boolean).join(" · ")}</span>
             {usage ? (
               <span className="tabular-nums">{formatSpend(usage)}</span>
@@ -533,7 +533,7 @@ function PastRow({ task, issueId, showIssue = false }: { task: AgentTask; issueI
                 <span className="text-faint-foreground"> · </span>
               </>
             )}
-            <span className={task.status === "failed" ? "text-destructive" : undefined}>{reason}</span>
+            <span className={task.status === "failed" && task.failure_reason !== "agent_blocked" ? "text-destructive" : undefined}>{reason}</span>
           </p>
         )}
       </div>

@@ -30,6 +30,8 @@ import {
   AlertTriangle,
   ArrowUp,
   ArrowUpRight,
+  CirclePause,
+  CornerDownRight,
   FileText,
   Loader2,
   Pencil,
@@ -1350,18 +1352,21 @@ function FailureBubble({
   const label =
     (copyKey && chatFailureCopy[copyKey]) ??
     t(($) => $.message_list.failure.fallback);
+  const paused = reason === "agent_blocked";
 
   return (
     <div className="w-full space-y-1.5">
-      {/* Failure read as an inline, low-key note — not a destructive
-       *  alert. Intentionally borderless / no background tint: a chat
-       *  failure is informational ("this didn't work"), not a system
-       *  error. The icon + muted destructive text are signal enough,
-       *  the rest stays in the normal reply rhythm. */}
+      {/* Keep terminal notices inline and low-key. Ordinary failures use the
+       *  destructive accent, while an agent_blocked run stays neutral because
+       *  it is paused with its session preserved for continuation. */}
       <div className="flex items-start gap-1.5 text-body">
-        <AlertTriangle className="size-3.5 shrink-0 text-destructive mt-0.5" />
+        {paused ? (
+          <CirclePause className="size-3.5 shrink-0 text-muted-foreground mt-0.5" />
+        ) : (
+          <AlertTriangle className="size-3.5 shrink-0 text-destructive mt-0.5" />
+        )}
         <div className="flex-1 min-w-0">
-          <div className="text-destructive">{label}</div>
+          <div className={paused ? "text-muted-foreground" : "text-destructive"}>{label}</div>
           {rawError.trim() && (
             <Collapsible open={open} onOpenChange={setOpen}>
               <CollapsibleTrigger className="mt-0.5 flex items-center gap-1 text-caption text-muted-foreground hover:text-foreground transition-colors">
@@ -1385,7 +1390,7 @@ function FailureBubble({
       {timeline.length > 0 && <TimelineView items={timeline} />}
       {(elapsedMs != null || timeLabel || onRetry) && (
         <div className="flex flex-wrap items-center gap-2">
-          {elapsedMs != null ? (
+          {elapsedMs != null && !paused ? (
             <ElapsedCaption variant="failed" elapsedMs={elapsedMs} timeLabel={timeLabel || undefined} />
           ) : timeLabel ? (
             <div className="text-caption text-muted-foreground">{timeLabel}</div>
@@ -1400,10 +1405,12 @@ function FailureBubble({
             >
               {retrying ? (
                 <Loader2 className="size-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              ) : paused ? (
+                <CornerDownRight className="size-3" aria-hidden="true" />
               ) : (
                 <RotateCcw className="size-3" aria-hidden="true" />
               )}
-              {t(($) => $.message_list.retry_action)}
+              {paused ? t(($) => $.message_list.continue_action) : t(($) => $.message_list.retry_action)}
             </Button>
           )}
         </div>

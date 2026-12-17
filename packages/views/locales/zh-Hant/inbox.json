@@ -104,7 +104,7 @@
     "review_requested": "請求審查",
     "task_completed": "執行已完成",
     "task_failed": "執行失敗",
-    "agent_blocked": "AI 代理被阻塞",
+    "agent_blocked": "AI 代理已暫停 · 回覆可繼續",
     "agent_completed": "AI 代理已完成",
     "reaction_added": "新增了表情反應",
     "quick_create_done": "透過 AI 代理建立",

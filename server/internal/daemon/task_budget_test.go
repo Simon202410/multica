@@ -27,7 +27,7 @@ func TestTaskBudgetStepBudgetWrapsUpThenStops(t *testing.T) {
 		}
 	}
 	note := budget.Note()
-	if !strings.Contains(note, "8 of its 8 tool calls") {
+	if !strings.Contains(note, "run is paused") || !strings.Contains(note, "8 of its 8 tool calls") {
 		t.Fatalf("note does not report the budget: %q", note)
 	}
 	if !strings.Contains(note, "exec_command: ls") {
@@ -399,7 +399,14 @@ func TestTaskBudgetChatSurfaceWording(t *testing.T) {
 	if strings.Contains(note, "Reply on this issue") {
 		t.Fatalf("chat stop note should not say Reply on this issue: %q", note)
 	}
-	if !strings.Contains(note, "Retry or reply in this conversation") {
+	if !strings.Contains(note, "Reply in this conversation to continue") {
 		t.Fatalf("chat stop note = %q", note)
+	}
+}
+
+func TestDefaultAgentTaskStepBudget(t *testing.T) {
+	t.Parallel()
+	if DefaultAgentTaskStepBudget != 300 {
+		t.Fatalf("default task step budget = %d, want 300", DefaultAgentTaskStepBudget)
 	}
 }

@@ -104,7 +104,7 @@
     "review_requested": "请求审查",
     "task_completed": "运行已完成",
     "task_failed": "运行失败",
-    "agent_blocked": "智能体被阻塞",
+    "agent_blocked": "智能体已暂停 · 回复可继续",
     "agent_completed": "智能体已完成",
     "reaction_added": "添加了表情反应",
     "quick_create_done": "通过智能体创建",

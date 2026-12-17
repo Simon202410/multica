@@ -49,7 +49,9 @@
     "resize_right": "Redimensionner l’image depuis le bord droit",
     "caption_placeholder": "Ajouter une légende...",
     "caption_label": "Légende de l’image",
-    "resize_badge": "{{width}} px · {{percent}}%"
+    "resize_badge": "{{width}} px · {{percent}}%",
+    "layout_grid": "Afficher les images en grille",
+    "layout_list": "Afficher les images en liste"
   },
   "canvas": {
     "zoom_in": "Zoom avant",

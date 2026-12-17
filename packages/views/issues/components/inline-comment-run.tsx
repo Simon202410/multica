@@ -230,7 +230,7 @@ function InlineCommentRunBody({ run, className, viewState, showIdentity = false,
   const statusText = (ended ? runOutcomeLabel(task, tAgents) : null) ?? status;
   const rawError = ended && task.error?.trim() ? redactSecrets(task.error.trim()) : "";
   const needsAction = failureNeedsAction(task);
-  // The run stopped itself and left its account in the thread: a retry would
+  // The run paused itself and left its account in the thread: a retry would
   // replay the same ground, so the row points at the composer instead.
   const stoppedForInput = ended && task.failure_reason === "agent_blocked";
   // Without a reply, how the run ended is the block's content, not metadata.
@@ -390,7 +390,10 @@ function InlineCommentRunBody({ run, className, viewState, showIdentity = false,
           outcomeIsContent ? "text-body text-foreground" : "max-w-[50%] shrink-0 text-label text-muted-foreground",
           showProgress && "sr-only")}
           role="status" data-run-status>
-          <TaskStatusIcon status={cancelled ? "cancelled" : task.status} />
+          <TaskStatusIcon
+            status={cancelled ? "cancelled" : task.status}
+            failureReason={task.failure_reason}
+          />
           {rawError && rawError !== statusText && !needsAction ? <Tooltip>
             <TooltipTrigger render={<span className="truncate">{statusText}</span>} />
             <TooltipContent side="top" className="flex-col items-start">

@@ -71,7 +71,7 @@
     "no_response": "本轮已结束，智能体没有返回文字回复。",
     "failure": {
       "agent_error": "智能体运行时出错，没能完成回复。请重试。",
-      "agent_blocked": "智能体因重复执行同一操作或达到步骤上限已自动停止。可以点击重试，或补充说明后继续。",
+      "agent_blocked": "智能体已暂停，以避免重复执行同一操作。当前会话和工作文件已保留，可以继续运行或补充说明。",
       "timeout": "智能体处理超时，未能完成。可以重试，或把需求拆得更小一些。",
       "codex_semantic_inactivity": "智能体长时间无响应，已停止。请重试。",
       "runtime_offline": "智能体当前离线，暂时无法回复。等它恢复在线后再试。",
@@ -99,6 +99,7 @@
     "process_steps_other": "{{count}} 步",
     "copy_action": "复制",
     "retry_action": "重试",
+    "continue_action": "继续",
     "retry_failed_toast": "重试失败，请稍后再试。",
     "retry_blocked_toast": "你已没有运行该智能体的权限。",
     "copied_toast": "已复制",

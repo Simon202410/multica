@@ -49,7 +49,9 @@
     "resize_right": "오른쪽 가장자리에서 이미지 크기 조정",
     "caption_placeholder": "캡션 추가...",
     "caption_label": "이미지 캡션",
-    "resize_badge": "{{width}} px · {{percent}}%"
+    "resize_badge": "{{width}} px · {{percent}}%",
+    "layout_grid": "이미지를 격자로 표시",
+    "layout_list": "이미지를 목록으로 표시"
   },
   "canvas": {
     "zoom_in": "확대",

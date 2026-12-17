@@ -104,7 +104,7 @@
     "review_requested": "리뷰 요청됨",
     "task_completed": "실행 완료됨",
     "task_failed": "실행 실패함",
-    "agent_blocked": "에이전트 막힘",
+    "agent_blocked": "에이전트 일시 중지 — 답글을 남기면 계속",
     "agent_completed": "에이전트 완료됨",
     "reaction_added": "반응 추가됨",
     "quick_create_done": "에이전트로 생성됨",

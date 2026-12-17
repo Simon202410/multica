@@ -104,7 +104,7 @@
     "review_requested": "レビューを依頼",
     "task_completed": "実行完了",
     "task_failed": "実行失敗",
-    "agent_blocked": "エージェントがブロック",
+    "agent_blocked": "エージェントを一時停止 — 返信で続行",
     "agent_completed": "エージェントが完了",
     "reaction_added": "リアクションあり",
     "quick_create_done": "エージェントで作成",

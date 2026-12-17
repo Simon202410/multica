@@ -50,6 +50,7 @@ import { useIsMobile } from "@multica/ui/hooks/use-mobile";
 import { StorageLimitNotice } from "../../billing/storage-limit-notice";
 import { useDocCollab, type DocCollaborator } from "../../docs/components/use-doc-collab";
 import { ContentEditor, ReadonlyContent, type ContentEditorRef, TitleEditor, type TitleEditorRef, useFileDropZone, FileDropOverlay, useLazyEditor, useEditorUpload, PreviewSequenceProvider, collectPreviewSequence, ImageThumbnailsProvider } from "../../editor";
+import { ImageLayoutProvider } from "../../editor/image-layout-context";
 import type { ImageSequenceBlock } from "@multica/core/attachments/image-sequence";
 import { FileUploadButton } from "@multica/ui/components/common/file-upload-button";
 import {
@@ -4298,24 +4299,25 @@ export function IssueDetail({ issueId, onDelete, inbox, defaultSidebarOpen = tru
 
           {(() => {
             const descriptionBody = (
-              <div
-                {...(guest ? {} : descDropZoneProps)}
-                {...descriptionAnnotations.captureProps}
-                ref={descriptionAnnotations.cardRef}
-                className={cn("relative rounded-lg", !issue.autopilot_origin && "mt-5")}
-                onFocusCapture={() => {
-                  if (!descriptionEditingRef.current) {
-                    descriptionEditingRef.current = true;
-                  }
-                  if (!showLiveDesc) setDescSoloHeld(true);
-                }}
-                onBlurCapture={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget)) {
-                    descriptionEditingRef.current = false;
-                    setDescSoloHeld(false);
-                  }
-                }}
-              >
+              <ImageLayoutProvider>
+                <div
+                  {...(guest ? {} : descDropZoneProps)}
+                  {...descriptionAnnotations.captureProps}
+                  ref={descriptionAnnotations.cardRef}
+                  className={cn("relative rounded-lg", !issue.autopilot_origin && "mt-5")}
+                  onFocusCapture={() => {
+                    if (!descriptionEditingRef.current) {
+                      descriptionEditingRef.current = true;
+                    }
+                    if (!showLiveDesc) setDescSoloHeld(true);
+                  }}
+                  onBlurCapture={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) {
+                      descriptionEditingRef.current = false;
+                      setDescSoloHeld(false);
+                    }
+                  }}
+                >
                 {descriptionAnnotations.popup}
                 <div ref={descContentRef} data-comment-content={descriptionSourceId}>
                   {guest ? (
@@ -4420,7 +4422,8 @@ export function IssueDetail({ issueId, onDelete, inbox, defaultSidebarOpen = tru
                   )}
                 </div>
                 {descDragOver && <FileDropOverlay />}
-              </div>
+                </div>
+              </ImageLayoutProvider>
             );
 
             return issue.autopilot_origin ? (

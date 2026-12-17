@@ -49,7 +49,9 @@
     "resize_right": "右端から画像サイズを変更",
     "caption_placeholder": "キャプションを追加...",
     "caption_label": "画像のキャプション",
-    "resize_badge": "{{width}} px · {{percent}}%"
+    "resize_badge": "{{width}} px · {{percent}}%",
+    "layout_grid": "画像をグリッドで表示",
+    "layout_list": "画像をリストで表示"
   },
   "canvas": {
     "zoom_in": "拡大",

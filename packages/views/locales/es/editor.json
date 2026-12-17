@@ -49,7 +49,9 @@
     "resize_right": "Redimensionar imagen desde el borde derecho",
     "caption_placeholder": "Añadir pie de foto...",
     "caption_label": "Pie de foto",
-    "resize_badge": "{{width}} px · {{percent}}%"
+    "resize_badge": "{{width}} px · {{percent}}%",
+    "layout_grid": "Mostrar imágenes en cuadrícula",
+    "layout_list": "Mostrar imágenes en lista"
   },
   "canvas": {
     "zoom_in": "Acercar",
