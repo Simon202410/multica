@@ -25,7 +25,6 @@ import (
 	"github.com/multica-ai/multica/server/internal/auth"
 	"github.com/multica-ai/multica/server/internal/daemonws"
 	"github.com/multica-ai/multica/server/internal/dbreader"
-	"github.com/multica-ai/multica/server/internal/featureflags"
 	"github.com/multica-ai/multica/server/internal/connectedapps"
 	"github.com/multica-ai/multica/server/internal/events"
 	"github.com/multica-ai/multica/server/internal/integrations/lark"
@@ -3503,7 +3502,9 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 	// Docs are always on now; installed daemons still leave the doc lines out
 	// of the brief unless the claim says so.
 	resp.DocsEnabled = true
-	resp.AgentQuestionsEnabled = featureflags.AgentQuestionsEnabled(r.Context(), h.FeatureFlags)
+	// Agent questions are always on too; the field stays because installed
+	// daemons teach `multica issue question ask` only when the claim says so.
+	resp.AgentQuestionsEnabled = true
 	// Agent-trigger plugin hooks, as tools. A failure here degrades to no
 	// tools rather than failing the claim: a plugin that cannot be listed must
 	// not stop an agent from working on the issue.
@@ -4942,7 +4943,7 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 	} else {
 		parked := make([]string, 0, 2)
 		for _, entry := range entries {
-			if entry.ParksAgent && entry.Category != issuestatus.CategoryDone && entry.Category != issuestatus.CategoryClosed {
+			if issuestatus.ParksAgent(entry) && entry.Category != issuestatus.CategoryDone && entry.Category != issuestatus.CategoryClosed {
 				parked = append(parked, entry.Key)
 			}
 			if entry.IsSystem {
@@ -4958,7 +4959,7 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 				Name:        entry.Name,
 				Category:    issuestatus.WireCategory(entry.Key, entry.Category),
 				Description: entry.Description,
-				ParksAgent:  entry.ParksAgent && entry.Category != issuestatus.CategoryDone && entry.Category != issuestatus.CategoryClosed,
+				ParksAgent:  issuestatus.ParksAgent(entry) && entry.Category != issuestatus.CategoryDone && entry.Category != issuestatus.CategoryClosed,
 			})
 		}
 		resp.ParkedStatusKeys = &parked
