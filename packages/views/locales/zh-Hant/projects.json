@@ -271,7 +271,18 @@
     "branches_merge_failed_busy": "有執行正在使用這個資料夾，等它結束再試。",
     "branches_merge_failed_rollback": "合併失敗，而且資料夾沒能還原。動手之前先看一下 git status。",
     "branches_merge_failed_path": "這台電腦上沒有這個資料夾。",
-    "branches_merge_failed_unknown": "合併失敗。"
+    "branches_merge_failed_unknown": "合併失敗。",
+    "branches_merged_hygiene_cleaned": "已自動將暫存目錄加入 .gitignore：{{paths}}",
+    "branches_merged_hygiene_excluded": "已自動從提交與歷史中排除暫存路徑：{{paths}}",
+    "branches_merged_hygiene_uncertain_toast": "已合併 {{branch}}，不確定檔案已留在工作區待你處理",
+    "branches_hygiene_preview_ignore": "合併時將自動加入 .gitignore：{{paths}}",
+    "branches_hygiene_preview_clean": "合併時將自動從歷史中清理暫存路徑：{{paths}}",
+    "branches_hygiene_preview_uncertain": "不確定路徑不會提交進 git，將留在工作區由你處理：{{paths}}",
+    "branches_hygiene_merged_ignore": "已自動加入 .gitignore：{{paths}}",
+    "branches_hygiene_merged_clean": "已自動從提交與歷史中排除：{{paths}}",
+    "branches_hygiene_merged_uncertain_working": "不確定路徑未提交進 git，已留在目前工作區（可自行提交、刪除或加入 .gitignore）：{{paths}}",
+    "branches_hygiene_merged_uncertain_saved": "不確定路徑未提交進 git，已安全保存在 {{ref}}：{{paths}}",
+    "branch_push_blocked_hygiene": "已阻止推送：待推送提交歷史包含暫存路徑（{{paths}}），請先清理後再推送。"
   },
   "delete_dialog": {
     "offline_error": "目前處於離線狀態，請連線後重試刪除。",

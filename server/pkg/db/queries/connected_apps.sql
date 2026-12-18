@@ -420,7 +420,7 @@ SET handoff_note = CASE
         WHEN handoff_note IS NULL OR handoff_note = '' THEN sqlc.arg('note')::text
         ELSE handoff_note || E'\n\n' || sqlc.arg('note')::text
     END
-WHERE id = $1 AND status = 'queued';
+WHERE id = $1 AND status IN ('queued', 'deferred');
 
 -- name: SetAgentComposioToolkitAllowlist :exec
 -- Keeps the legacy allowlist column in step with agent_app for older clients.

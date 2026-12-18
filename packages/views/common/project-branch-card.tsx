@@ -13,7 +13,7 @@ import type { LocalPushTarget, LocalBranch } from "../platform/local-branches";
 import { BranchPushControl } from "./branch-push-control";
 import { ActorAvatar } from "./actor-avatar";
 import { BranchTargetMenu, useBranchTarget } from "./local-branch-target";
-import { BranchMergeFailure, useLocalBranchActions } from "./local-branch-row";
+import { BranchHygieneNotice, BranchMergeFailure, useLocalBranchActions } from "./local-branch-row";
 import { resolveBranchAgent, useAskAgentOnIssue } from "./branch-conflict-handoff";
 
 const fileStatusLetters: Record<string, string> = { added: "A", modified: "M", deleted: "D", renamed: "R" };
@@ -142,6 +142,12 @@ export function ProjectBranchCard({ projectId, branch: delivered, path, issues, 
             <dd><time dateTime={date} title={new Date(date).toLocaleString(locale)}>{timeAgo(date)}</time></dd>
           </div>}
         </dl>}
+        {branch.hygiene && (
+          <BranchHygieneNotice
+            hygiene={branch.hygiene}
+            mode={branch.state === "merged" ? "merged" : "preview"}
+          />
+        )}
         {failure && (
           <BranchMergeFailure
             result={failure}

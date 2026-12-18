@@ -271,7 +271,18 @@
     "branches_merge_failed_busy": "실행이 이 폴더를 사용 중입니다. 끝난 뒤 다시 시도하세요.",
     "branches_merge_failed_rollback": "병합이 실패했고 폴더를 되돌리지 못했습니다. 무엇이든 하기 전에 git status를 확인하세요.",
     "branches_merge_failed_path": "이 컴퓨터에 해당 폴더가 없습니다.",
-    "branches_merge_failed_unknown": "병합에 실패했습니다."
+    "branches_merge_failed_unknown": "병합에 실패했습니다.",
+    "branches_merged_hygiene_cleaned": "임시 디렉터리를 .gitignore에 자동 추가했습니다: {{paths}}",
+    "branches_merged_hygiene_excluded": "임시 경로를 기록에서 자동 제외했습니다: {{paths}}",
+    "branches_merged_hygiene_uncertain_toast": "{{branch}} 병합 완료; 불확실한 경로는 검토를 위해 작업 트리에 남겨두었습니다",
+    "branches_hygiene_preview_ignore": "병합 시 .gitignore에 자동 추가됨: {{paths}}",
+    "branches_hygiene_preview_clean": "임시 경로를 기록에서 자동 제외함: {{paths}}",
+    "branches_hygiene_preview_uncertain": "불확실한 경로는 커밋하지 않고 작업 트리에 남겨둡니다: {{paths}}",
+    "branches_hygiene_merged_ignore": ".gitignore에 자동 추가됨: {{paths}}",
+    "branches_hygiene_merged_clean": "기록에서 자동 제외됨: {{paths}}",
+    "branches_hygiene_merged_uncertain_working": "불확실한 경로가 작업 트리에 미커밋 상태로 남아 있습니다(커밋, 삭제 또는 .gitignore 추가 선택): {{paths}}",
+    "branches_hygiene_merged_uncertain_saved": "불확실한 경로를 기록에서 제외하고 {{ref}}에 저장했습니다: {{paths}}",
+    "branch_push_blocked_hygiene": "푸시 차단됨: 푸시할 커밋 기록에 임시 경로({{paths}})가 포함되어 있습니다."
   },
   "delete_dialog": {
     "offline_error": "오프라인 상태입니다. 다시 연결한 후 삭제를 재시도하세요.",

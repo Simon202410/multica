@@ -17,7 +17,7 @@ SET handoff_note = CASE
         WHEN handoff_note IS NULL OR handoff_note = '' THEN $2::text
         ELSE handoff_note || E'\n\n' || $2::text
     END
-WHERE id = $1 AND status = 'queued'
+WHERE id = $1 AND status IN ('queued', 'deferred')
 `
 
 type AppendQueuedTaskHandoffNoteParams struct {

@@ -275,7 +275,18 @@
     "branches_merge_failed_busy": "Une exécution utilise ce dossier en ce moment. Réessayez quand elle sera terminée.",
     "branches_merge_failed_rollback": "La fusion a échoué et le dossier n'a pas pu être restauré. Vérifiez git status avant toute autre action.",
     "branches_merge_failed_path": "Ce dossier n'est pas disponible sur cet ordinateur.",
-    "branches_merge_failed_unknown": "La fusion a échoué."
+    "branches_merge_failed_unknown": "La fusion a échoué.",
+    "branches_merged_hygiene_cleaned": "Dossiers temporaires ajoutés automatiquement à .gitignore : {{paths}}",
+    "branches_merged_hygiene_excluded": "Chemins temporaires exclus automatiquement de l'historique : {{paths}}",
+    "branches_merged_hygiene_uncertain_toast": "{{branch}} fusionnée ; les chemins incertains restent non validés pour votre vérification",
+    "branches_hygiene_preview_ignore": "Sera ajouté automatiquement à .gitignore lors de la fusion : {{paths}}",
+    "branches_hygiene_preview_clean": "Les chemins temporaires seront exclus de l'historique git : {{paths}}",
+    "branches_hygiene_preview_uncertain": "Les chemins incertains resteront non validés dans votre espace de travail : {{paths}}",
+    "branches_hygiene_merged_ignore": "Ajouté automatiquement à .gitignore : {{paths}}",
+    "branches_hygiene_merged_clean": "Exclu automatiquement de l'historique git : {{paths}}",
+    "branches_hygiene_merged_uncertain_working": "Chemins incertains laissés non validés dans votre espace de travail (validez, supprimez ou ajoutez à .gitignore) : {{paths}}",
+    "branches_hygiene_merged_uncertain_saved": "Chemins incertains exclus de l'historique et sauvegardés dans {{ref}} : {{paths}}",
+    "branch_push_blocked_hygiene": "Push bloqué : les commits sortants contiennent des chemins temporaires ({{paths}})."
   },
   "delete_dialog": {
     "offline_error": "Vous êtes hors ligne. Reconnectez-vous, puis réessayez la suppression.",

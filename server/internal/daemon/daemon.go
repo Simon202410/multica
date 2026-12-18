@@ -11520,7 +11520,19 @@ func (d *Daemon) executeAndDrain(ctx context.Context, backend agent.Backend, pro
 	defer stopWatchdog()
 	if idleWindow > 0 {
 		taskLog.Debug("idle watchdog armed", "window", idleWindow)
-		go d.runIdleWatchdog(watchdogCtx, idleWindow, d.cfg.AgentToolWatchdog, &lastActivityAt, session.SleepActivity, watchdogToolCount, &idleWatchdogFired, &idleWatchdogThreshold, agentCancel, session.Messages, session.InterruptBackgroundTools, terminalObserved, taskLog)
+		recoverIdle := func() bool {
+			if session.Supplement == nil || session.SupplementReady == nil || !session.SupplementReady() {
+				return false
+			}
+			recoverCtx, cancel := context.WithTimeout(watchdogCtx, 15*time.Second)
+			defer cancel()
+			if err := session.Supplement(recoverCtx, idleWatchdogRecoveryPrompt); err != nil {
+				taskLog.Info("idle watchdog recovery prompt was not delivered", "error", err)
+				return false
+			}
+			return true
+		}
+		go d.runIdleWatchdogWithRecovery(watchdogCtx, idleWindow, d.cfg.AgentToolWatchdog, &lastActivityAt, session.SleepActivity, watchdogToolCount, &idleWatchdogFired, &idleWatchdogThreshold, agentCancel, session.Messages, session.InterruptBackgroundTools, terminalObserved, recoverIdle, taskLog, awakeclock.Now)
 	}
 
 	// applyBudget reacts to the tracker: one wrap-up steer, one loop-recovery
@@ -12128,6 +12140,8 @@ func (d *Daemon) executeAndDrain(ctx context.Context, backend agent.Backend, pro
 // nothing to this ceiling.
 const terminalResultHandoffBudget = 30 * time.Second
 
+const idleWatchdogRecoveryPrompt = `The run appears to be making no progress. Continue the assigned task now. If a command, browser wait, or child process is blocked, stop waiting, use a short timeout, and choose a bounded alternative. Do not repeat the same unbounded wait.`
+
 // idleWatchdogReason formats the human-facing explanation surfaced on
 // idle_watchdog dispositions. Centralised so the result-arrival branch and the
 // drain-timeout branch in executeAndDrain emit identical wording.
@@ -12195,13 +12209,17 @@ func advanceActivity(last *atomic.Int64, at time.Duration) {
 // readings. A laptop that sleeps through a run resumes with its silence
 // exactly where it was before the lid closed (GitHub #9024).
 func (d *Daemon) runIdleWatchdog(agentCtx context.Context, window, toolWindow time.Duration, lastActivityAt *atomic.Int64, sleepActivity func() (time.Duration, time.Duration, bool), inFlightTools func() int32, fired *atomic.Bool, firedThreshold *atomic.Int64, cancel context.CancelFunc, messages <-chan agent.Message, interruptBackground func() bool, terminalObserved func() bool, taskLog *slog.Logger) {
-	d.runIdleWatchdogWithClock(agentCtx, window, toolWindow, lastActivityAt, sleepActivity, inFlightTools, fired, firedThreshold, cancel, messages, interruptBackground, terminalObserved, taskLog, awakeclock.Now)
+	d.runIdleWatchdogWithRecovery(agentCtx, window, toolWindow, lastActivityAt, sleepActivity, inFlightTools, fired, firedThreshold, cancel, messages, interruptBackground, terminalObserved, nil, taskLog, awakeclock.Now)
 }
 
 // runIdleWatchdogWithClock is runIdleWatchdog with the awake clock injected,
 // so tests can simulate a host suspend: wall time that passes while the
 // awake reading stands still.
 func (d *Daemon) runIdleWatchdogWithClock(agentCtx context.Context, window, toolWindow time.Duration, lastActivityAt *atomic.Int64, sleepActivity func() (time.Duration, time.Duration, bool), inFlightTools func() int32, fired *atomic.Bool, firedThreshold *atomic.Int64, cancel context.CancelFunc, messages <-chan agent.Message, interruptBackground func() bool, terminalObserved func() bool, taskLog *slog.Logger, awakeNow func() time.Duration) {
+	d.runIdleWatchdogWithRecovery(agentCtx, window, toolWindow, lastActivityAt, sleepActivity, inFlightTools, fired, firedThreshold, cancel, messages, interruptBackground, terminalObserved, nil, taskLog, awakeNow)
+}
+
+func (d *Daemon) runIdleWatchdogWithRecovery(agentCtx context.Context, window, toolWindow time.Duration, lastActivityAt *atomic.Int64, sleepActivity func() (time.Duration, time.Duration, bool), inFlightTools func() int32, fired *atomic.Bool, firedThreshold *atomic.Int64, cancel context.CancelFunc, messages <-chan agent.Message, interruptBackground func() bool, terminalObserved func() bool, recoverIdle func() bool, taskLog *slog.Logger, awakeNow func() time.Duration) {
 	// Persist only real transitions. A projected deadline must not mask
 	// an early wake, and a missing completion gets just one extra window.
 	effectiveLast := func(now time.Duration) time.Duration {
@@ -12220,6 +12238,7 @@ func (d *Daemon) runIdleWatchdogWithClock(agentCtx context.Context, window, tool
 	}
 	ticker := time.NewTicker(idleWatchdogTickInterval(tickWindow))
 	defer ticker.Stop()
+	recoveryAttempted := false
 	for {
 		select {
 		case <-agentCtx.Done():
@@ -12262,6 +12281,14 @@ func (d *Daemon) runIdleWatchdogWithClock(agentCtx context.Context, window, tool
 				lastActivityAt.Store(int64(awakeNow()))
 				taskLog.Info("tool watchdog stopped background tools; waiting for agent result")
 				continue
+			}
+			if !recoveryAttempted && recoverIdle != nil {
+				recoveryAttempted = true
+				if recoverIdle() {
+					lastActivityAt.Store(int64(awakeNow()))
+					taskLog.Info("idle watchdog sent a recovery prompt; waiting for progress", "threshold", threshold.String())
+					continue
+				}
 			}
 			// A natural tool completion may race the callback or the tick.
 			if agentCtx.Err() != nil {

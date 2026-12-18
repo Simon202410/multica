@@ -271,7 +271,18 @@
     "branches_merge_failed_busy": "実行がこのフォルダーを使用中です。終わってから試してください。",
     "branches_merge_failed_rollback": "マージに失敗し、フォルダーを元に戻せませんでした。まず git status を確認してください。",
     "branches_merge_failed_path": "このコンピューターにこのフォルダーがありません。",
-    "branches_merge_failed_unknown": "マージに失敗しました。"
+    "branches_merge_failed_unknown": "マージに失敗しました。",
+    "branches_merged_hygiene_cleaned": "一時ディレクトリを .gitignore に自動追加しました: {{paths}}",
+    "branches_merged_hygiene_excluded": "一時パスを履歴から自動除外しました: {{paths}}",
+    "branches_merged_hygiene_uncertain_toast": "{{branch}} をマージしました。不確定なパスは確認のため未コミットで残しています",
+    "branches_hygiene_preview_ignore": "マージ時に .gitignore へ自動追加されます: {{paths}}",
+    "branches_hygiene_preview_clean": "一時パスを履歴から自動除外します: {{paths}}",
+    "branches_hygiene_preview_uncertain": "不確定なパスはコミットせず作業ツリーに残します: {{paths}}",
+    "branches_hygiene_merged_ignore": ".gitignore に自動追加済み: {{paths}}",
+    "branches_hygiene_merged_clean": "履歴から自動除外済み: {{paths}}",
+    "branches_hygiene_merged_uncertain_working": "不確定なパスは未コミットで作業ツリーに残しています（コミット・削除・.gitignore 追加を選択してください）: {{paths}}",
+    "branches_hygiene_merged_uncertain_saved": "不確定なパスは履歴から除外し {{ref}} に保存しました: {{paths}}",
+    "branch_push_blocked_hygiene": "プッシュをブロックしました: 送信予定の履歴に一時パス（{{paths}}）が含まれています。"
   },
   "delete_dialog": {
     "offline_error": "オフラインです。接続を回復してから、もう一度削除してください。",

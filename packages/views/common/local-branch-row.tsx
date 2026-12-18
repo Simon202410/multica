@@ -15,6 +15,7 @@ import { useT } from "../i18n";
 import {
   mergeLocalBranch,
   type LocalBranchFile,
+  type LocalBranchHygieneReport,
   type LocalBranchMergeResult,
   type LocalBranchState,
 } from "../platform/local-branches";
@@ -41,6 +42,7 @@ export interface LocalBranchRowBranch {
   files_total?: number;
   additions?: number;
   deletions?: number;
+  hygiene?: LocalBranchHygieneReport;
 }
 
 // A folder can hold dozens of files in the way; the sentence names a few and the
@@ -114,6 +116,25 @@ export function useLocalBranchActions(path: string, branch: LocalBranchRowBranch
           });
         } else if (result.reason === "already_merged") {
           toast.success(t(($) => $.resources.branches_merged_already));
+        } else if (result.hygiene?.uncertain?.length) {
+          const uncertainPaths = formatHygienePaths(result.hygiene.uncertain);
+          toast.warning(t(($) => $.resources.branches_merged_hygiene_uncertain_toast, { branch: branch.branch }), {
+            description: result.hygiene.backup_ref
+              ? t(($) => $.resources.branches_hygiene_merged_uncertain_saved, {
+                  ref: result.hygiene.backup_ref,
+                  paths: uncertainPaths,
+                })
+              : t(($) => $.resources.branches_hygiene_merged_uncertain_working, { paths: uncertainPaths }),
+          });
+        } else if (result.hygiene?.gitignore_added?.length || result.hygiene?.auto_cleaned?.length) {
+          const description = result.hygiene.gitignore_added?.length
+            ? t(($) => $.resources.branches_merged_hygiene_cleaned, {
+                paths: result.hygiene.gitignore_added.join(", "),
+              })
+            : t(($) => $.resources.branches_merged_hygiene_excluded, {
+                paths: formatHygienePaths(result.hygiene.auto_cleaned ?? []),
+              });
+          toast.success(t(($) => $.resources.branches_merged, { branch: branch.branch }), { description });
         } else {
           toast.success(t(($) => $.resources.branches_merged, { branch: branch.branch }));
         }
@@ -327,6 +348,15 @@ export function LocalBranchRow({
         </ul>
       )}
 
+      {branch.hygiene && (
+        <div className="pl-[22px]">
+          <BranchHygieneNotice
+            hygiene={branch.hygiene}
+            mode={branch.state === "merged" ? "merged" : "preview"}
+          />
+        </div>
+      )}
+
       {failure && (
         <div className="flex flex-col gap-1 pl-[22px]">
           <BranchMergeFailure
@@ -339,6 +369,73 @@ export function LocalBranchRow({
             allowCreateTask={allowCreateTask}
           />
         </div>
+      )}
+    </div>
+  );
+}
+
+export function formatHygienePaths(items: { path: string; is_dir?: boolean }[]): string {
+  return items.map((item) => (item.is_dir ? `${item.path}/` : item.path)).join(", ");
+}
+
+/**
+ * Persistent hygiene summary shown on branch rows and merge cards:
+ * - auto-added .gitignore entries and auto-excluded temporary paths
+ * - uncertain paths kept uncommitted for the user to review
+ */
+export function BranchHygieneNotice({
+  hygiene,
+  mode,
+}: {
+  hygiene: LocalBranchHygieneReport;
+  mode: "preview" | "merged";
+}) {
+  const { t } = useT("projects");
+  const gitignoreAdded = hygiene.gitignore_added ?? [];
+  const autoCleaned = hygiene.auto_cleaned ?? [];
+  const uncertain = hygiene.uncertain ?? [];
+  if (gitignoreAdded.length === 0 && autoCleaned.length === 0 && uncertain.length === 0) {
+    return null;
+  }
+
+  const workingUncertain = uncertain.filter((item) => item.disposition !== "saved_ref");
+  const savedUncertain = uncertain.filter((item) => item.disposition === "saved_ref");
+
+  return (
+    <div className="mt-1 flex flex-col gap-1 rounded-md border bg-muted/50 px-2.5 py-2 text-micro">
+      {gitignoreAdded.length > 0 && (
+        <p className="break-words text-muted-foreground">
+          {mode === "merged"
+            ? t(($) => $.resources.branches_hygiene_merged_ignore, { paths: gitignoreAdded.join(", ") })
+            : t(($) => $.resources.branches_hygiene_preview_ignore, { paths: gitignoreAdded.join(", ") })}
+        </p>
+      )}
+      {autoCleaned.length > 0 && (
+        <p className="break-words text-muted-foreground">
+          {mode === "merged"
+            ? t(($) => $.resources.branches_hygiene_merged_clean, { paths: formatHygienePaths(autoCleaned) })
+            : t(($) => $.resources.branches_hygiene_preview_clean, { paths: formatHygienePaths(autoCleaned) })}
+        </p>
+      )}
+      {mode === "preview" && uncertain.length > 0 && (
+        <p className="break-words text-warning">
+          {t(($) => $.resources.branches_hygiene_preview_uncertain, { paths: formatHygienePaths(uncertain) })}
+        </p>
+      )}
+      {mode === "merged" && workingUncertain.length > 0 && (
+        <p className="break-words text-warning">
+          {t(($) => $.resources.branches_hygiene_merged_uncertain_working, {
+            paths: formatHygienePaths(workingUncertain),
+          })}
+        </p>
+      )}
+      {mode === "merged" && savedUncertain.length > 0 && (
+        <p className="break-words text-warning">
+          {t(($) => $.resources.branches_hygiene_merged_uncertain_saved, {
+            ref: hygiene.backup_ref ?? "git ref",
+            paths: formatHygienePaths(savedUncertain),
+          })}
+        </p>
       )}
     </div>
   );

@@ -27,7 +27,7 @@ import { cn } from "@multica/ui/lib/utils";
 import { BranchPushControl } from "./branch-push-control";
 import { UpstreamCard } from "./upstream-card";
 import { cardPushTarget, ProjectBranchCard } from "./project-branch-card";
-import { LocalBranchRow } from "./local-branch-row";
+import { formatHygienePaths, LocalBranchRow } from "./local-branch-row";
 
 interface BranchViewProps {
   projectId: string;
@@ -85,7 +85,13 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
     try {
       const result = await pushLocalBranch(path, source.branch, source.commit, destination);
       if (result.ok) toast.success(t(($) => $.resources.branch_pushed_to, { remote: destination.remote + "/" + destination.destination }));
-      else toast.error(result.reason === "stale_review" ? t(($) => $.resources.branches_stale) : t(($) => $.resources.branch_push_failed));
+      else if (result.reason === "hygiene_blocked") {
+        toast.error(
+          t(($) => $.resources.branch_push_blocked_hygiene, {
+            paths: formatHygienePaths(result.hygiene?.auto_cleaned ?? []),
+          }),
+        );
+      } else toast.error(result.reason === "stale_review" ? t(($) => $.resources.branches_stale) : t(($) => $.resources.branch_push_failed));
       await refresh();
     } finally {
       setPushing(null);

@@ -22,6 +22,29 @@ export interface LocalPushTarget {
   pushed: boolean;
 }
 
+export interface LocalBranchHygieneCleaned {
+  path: string;
+  is_dir?: boolean;
+  file_count?: number;
+  reason: string;
+  source: "tree" | "history" | "both" | string;
+}
+
+export interface LocalBranchHygieneUncertain {
+  path: string;
+  is_dir?: boolean;
+  file_count?: number;
+  reason: string;
+  disposition: "working_tree" | "saved_ref" | "preview" | string;
+}
+
+export interface LocalBranchHygieneReport {
+  auto_cleaned?: LocalBranchHygieneCleaned[];
+  gitignore_added?: string[];
+  uncertain?: LocalBranchHygieneUncertain[];
+  backup_ref?: string;
+}
+
 export interface LocalBranch {
   push_targets?: LocalPushTarget[];
   pushed?: boolean;
@@ -43,6 +66,8 @@ export interface LocalBranch {
   files_total?: number;
   additions?: number;
   deletions?: number;
+  /** Pre-merge hygiene preview (pending) or persisted post-merge feedback (merged). */
+  hygiene?: LocalBranchHygieneReport;
 }
 
 export type LocalBranchesResult =
@@ -66,17 +91,19 @@ export type LocalBranchMergeReason =
   | "rollback_failed"
   | "git_error"
   | "path_unavailable"
-  | "invalid_request";
+  | "invalid_request"
+  | "hygiene_blocked";
 
 export type LocalBranchMergeResult =
   /** `message` names the files whose uncommitted edits the merge could not reapply. */
-  | { ok: true; reason: string; commit?: string; message?: string }
+  | { ok: true; reason: string; commit?: string; message?: string; hygiene?: LocalBranchHygieneReport }
   | {
       ok: false;
       reason: LocalBranchMergeReason | string;
       message?: string;
       /** Every untracked file in the way; `message` names only the first few. */
       paths?: string[];
+      hygiene?: LocalBranchHygieneReport;
       error?: string;
     };
 
@@ -93,7 +120,7 @@ interface DesktopLocalBranchesAPI {
   inspectUpstream?: (path: string) => Promise<{ ok: boolean; upstream?: Upstream | null }>;
   pullUpstream?: (path: string, branch: string, upstream: string, localCommit: string, commit: string) => Promise<LocalBranchMergeResult>;
   listLocalBranches?: (path: string, branch?: string, target?: string) => Promise<{ ok: boolean; targets?: string[]; branches: LocalBranch[]; error?: string }>;
-  pushLocalBranch?: (path: string, branch: string, commit: string, target: LocalPushTarget) => Promise<{ ok: boolean; reason?: string }>;
+  pushLocalBranch?: (path: string, branch: string, commit: string, target: LocalPushTarget) => Promise<{ ok: boolean; reason?: string; message?: string; hygiene?: LocalBranchHygieneReport }>;
   mergeLocalBranch?: (
     path: string,
     branch: string,
@@ -106,6 +133,7 @@ interface DesktopLocalBranchesAPI {
     message?: string;
     paths?: string[];
     commit?: string;
+    hygiene?: LocalBranchHygieneReport;
     error?: string;
   }>;
 }
@@ -156,7 +184,12 @@ export async function pullUpstream(path: string, review: Upstream): Promise<Loca
   return call(path, review.branch, review.upstream, review.localCommit, review.commit);
 }
 
-export async function pushLocalBranch(path: string, branch: string, commit: string, target: LocalPushTarget) {
+export async function pushLocalBranch(
+  path: string,
+  branch: string,
+  commit: string,
+  target: LocalPushTarget,
+): Promise<{ ok: boolean; reason?: string; message?: string; hygiene?: LocalBranchHygieneReport }> {
   const call = api()?.pushLocalBranch;
   if (!call) return { ok: false, reason: "unsupported" };
   try {
@@ -178,13 +211,14 @@ export async function mergeLocalBranch(
   try {
     const result = await call(path, branch, target, commit, targetCommit);
     if (result.ok) {
-      return { ok: true, reason: result.reason ?? "merged", commit: result.commit, message: result.message };
+      return { ok: true, reason: result.reason ?? "merged", commit: result.commit, message: result.message, hygiene: result.hygiene };
     }
     return {
       ok: false,
       reason: result.reason ?? "git_error",
       message: result.message,
       paths: result.paths,
+      hygiene: result.hygiene,
       error: result.error,
     };
   } catch (err) {

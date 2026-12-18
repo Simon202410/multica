@@ -275,7 +275,18 @@
     "branches_merge_failed_busy": "A run is using this folder right now. Try again when it finishes.",
     "branches_merge_failed_rollback": "The merge failed and the folder could not be restored. Check git status before doing anything else.",
     "branches_merge_failed_path": "This folder is not available on this computer.",
-    "branches_merge_failed_unknown": "The merge failed."
+    "branches_merge_failed_unknown": "The merge failed.",
+    "branches_merged_hygiene_cleaned": "Auto-added temp dirs to .gitignore: {{paths}}",
+    "branches_merged_hygiene_excluded": "Auto-excluded temporary paths from history: {{paths}}",
+    "branches_merged_hygiene_uncertain_toast": "Merged {{branch}}; uncertain paths left uncommitted for your review",
+    "branches_hygiene_preview_ignore": "Will auto-add to .gitignore on merge: {{paths}}",
+    "branches_hygiene_preview_clean": "Will exclude temporary paths from git history: {{paths}}",
+    "branches_hygiene_preview_uncertain": "Uncertain paths will be kept uncommitted for you to review: {{paths}}",
+    "branches_hygiene_merged_ignore": "Auto-added to .gitignore: {{paths}}",
+    "branches_hygiene_merged_clean": "Auto-excluded from git history: {{paths}}",
+    "branches_hygiene_merged_uncertain_working": "Uncertain paths left uncommitted in your working tree (commit, delete, or add to .gitignore): {{paths}}",
+    "branches_hygiene_merged_uncertain_saved": "Uncertain paths kept out of git history and saved at {{ref}}: {{paths}}",
+    "branch_push_blocked_hygiene": "Push blocked: outgoing commits contain temporary paths ({{paths}}). Clean the history before pushing."
   },
   "delete_dialog": {
     "offline_error": "You're offline. Reconnect and try deleting again.",

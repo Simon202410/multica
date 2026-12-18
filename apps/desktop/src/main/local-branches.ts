@@ -16,6 +16,29 @@ const LIST_TIMEOUT_MS = 30_000;
 // minutes covers a large repository without leaving the click hanging forever.
 const MERGE_TIMEOUT_MS = 5 * 60_000;
 
+export interface LocalBranchHygieneCleaned {
+  path: string;
+  is_dir?: boolean;
+  file_count?: number;
+  reason: string;
+  source: "tree" | "history" | "both" | string;
+}
+
+export interface LocalBranchHygieneUncertain {
+  path: string;
+  is_dir?: boolean;
+  file_count?: number;
+  reason: string;
+  disposition: "working_tree" | "saved_ref" | "preview" | string;
+}
+
+export interface LocalBranchHygieneReport {
+  auto_cleaned?: LocalBranchHygieneCleaned[];
+  gitignore_added?: string[];
+  uncertain?: LocalBranchHygieneUncertain[];
+  backup_ref?: string;
+}
+
 export interface LocalBranch {
   agent_id?: string;
   branch: string;
@@ -27,6 +50,7 @@ export interface LocalBranch {
   files_total?: number;
   additions?: number;
   deletions?: number;
+  hygiene?: LocalBranchHygieneReport;
 }
 
 export interface LocalBranchListResult {
@@ -42,6 +66,7 @@ export interface LocalBranchMergeResult {
   /** Every untracked file in the way; `message` names only the first few. */
   paths?: string[];
   commit?: string;
+  hygiene?: LocalBranchHygieneReport;
   error?: string;
 }
 

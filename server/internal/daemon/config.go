@@ -44,25 +44,15 @@ const (
 	// missing first model token and a stalled response stream. The generic
 	// AgentIdleWatchdog remains the global enable/disable switch.
 	DefaultOpenCodeIdleWatchdog = 10 * time.Minute
-	// DefaultAgentIdleWatchdog is the per-task safety net that force-stops a
-	// run when the backend has emitted no message for this long AND its
-	// message queue is empty. Backends like Claude Code can hang indefinitely
-	// on a stuck child process (e.g. `docker ps` against a frozen dockerd),
-	// in which case `cmd.Wait()` never returns. With no wall-clock cap
-	// (DefaultAgentTimeout = 0) such a run would otherwise sit at "running"
-	// forever, so this watchdog is its sole liveness net.
-	//
-	// The budget answers one question: how long may the LONGEST legitimate
-	// silent step take? Not "how fast do we want to notice a hang". Those
-	// two costs are wildly asymmetric — force-stopping a healthy run throws
-	// away the work and flips the issue to blocked, while noticing a hang
-	// late only holds a concurrency slot. So the value tracks the legitimate
-	// end: a single RFC-length assistant message (MUL-2300, which moved this
-	// from 5 min to 30 min), a subagent, a full test suite. 30 min still cut
-	// real work short, so this is 2h.
+	// DefaultAgentIdleWatchdog is the per-task liveness safety net. It first
+	// gives a live provider one recovery prompt, then force-stops a run that
+	// remains silent. Ten minutes keeps a browser or shell deadlock from
+	// holding a task for hours while still allowing ordinary model turns and
+	// short builds to finish. Longer workflows can raise it with
+	// MULTICA_AGENT_IDLE_WATCHDOG.
 	//
 	// Set MULTICA_AGENT_IDLE_WATCHDOG=0 to disable the whole watchdog suite.
-	DefaultAgentIdleWatchdog                    = 2 * time.Hour
+	DefaultAgentIdleWatchdog                    = 10 * time.Minute
 	DefaultRuntimeName                          = "Local Agent"
 	DefaultWorkspaceBootstrapSyncInterval       = 30 * time.Second
 	DefaultWorkspaceLegacySyncInterval          = 5 * time.Minute
@@ -416,16 +406,15 @@ func LoadConfig(overrides Overrides) (Config, error) {
 		return Config{}, err
 	}
 
-	// The in-flight-tool budget defaults to the idle budget: the tool window
-	// only ever existed because 30 min was too short for a real build/install/
-	// test, and now that the idle budget is sized for the longest legitimate
-	// silent step it already covers those.
+	// The in-flight-tool budget defaults to the idle budget so a command that
+	// stops reporting progress is covered by the same recovery and cleanup
+	// policy. Long builds and installs can opt into a wider tool budget.
 	//
 	// The derivation tracks in BOTH directions, which is the point of collapsing
 	// this to one number. Raising MULTICA_AGENT_IDLE_WATCHDOG no longer leaves
 	// tool calls silently pinned to the old ceiling — and lowering it now also
 	// lowers the tool budget, where previously a shortened idle window left
-	// tools at a separate, larger 2h. That second direction is a real behaviour
+	// tools at a separate, larger budget. That second direction is a real behaviour
 	// change for anyone who had deliberately shortened the idle window; the
 	// override below is how they keep the two apart.
 	//
@@ -466,9 +455,8 @@ func LoadConfig(overrides Overrides) (Config, error) {
 	// though a tool is plainly in flight. That one timer therefore stands in
 	// for BOTH daemon watchdogs on a Codex run, so it has to be sized like the
 	// larger of them — otherwise a quiet test suite or an output-buffering
-	// `docker build` dies at the Codex ceiling long before the daemon budget
-	// that was supposed to protect it, and "we raised the budget to 2h" is
-	// simply false for Codex users.
+	// `docker build` dies at the Codex ceiling before the daemon budget that
+	// was supposed to protect it.
 	//
 	// A tool budget of 0 means "never force-stop while a tool is in flight",
 	// which this timer cannot express — it has no way to see the tool. It falls

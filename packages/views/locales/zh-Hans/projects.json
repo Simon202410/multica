@@ -271,7 +271,18 @@
     "branches_merge_failed_busy": "有运行正在使用这个文件夹，等它结束再试。",
     "branches_merge_failed_rollback": "合并失败，而且文件夹没能还原。动手之前先看一下 git status。",
     "branches_merge_failed_path": "这台电脑上没有这个文件夹。",
-    "branches_merge_failed_unknown": "合并失败。"
+    "branches_merge_failed_unknown": "合并失败。",
+    "branches_merged_hygiene_cleaned": "已自动将临时目录加入 .gitignore：{{paths}}",
+    "branches_merged_hygiene_excluded": "已自动从提交与历史中排除临时路径：{{paths}}",
+    "branches_merged_hygiene_uncertain_toast": "已合并 {{branch}}，不确定文件已留在工作区待你处理",
+    "branches_hygiene_preview_ignore": "合并时将自动加入 .gitignore：{{paths}}",
+    "branches_hygiene_preview_clean": "合并时将自动从历史中清理临时路径：{{paths}}",
+    "branches_hygiene_preview_uncertain": "不确定路径不会提交进 git，将留在工作区由你处理：{{paths}}",
+    "branches_hygiene_merged_ignore": "已自动加入 .gitignore：{{paths}}",
+    "branches_hygiene_merged_clean": "已自动从提交与历史中排除：{{paths}}",
+    "branches_hygiene_merged_uncertain_working": "不确定路径未提交进 git，已留在当前工作区（可自行提交、删除或加入 .gitignore）：{{paths}}",
+    "branches_hygiene_merged_uncertain_saved": "不确定路径未提交进 git，已安全保存在 {{ref}}：{{paths}}",
+    "branch_push_blocked_hygiene": "已阻止推送：待推送提交历史包含临时路径（{{paths}}），请先清理后再推送。"
   },
   "delete_dialog": {
     "offline_error": "当前处于离线状态，请联网后重试删除。",

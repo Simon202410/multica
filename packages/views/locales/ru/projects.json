@@ -283,7 +283,18 @@
     "branches_merge_failed_busy": "Сейчас эту папку использует запуск. Повторите, когда он завершится.",
     "branches_merge_failed_rollback": "Слияние не удалось, и папку не удалось восстановить. Перед любыми действиями проверьте git status.",
     "branches_merge_failed_path": "Этой папки нет на данном компьютере.",
-    "branches_merge_failed_unknown": "Слияние не удалось."
+    "branches_merge_failed_unknown": "Слияние не удалось.",
+    "branches_merged_hygiene_cleaned": "Временные каталоги автоматически добавлены в .gitignore: {{paths}}",
+    "branches_merged_hygiene_excluded": "Временные пути автоматически исключены из истории: {{paths}}",
+    "branches_merged_hygiene_uncertain_toast": "Ветка {{branch}} объединена; неопределённые файлы оставлены в рабочем дереве для проверки",
+    "branches_hygiene_preview_ignore": "Будут автоматически добавлены в .gitignore при слиянии: {{paths}}",
+    "branches_hygiene_preview_clean": "Временные пути будут исключены из истории git: {{paths}}",
+    "branches_hygiene_preview_uncertain": "Неопределённые пути останутся без коммита в рабочем дереве для проверки: {{paths}}",
+    "branches_hygiene_merged_ignore": "Автоматически добавлено в .gitignore: {{paths}}",
+    "branches_hygiene_merged_clean": "Автоматически исключено из истории git: {{paths}}",
+    "branches_hygiene_merged_uncertain_working": "Неопределённые пути оставлены в рабочем дереве (закоммитьте, удалите или добавьте в .gitignore): {{paths}}",
+    "branches_hygiene_merged_uncertain_saved": "Неопределённые пути исключены из истории и сохранены в {{ref}}: {{paths}}",
+    "branch_push_blocked_hygiene": "Отправка заблокирована: исходящие коммиты содержат временные пути ({{paths}})."
   },
   "delete_dialog": {
     "title": "Удалить проект",

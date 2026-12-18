@@ -259,4 +259,36 @@ describe("chat branch delivery", () => {
     await waitFor(() => expect(mocks.list).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: /Merge into/ })).not.toBeInTheDocument();
   });
+  it("renders hygiene preview on pending branches and persisted feedback on merged branches", async () => {
+    mocks.list.mockResolvedValue({
+      ok: true,
+      branches: [
+        {
+          ...branch,
+          branch: "agent/dr/g-69",
+          state: "pending",
+          hygiene: {
+            gitignore_added: [".agent-tmp/", ".g68-work/"],
+            auto_cleaned: [{ path: ".agent-tmp", is_dir: true, file_count: 10, reason: "agent_temp_dir", source: "both" }],
+            uncertain: [{ path: "artifacts", is_dir: true, file_count: 2, reason: "ambiguous_temp_dir", disposition: "preview" }],
+          },
+        },
+        {
+          ...branch,
+          branch: "agent/dr/g-70",
+          state: "merged",
+          merged_into: "main",
+          hygiene: {
+            gitignore_added: [".agent-tmp/"],
+            uncertain: [{ path: "scratch-home-top.png", is_dir: false, file_count: 1, reason: "scratch_file", disposition: "working_tree" }],
+          },
+        },
+      ],
+    });
+    renderWithI18n(<QueryClientProvider client={new QueryClient()}><ProjectBranches projectId="project" /></QueryClientProvider>);
+    expect(await screen.findByText(/Will auto-add to \.gitignore on merge: \.agent-tmp\/, \.g68-work\//)).toBeInTheDocument();
+    expect(screen.getByText(/Uncertain paths will be kept uncommitted for you to review: artifacts\//)).toBeInTheDocument();
+    expect(screen.getByText(/Auto-added to \.gitignore: \.agent-tmp\//)).toBeInTheDocument();
+    expect(screen.getByText(/Uncertain paths left uncommitted in your working tree.*scratch-home-top\.png/)).toBeInTheDocument();
+  });
 });

@@ -275,7 +275,18 @@
     "branches_merge_failed_busy": "Uma execução está usando esta pasta agora. Tente de novo quando terminar.",
     "branches_merge_failed_rollback": "A mesclagem falhou e a pasta não pôde ser restaurada. Verifique git status antes de qualquer outra coisa.",
     "branches_merge_failed_path": "Esta pasta não está disponível neste computador.",
-    "branches_merge_failed_unknown": "A mesclagem falhou."
+    "branches_merge_failed_unknown": "A mesclagem falhou.",
+    "branches_merged_hygiene_cleaned": "Diretórios temporários adicionados automaticamente ao .gitignore: {{paths}}",
+    "branches_merged_hygiene_excluded": "Caminhos temporários excluídos automaticamente do histórico: {{paths}}",
+    "branches_merged_hygiene_uncertain_toast": "{{branch}} mesclada; caminhos incertos deixados sem commit para sua revisão",
+    "branches_hygiene_preview_ignore": "Será adicionado automaticamente ao .gitignore ao mesclar: {{paths}}",
+    "branches_hygiene_preview_clean": "Caminhos temporários serão excluídos do histórico do git: {{paths}}",
+    "branches_hygiene_preview_uncertain": "Caminhos incertos ficarão sem commit na árvore de trabalho para revisão: {{paths}}",
+    "branches_hygiene_merged_ignore": "Adicionado automaticamente ao .gitignore: {{paths}}",
+    "branches_hygiene_merged_clean": "Excluído automaticamente do histórico do git: {{paths}}",
+    "branches_hygiene_merged_uncertain_working": "Caminhos incertos deixados sem commit na árvore de trabalho (faça commit, exclua ou adicione ao .gitignore): {{paths}}",
+    "branches_hygiene_merged_uncertain_saved": "Caminhos incertos mantidos fora do histórico e salvos em {{ref}}: {{paths}}",
+    "branch_push_blocked_hygiene": "Push bloqueado: os commits de saída contêm caminhos temporários ({{paths}})."
   },
   "delete_dialog": {
     "offline_error": "Você está offline. Reconecte-se e tente excluir novamente.",

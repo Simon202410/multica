@@ -888,11 +888,8 @@ func TestLoadConfig_ToolWatchdogDefaultsToIdleWatchdog(t *testing.T) {
 	}
 }
 
-// TestLoadConfig_CodexSemanticInactivityDerivesFromWatchdog pins the fix for
-// the gap the 2h change left behind: Codex's own semantic-inactivity timer is
-// not tool-aware, so if it keeps a 10m ceiling it kills a quiet build long
-// before the daemon budget that was supposed to protect it, and the raised
-// budget is a lie for Codex users.
+// TestLoadConfig_CodexSemanticInactivityDerivesFromWatchdog keeps Codex's
+// provider-side semantic timer aligned with the daemon liveness budget.
 func TestLoadConfig_CodexSemanticInactivityDerivesFromWatchdog(t *testing.T) {
 	stageFakeAgent(t)
 	for _, key := range []string{
