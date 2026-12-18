@@ -36,6 +36,7 @@ import { IssueAgentActivityIndicator } from "./issue-agent-activity-indicator";
 import { CustomStatusChip, useIsCustomStatus } from "./custom-status-chip";
 import { IssueBlockedMarker } from "./issue-blockers";
 import { IssueDuplicateOfMarker } from "./issue-duplicates";
+import { IssueParkedMarker } from "./issue-standby-banner";
 import { IssuePullRequestChips, useIssuePullRequestSummaries } from "./pull-request-chips";
 import { useIssueSurfaceActionsOptional } from "../surface/actions-context";
 import {
@@ -223,6 +224,7 @@ export const BoardCardContent = memo(function BoardCardContent({
             <span className={cn(ISSUE_IDENTIFIER_TEXT_CLASS, "truncate")}>{issue.identifier}</span>
           </span>
           <IssueBlockedMarker issue={issue} />
+          <IssueParkedMarker issue={issue} />
             <IssueDuplicateOfMarker issue={issue} insideLink />
         </div>
         <IssueAgentActivityIndicator issueId={issue.id} />
