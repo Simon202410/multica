@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/multica-ai/multica/server/internal/githygiene"
 )
 
 // States a delivered branch can be in. They are also what the UI switches on, so
@@ -85,6 +87,10 @@ type Branch struct {
 	// Additions and Deletions are the line totals across those files.
 	Additions int `json:"additions,omitempty"`
 	Deletions int `json:"deletions,omitempty"`
+	// Hygiene carries pre-merge hygiene preview for pending branches and
+	// persisted post-merge feedback (auto-ignored temp dirs + uncertain files)
+	// for merged branches.
+	Hygiene *githygiene.Report `json:"hygiene,omitempty"`
 }
 
 // Observation is what Inspect established about one branch.
@@ -179,6 +185,9 @@ func List(ctx context.Context, repoPath string) ([]Branch, error) {
 					item.Additions = changes.Additions
 					item.Deletions = changes.Deletions
 				}
+				if observation.State == StatePending {
+					item.Hygiene = previewBranchHygiene(ctx, repoPath, observation.TargetRef, "refs/heads/"+name)
+				}
 			}
 		}
 		if item.Commit != "" {
@@ -204,6 +213,9 @@ func List(ctx context.Context, repoPath string) ([]Branch, error) {
 			}
 		}
 		if item.State == StateMerged {
+			if feedback := githygiene.ReadFeedback(ctx, repoPath, name); feedback != nil {
+				item.Hygiene = feedback
+			}
 			if len(item.MergedTargets) == 0 {
 				item.Pushed = strings.HasPrefix(observation.TargetRef, "refs/remotes/")
 			} else {

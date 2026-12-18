@@ -377,8 +377,8 @@ const desktopAPI = {
   listLocalBranches: (path: string, branch?: string, target?: string) =>
     ipcRenderer.invoke("local-branches:list", path, branch, target),
   /** Merge one of them into the branch the folder is checked out on. */
-  mergeLocalBranch: (path: string, branch: string, target: string, commit: string, targetCommit?: string) =>
-    ipcRenderer.invoke("local-branches:merge", path, branch, target, commit, targetCommit),
+  mergeLocalBranch: (path: string, branch: string, target: string, commit: string, targetCommit?: string, title?: string) =>
+    ipcRenderer.invoke("local-branches:merge", path, branch, target, commit, targetCommit, title),
   pushLocalBranch: (path: string, branch: string, commit: string, target: { branch: string; commit: string; remote?: string; destination?: string }) =>
     ipcRenderer.invoke("local-branches:push", path, branch, commit, target),
   /** Check whether the local gh CLI has already starred Multica. */

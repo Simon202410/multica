@@ -48,7 +48,8 @@ export function ProjectBranchCard({ projectId, branch: delivered, path, issues, 
   const { branch } = choice;
   const inProgress = issues.some((issue) => issue.status === "in_progress");
   const mergeDisabled = inProgress || checkingIssues || choice.waiting;
-  const { merge, merging, failure, copyMerge } = useLocalBranchActions(path, branch, onMerged, undefined, mergeDisabled);
+  const heading = chat?.title || (issues.length === 1 ? issues[0]?.title : undefined);
+  const { merge, merging, failure, copyMerge } = useLocalBranchActions(path, branch, onMerged, undefined, mergeDisabled, heading);
   const primaryIssue = issues.find((item) => item.id === delivered.conversation_id) ?? issues[0];
   const { askAgent, askingBranch } = useAskAgentOnIssue(primaryIssue?.id);
   const conflictAgent = primaryIssue
@@ -64,7 +65,6 @@ export function ProjectBranchCard({ projectId, branch: delivered, path, issues, 
   const target = choice.selected || (destination && destination.branch) || branch.merged_into || branch.target;
   const targetNames = delivered.targets?.filter((name) => name !== delivered.branch) ?? pushTargets.map((item) => item.branch);
   const mergedLabel = t(($) => $.resources.branch_merged_into, { branch: choice.mergedTargets.join(", ") || target });
-  const heading = chat?.title || (issues.length === 1 ? issues[0]?.title : undefined);
   const owners = new Map<string, { type: string; id: string; name: string }>();
   const hasUnassigned = issues.some((issue) => issue.assignee_id === null);
   for (const issue of issues) {

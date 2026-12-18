@@ -11,6 +11,7 @@ import (
 
 	"github.com/multica-ai/multica/server/internal/cli"
 	"github.com/multica-ai/multica/server/internal/gitbranch"
+	"github.com/multica-ai/multica/server/internal/githygiene"
 )
 
 // Delivered branches live in the member's own repository, so these commands work
@@ -118,6 +119,7 @@ func init() {
 	branchMergeCmd.Flags().String("target", "", "Expected checked-out target branch")
 	branchMergeCmd.Flags().String("target-commit", "", "Reviewed target commit for an explicit local destination")
 	branchMergeCmd.Flags().String("commit", "", "Expected source commit")
+	branchMergeCmd.Flags().String("title", "", "Optional task title for the merge commit summary")
 	branchMergeCmd.Flags().String("output", "json", "Output format: table or json")
 
 	branchCmd.AddCommand(branchListCmd)
@@ -202,14 +204,15 @@ func runBranchMerge(cmd *cobra.Command, _ []string) error {
 
 	target, _ := cmd.Flags().GetString("target")
 	commit, _ := cmd.Flags().GetString("commit")
+	title, _ := cmd.Flags().GetString("title")
 	var result gitbranch.Result
 	targetCommit, _ := cmd.Flags().GetString("target-commit")
 	if targetCommit != "" {
-		result = gitbranch.MergeIntoTarget(ctx, path, branch, target, commit, targetCommit)
+		result = gitbranch.MergeIntoTargetWithTitle(ctx, path, branch, target, commit, targetCommit, title)
 	} else if target != "" || commit != "" {
-		result = gitbranch.MergeReviewed(ctx, path, branch, target, commit)
+		result = gitbranch.MergeReviewedWithTitle(ctx, path, branch, target, commit, title)
 	} else {
-		result = gitbranch.Merge(ctx, path, branch)
+		result = gitbranch.MergeWithTitle(ctx, path, branch, title)
 	}
 	if output == "json" {
 		if err := cli.PrintJSON(os.Stdout, result); err != nil {
@@ -217,6 +220,9 @@ func runBranchMerge(cmd *cobra.Command, _ []string) error {
 		}
 	} else if result.OK {
 		fmt.Printf("merged %s (%s)\n", branch, result.Reason)
+		if summary := githygiene.FormatReportSummary(result.Hygiene); summary != "" {
+			fmt.Println(summary)
+		}
 	} else {
 		fmt.Printf("merge failed (%s): %s\n", result.Reason, result.Message)
 	}

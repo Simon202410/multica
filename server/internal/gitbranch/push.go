@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+
+	"github.com/multica-ai/multica/server/internal/githygiene"
 )
 
 type PushTarget struct {
@@ -82,6 +84,13 @@ func PushMerged(ctx context.Context, dir, source, sourceCommit string, expected 
 	}
 	if _, err = gitQuery(ctx, dir, "merge-base", "--is-ancestor", tip, target.Commit); err != nil {
 		return failure("stale_review", "The target no longer contains the delivery.")
+	}
+	if guard, guardErr := githygiene.ScanPushRange(ctx, dir, target.tracking, target.Commit); guardErr == nil && guard != nil && guard.Blocked {
+		return Result{
+			Reason:  "hygiene_blocked",
+			Message: guard.Message,
+			Hygiene: &githygiene.Report{AutoCleaned: guard.AutoCleaned},
+		}
 	}
 	cmd := exec.CommandContext(ctx, "git", "-C", dir, "-c", "remote."+target.Remote+".mirror=false", "push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--", target.Remote, target.Commit+":refs/heads/"+target.Destination)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")

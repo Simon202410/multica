@@ -75,7 +75,14 @@ function mergeDiagnostics(failure: FailedMerge) {
   ].filter(Boolean).join("\n");
 }
 
-export function useLocalBranchActions(path: string, branch: LocalBranchRowBranch, onMerged: () => void, onComplete?: () => void, mergeDisabled = false) {
+export function useLocalBranchActions(
+  path: string,
+  branch: LocalBranchRowBranch,
+  onMerged: () => void,
+  onComplete?: () => void,
+  mergeDisabled = false,
+  taskTitle?: string,
+) {
   const { t } = useT("projects");
   const [merging, setMerging] = useState(false);
   const [failure, setFailure] = useState<FailedMerge | null>(null);
@@ -94,9 +101,11 @@ export function useLocalBranchActions(path: string, branch: LocalBranchRowBranch
     setMerging(true);
     setFailure(null);
     try {
-      const result = branch.target_commit
-        ? await mergeLocalBranch(path, branch.branch, branch.target, branch.commit, branch.target_commit)
-        : await mergeLocalBranch(path, branch.branch, branch.target, branch.commit);
+      const result = taskTitle
+        ? await mergeLocalBranch(path, branch.branch, branch.target, branch.commit, branch.target_commit, taskTitle)
+        : branch.target_commit
+          ? await mergeLocalBranch(path, branch.branch, branch.target, branch.commit, branch.target_commit)
+          : await mergeLocalBranch(path, branch.branch, branch.target, branch.commit);
       if (result.ok) {
         onMerged();
         if (complete && result.reason !== "merged_stash_conflict") onComplete?.();

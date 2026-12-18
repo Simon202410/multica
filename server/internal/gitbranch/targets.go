@@ -66,10 +66,17 @@ func ReviewTarget(ctx context.Context, dir, source, target string) (Branch, erro
 		return Branch{}, errors.New("could not compare the selected branches")
 	}
 	review.Files, review.FilesTotal, review.Additions, review.Deletions = changes.Files, changes.Total, changes.Additions, changes.Deletions
+	if review.State == StatePending {
+		review.Hygiene = previewBranchHygiene(ctx, dir, base, tip)
+	}
 	return review, nil
 }
 
 func MergeIntoTarget(ctx context.Context, dir, source, target, tip, base string) Result {
+	return MergeIntoTargetWithTitle(ctx, dir, source, target, tip, base, "")
+}
+
+func MergeIntoTargetWithTitle(ctx context.Context, dir, source, target, tip, base, taskTitle string) Result {
 	reviewed, err := ReviewTarget(ctx, dir, source, target)
 	if err != nil || reviewed.Commit != tip || reviewed.TargetCommit != base {
 		return failure("stale_review", "Refresh the selected branches before merging.")
@@ -91,7 +98,8 @@ func MergeIntoTarget(ctx context.Context, dir, source, target, tip, base string)
 		}
 		for _, field := range fields[1:] {
 			if field == "branch refs/heads/"+target {
-				return mergeIntoHead(ctx, strings.TrimPrefix(fields[0], "worktree "), source, target, tip, base)
+				worktreeDir := strings.TrimPrefix(fields[0], "worktree ")
+				return mergeIntoHeadWithOptions(ctx, worktreeDir, source, target, tip, base, worktreeDir, taskTitle)
 			}
 		}
 	}
@@ -104,7 +112,9 @@ func MergeIntoTarget(ctx context.Context, dir, source, target, tip, base string)
 	if _, err = gitQuery(ctx, dir, "worktree", "add", "--no-guess-remote", "--", checkout, target); err != nil {
 		return failure(ReasonGitError, err.Error())
 	}
-	result := mergeIntoHead(ctx, checkout, source, target, tip, base)
+	// target is not checked out anywhere, so materializeDir is "" and any Tier 2
+	// uncertain files are saved to a hidden backup ref instead of the disposable checkout.
+	result := mergeIntoHeadWithOptions(ctx, checkout, source, target, tip, base, "", taskTitle)
 	cleanup, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if result.Reason == ReasonRollbackFail {

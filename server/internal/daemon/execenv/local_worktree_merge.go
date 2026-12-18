@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/multica-ai/multica/server/internal/gitbranch"
+	"github.com/multica-ai/multica/server/internal/githygiene"
 )
 
 // AutoMergeTaskBranch merges a finalized task branch into the branch that was
@@ -57,77 +58,113 @@ func AutoMergeTaskBranch(ctx context.Context, repoPath, source, sourceCommit, ta
 		return gitbranch.Result{OK: true, Reason: gitbranch.ReasonAlreadyMerged, Commit: targetCommit}
 	}
 
-	mergeBase, err := runGitTrimmed(root, "merge-base", targetCommit, sourceCommit)
-	if err != nil || mergeBase == "" {
-		return gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("find merge base between %s and %s: %v", target, source, err)}
-	}
-	hasDirtyBaseline, agentCommits, err := classifyAutoMergeCommits(root, mergeBase, sourceCommit)
+	scan, err := githygiene.ScanBranch(ctx, root, targetCommit, sourceCommit)
 	if err != nil {
 		return gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: err.Error()}
 	}
-	if len(agentCommits) == 0 {
+	if len(scan.AgentCommits) == 0 {
 		return gitbranch.Result{OK: true, Reason: gitbranch.ReasonAlreadyMerged, Commit: targetCommit}
 	}
 
+	taskTitle := githygiene.ReadBranchTitle(ctx, root, source)
+	if taskTitle != "" || githygiene.HasBranchRecord(ctx, root, source) {
+		scan.NeedsCleanLanding = true
+	}
+
 	// Step 1: Produce a clean merged tip in isolation (never touching the user's
-	// checked-out working tree). When the task started from a dirty checkout,
-	// this always strips the daemon baseline commit before landing.
-	mergedTip, alreadyMerged, prepFailure := prepareCleanMergedTip(
-		root, target, targetCommit, mergeBase, source, sourceCommit, hasDirtyBaseline, agentCommits,
+	// checked-out working tree). When the task started from a dirty checkout or
+	// carries temporary/uncertain files anywhere in its history, this strips
+	// them cleanly, auto-updates .gitignore, and builds a Simplified Chinese
+	// commit digest parented solely at targetCommit.
+	mergedTip, alreadyMerged, extractedUncertain, hygieneReport, prepFailure := prepareCleanMergedTip(
+		ctx, root, target, targetCommit, source, sourceCommit, taskTitle, scan,
 	)
 	if prepFailure != nil {
 		return *prepFailure
 	}
-	if alreadyMerged {
-		if hasDirtyBaseline {
-			if _, err := runGit(root, "update-ref", "refs/heads/"+source, targetCommit, sourceCommit); err == nil {
-				refreshBranchRecordCheckpoint(root, source, targetCommit)
-			}
+	if alreadyMerged && len(extractedUncertain) == 0 {
+		if scan.NeedsCleanLanding {
+			syncCleanSourceRef(root, source, sourceCommit, targetCommit)
 		}
-		return gitbranch.Result{OK: true, Reason: gitbranch.ReasonAlreadyMerged, Commit: targetCommit}
+		if hygieneReport != nil && !hygieneReport.Empty() {
+			_ = githygiene.WriteFeedback(ctx, root, source, hygieneReport)
+		}
+		return gitbranch.Result{OK: true, Reason: gitbranch.ReasonAlreadyMerged, Commit: targetCommit, Hygiene: hygieneReport}
 	}
 
 	// Step 2: Land the clean fast-forward descendant onto the target branch
 	// without ever leaving unmerged index entries or conflict markers behind.
-	result := landMergedTipOntoTarget(ctx, root, target, targetCommit, mergedTip)
-	if !result.OK {
-		return result
-	}
-	if hasDirtyBaseline && mergedTip != sourceCommit {
-		if _, err := runGit(root, "update-ref", "refs/heads/"+source, mergedTip, sourceCommit); err == nil {
-			refreshBranchRecordCheckpoint(root, source, mergedTip)
+	var result gitbranch.Result
+	if alreadyMerged {
+		result = gitbranch.Result{OK: true, Reason: gitbranch.ReasonMerged, Commit: targetCommit}
+	} else {
+		result = landMergedTipOntoTarget(ctx, root, target, targetCommit, mergedTip)
+		if !result.OK {
+			return result
 		}
+	}
+
+	// Materialize any Tier 2 uncertain files into the checked-out target working
+	// tree (or a hidden backup ref) so nothing is ever lost and the user can decide.
+	if len(extractedUncertain) > 0 {
+		targetPath, checkedOut, _ := autoMergeTargetWorktree(root, target)
+		if !checkedOut {
+			targetPath = ""
+		}
+		if matErr := githygiene.MaterializeUncertain(ctx, root, targetPath, source, extractedUncertain, hygieneReport); matErr != nil {
+			result.Message = strings.TrimSpace(result.Message + "\n" + matErr.Error())
+		}
+	}
+
+	if scan.NeedsCleanLanding && mergedTip != sourceCommit {
+		syncCleanSourceRef(root, source, sourceCommit, mergedTip)
+	}
+	if hygieneReport != nil && !hygieneReport.Empty() {
+		_ = githygiene.WriteFeedback(ctx, root, source, hygieneReport)
+		result.Hygiene = hygieneReport
 	}
 	return result
 }
 
-func prepareCleanMergedTip(
-	root, target, targetCommit, mergeBase, source, sourceCommit string,
-	hasDirtyBaseline bool,
-	agentCommits []string,
-) (mergedTip string, alreadyMerged bool, failure *gitbranch.Result) {
-	if hasDirtyBaseline {
-		return replayAgentCommitsOntoTarget(root, target, targetCommit, mergeBase, source, agentCommits)
+func syncCleanSourceRef(root, source, sourceCommit, mergedTip string) {
+	if _, checkedOut, err := autoMergeTargetWorktree(root, source); err == nil && checkedOut {
+		return
 	}
-	// Fast-forward when history allows: sourceCommit already descends from targetCommit.
+	if _, err := runGit(root, "update-ref", "refs/heads/"+source, mergedTip, sourceCommit); err == nil {
+		refreshBranchRecordCheckpoint(root, source, mergedTip)
+	}
+}
+
+func prepareCleanMergedTip(
+	ctx context.Context,
+	root, target, targetCommit, source, sourceCommit, taskTitle string,
+	scan *githygiene.ScanResult,
+) (mergedTip string, alreadyMerged bool, extractedUncertain []githygiene.ExtractedFile, report *githygiene.Report, failure *gitbranch.Result) {
+	if scan.HasDirtyBaseline {
+		return replayAgentCommitsOntoTarget(ctx, root, target, targetCommit, source, taskTitle, scan)
+	}
+	if scan.NeedsCleanLanding {
+		return squashCleanMergeOntoTarget(ctx, root, target, targetCommit, source, sourceCommit, taskTitle, scan)
+	}
+	// Fast-forward when history is clean and allows it.
 	if _, err := runGit(root, "merge-base", "--is-ancestor", targetCommit, sourceCommit); err == nil {
 		if _, diffErr := runGit(root, "diff", "--quiet", targetCommit, sourceCommit); diffErr == nil {
-			return targetCommit, true, nil
+			return targetCommit, true, nil, nil, nil
 		}
-		return sourceCommit, false, nil
+		return sourceCommit, false, nil, nil, nil
 	}
 
 	tmpParent, err := os.MkdirTemp("", "multica-automerge-")
 	if err != nil {
 		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: err.Error()}
-		return "", false, &res
+		return "", false, nil, nil, &res
 	}
 	defer os.RemoveAll(tmpParent)
 
 	tmpWorktree := filepath.Join(tmpParent, "wt")
 	if out, err := runGit(root, "worktree", "add", "--detach", tmpWorktree, targetCommit); err != nil {
 		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("create temporary merge worktree: %s: %v", strings.TrimSpace(out), err)}
-		return "", false, &res
+		return "", false, nil, nil, &res
 	}
 	removed := false
 	defer func() {
@@ -136,32 +173,84 @@ func prepareCleanMergedTip(
 		}
 	}()
 
+	diffChanges, _ := githygiene.ListDiffChanges(ctx, root, scan.MergeBase, sourceCommit)
+	msg := githygiene.BuildMergeCommitMessage(ctx, root, source, target, taskTitle, scan.AgentCommits, diffChanges, nil)
+
 	identity := commitIdentityArgs(root)
-	args := append(append([]string(nil), identity...), "merge", "--no-edit", sourceCommit)
+	args := append(append([]string(nil), identity...), "merge", "--no-edit", "-m", msg, sourceCommit)
 	if out, err := runGit(tmpWorktree, args...); err != nil {
 		conflicts, _ := unmergedPaths(tmpWorktree)
 		_, _ = runGit(tmpWorktree, "merge", "--abort")
 		if len(conflicts) > 0 {
 			res := gitbranch.Result{Reason: gitbranch.ReasonConflict, Message: strings.TrimSpace(out), Paths: conflicts}
-			return "", false, &res
+			return "", false, nil, nil, &res
 		}
 		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("merge %s into %s: %s", source, target, strings.TrimSpace(out))}
-		return "", false, &res
+		return "", false, nil, nil, &res
 	}
 
 	if _, err := runGit(tmpWorktree, "diff", "--quiet", targetCommit, "HEAD"); err == nil {
 		_ = removeLocalWorktreeDir(root, tmpWorktree, nil)
 		removed = true
-		return targetCommit, true, nil
+		return targetCommit, true, nil, nil, nil
 	}
 	tip, err := runGitTrimmed(tmpWorktree, "rev-parse", "--verify", "HEAD")
 	if err != nil || tip == "" {
 		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("resolve merged tip: %v", err)}
-		return "", false, &res
+		return "", false, nil, nil, &res
 	}
 	_ = removeLocalWorktreeDir(root, tmpWorktree, nil)
 	removed = true
-	return tip, false, nil
+	return tip, false, nil, nil, nil
+}
+
+func squashCleanMergeOntoTarget(
+	ctx context.Context,
+	root, target, targetCommit, source, sourceCommit, taskTitle string,
+	scan *githygiene.ScanResult,
+) (string, bool, []githygiene.ExtractedFile, *githygiene.Report, *gitbranch.Result) {
+	tmpParent, err := os.MkdirTemp("", "multica-automerge-")
+	if err != nil {
+		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: err.Error()}
+		return "", false, nil, nil, &res
+	}
+	defer os.RemoveAll(tmpParent)
+
+	tmpWorktree := filepath.Join(tmpParent, "wt")
+	if out, err := runGit(root, "worktree", "add", "--detach", tmpWorktree, targetCommit); err != nil {
+		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("create temporary merge worktree: %s: %v", strings.TrimSpace(out), err)}
+		return "", false, nil, nil, &res
+	}
+	removed := false
+	defer func() {
+		if !removed {
+			_ = removeLocalWorktreeDir(root, tmpWorktree, nil)
+		}
+	}()
+
+	if out, err := runGit(tmpWorktree, "merge", "--squash", sourceCommit); err != nil {
+		conflicts, _ := unmergedPaths(tmpWorktree)
+		if !githygiene.TryResolveAutoIgnoreConflicts(ctx, tmpWorktree, conflicts, scan) {
+			_, _ = runGit(tmpWorktree, "reset", "--hard", "HEAD")
+			if len(conflicts) > 0 {
+				res := gitbranch.Result{Reason: gitbranch.ReasonConflict, Message: strings.TrimSpace(out), Paths: conflicts}
+				return "", false, nil, nil, &res
+			}
+			res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("merge %s into %s: %s", source, target, strings.TrimSpace(out))}
+			return "", false, nil, nil, &res
+		}
+	}
+
+	tip, empty, extracted, report, cleanErr := githygiene.StripAndCommitCleanMerge(
+		ctx, root, tmpWorktree, targetCommit, source, target, taskTitle, scan,
+	)
+	if cleanErr != nil {
+		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: cleanErr.Error()}
+		return "", false, nil, nil, &res
+	}
+	_ = removeLocalWorktreeDir(root, tmpWorktree, nil)
+	removed = true
+	return tip, empty, extracted, report, nil
 }
 
 func landMergedTipOntoTarget(ctx context.Context, root, target, targetCommit, mergedTip string) gitbranch.Result {
@@ -599,18 +688,24 @@ func overlappingAutoMergePaths(dirtyPaths, agentFiles []string) []string {
 	return result
 }
 
-func replayAgentCommitsOntoTarget(root, target, targetCommit, mergeBase, source string, agentCommits []string) (string, bool, *gitbranch.Result) {
+func replayAgentCommitsOntoTarget(
+	ctx context.Context,
+	root, target, targetCommit, source, taskTitle string,
+	scan *githygiene.ScanResult,
+) (string, bool, []githygiene.ExtractedFile, *githygiene.Report, *gitbranch.Result) {
+	mergeBase := scan.MergeBase
+	agentCommits := scan.AgentCommits
 	tmpParent, err := os.MkdirTemp("", "multica-automerge-")
 	if err != nil {
 		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: err.Error()}
-		return "", false, &res
+		return "", false, nil, nil, &res
 	}
 	defer os.RemoveAll(tmpParent)
 
 	tmpWorktree := filepath.Join(tmpParent, "wt")
 	if out, err := runGit(root, "worktree", "add", "--detach", tmpWorktree, targetCommit); err != nil {
 		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("create temporary merge worktree: %s: %v", strings.TrimSpace(out), err)}
-		return "", false, &res
+		return "", false, nil, nil, &res
 	}
 	removed := false
 	defer func() {
@@ -624,7 +719,7 @@ func replayAgentCommitsOntoTarget(root, target, targetCommit, mergeBase, source 
 		parentsOut, err := runGitTrimmed(root, "rev-list", "--parents", "-n", "1", commit)
 		if err != nil {
 			res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("inspect commit %s: %v", shortID(commit), err)}
-			return "", false, &res
+			return "", false, nil, nil, &res
 		}
 		parents := strings.Fields(parentsOut)
 		firstParent := ""
@@ -635,6 +730,16 @@ func replayAgentCommitsOntoTarget(root, target, targetCommit, mergeBase, source 
 			args := append(append([]string(nil), identity...), "cherry-pick", "--allow-empty", commit)
 			if out, err := runGit(tmpWorktree, args...); err != nil {
 				conflicts, _ := unmergedPaths(tmpWorktree)
+				if len(conflicts) > 0 && githygiene.TryResolveAutoIgnoreConflicts(ctx, tmpWorktree, conflicts, scan) {
+					commitArgs := append(append([]string(nil), identity...), "commit", "--no-edit", "--allow-empty")
+					if cOut, cErr := runGit(tmpWorktree, commitArgs...); cErr == nil {
+						continue
+					} else {
+						_, _ = runGit(tmpWorktree, "cherry-pick", "--abort")
+						res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("commit replayed %s onto %s: %s", shortID(commit), target, strings.TrimSpace(cOut))}
+						return "", false, nil, nil, &res
+					}
+				}
 				if len(conflicts) > 0 && firstParent != "" && resolveConflictMarkerBaseline(root, tmpWorktree, mergeBase, targetCommit, firstParent, commit, conflicts) {
 					commitArgs := append(append([]string(nil), identity...), "commit", "--no-edit", "--allow-empty")
 					if cOut, cErr := runGit(tmpWorktree, commitArgs...); cErr == nil {
@@ -642,16 +747,16 @@ func replayAgentCommitsOntoTarget(root, target, targetCommit, mergeBase, source 
 					} else {
 						_, _ = runGit(tmpWorktree, "cherry-pick", "--abort")
 						res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("commit replayed %s onto %s: %s", shortID(commit), target, strings.TrimSpace(cOut))}
-						return "", false, &res
+						return "", false, nil, nil, &res
 					}
 				}
 				_, _ = runGit(tmpWorktree, "cherry-pick", "--abort")
 				if len(conflicts) > 0 {
 					res := gitbranch.Result{Reason: gitbranch.ReasonConflict, Message: strings.TrimSpace(out), Paths: conflicts}
-					return "", false, &res
+					return "", false, nil, nil, &res
 				}
 				res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("replay commit %s onto %s: %s", shortID(commit), target, strings.TrimSpace(out))}
-				return "", false, &res
+				return "", false, nil, nil, &res
 			}
 			continue
 		}
@@ -664,7 +769,7 @@ func replayAgentCommitsOntoTarget(root, target, targetCommit, mergeBase, source 
 		patch, err := runGitStdout(root, "diff", "--binary", firstParent, commit, "--")
 		if err != nil {
 			res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("read merge commit %s: %v", shortID(commit), err)}
-			return "", false, &res
+			return "", false, nil, nil, &res
 		}
 		if strings.TrimSpace(patch) == "" {
 			continue
@@ -672,7 +777,7 @@ func replayAgentCommitsOntoTarget(root, target, targetCommit, mergeBase, source 
 		patchPath := filepath.Join(tmpParent, shortID(commit)+".patch")
 		if err := os.WriteFile(patchPath, []byte(patch), 0o600); err != nil {
 			res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("save merge patch %s: %v", shortID(commit), err)}
-			return "", false, &res
+			return "", false, nil, nil, &res
 		}
 		if out, err := runGit(tmpWorktree, "apply", "--3way", "--index", patchPath); err != nil {
 			conflicts, _ := unmergedPaths(tmpWorktree)
@@ -683,7 +788,7 @@ func replayAgentCommitsOntoTarget(root, target, targetCommit, mergeBase, source 
 				_, _ = runGit(tmpWorktree, "reset", "--hard", "HEAD")
 				if len(conflicts) > 0 {
 					res := gitbranch.Result{Reason: gitbranch.ReasonConflict, Message: fmt.Sprintf("merge commit %s needs manual merge: %s", shortID(commit), strings.TrimSpace(out)), Paths: conflicts}
-					return "", false, &res
+					return "", false, nil, nil, &res
 				}
 				// The target may already contain the second parent's changes.
 				if _, reverseErr := runGit(tmpWorktree, "apply", "--reverse", "--check", patchPath); reverseErr == nil {
@@ -698,7 +803,7 @@ func replayAgentCommitsOntoTarget(root, target, targetCommit, mergeBase, source 
 					// Resolved cleanly; fall through to commit below.
 				} else {
 					res := gitbranch.Result{Reason: gitbranch.ReasonConflict, Message: fmt.Sprintf("merge commit %s needs manual merge: %s", shortID(commit), strings.TrimSpace(out))}
-					return "", false, &res
+					return "", false, nil, nil, &res
 				}
 			}
 		}
@@ -708,24 +813,20 @@ func replayAgentCommitsOntoTarget(root, target, targetCommit, mergeBase, source 
 		args := append(append([]string(nil), identity...), "commit", "-m", fmt.Sprintf("chore(agent): replay merge resolution %s", shortID(commit)))
 		if out, err := runGit(tmpWorktree, args...); err != nil {
 			res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("commit merge resolution %s: %s", shortID(commit), strings.TrimSpace(out))}
-			return "", false, &res
+			return "", false, nil, nil, &res
 		}
 	}
 
-	if _, err := runGit(tmpWorktree, "diff", "--quiet", targetCommit, "HEAD"); err == nil {
-		_ = removeLocalWorktreeDir(root, tmpWorktree, nil)
-		removed = true
-		return targetCommit, true, nil
-	}
-
-	cleanTip, err := runGitTrimmed(tmpWorktree, "rev-parse", "--verify", "HEAD")
-	if err != nil || cleanTip == "" {
-		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: fmt.Sprintf("resolve replayed tip: %v", err)}
-		return "", false, &res
+	tip, empty, extracted, report, cleanErr := githygiene.StripAndCommitCleanMerge(
+		ctx, root, tmpWorktree, targetCommit, source, target, taskTitle, scan,
+	)
+	if cleanErr != nil {
+		res := gitbranch.Result{Reason: gitbranch.ReasonGitError, Message: cleanErr.Error()}
+		return "", false, nil, nil, &res
 	}
 	_ = removeLocalWorktreeDir(root, tmpWorktree, nil)
 	removed = true
-	return cleanTip, false, nil
+	return tip, empty, extracted, report, nil
 }
 
 // resolveConflictMarkerBaseline recovers when a dirty baseline captured stale
@@ -776,7 +877,7 @@ func refreshBranchRecordCheckpoint(root, branch, checkpoint string) {
 	if err != nil || userState == "" {
 		userState = existingRef
 	}
-	_, _ = writeBranchRecord(root, branch, userState, checkpoint, rec.owner, rec.taskID)
+	_, _ = writeBranchRecordWithTitle(root, branch, userState, checkpoint, rec.owner, rec.taskID, rec.taskTitle)
 }
 
 func summarizeAutoMergePaths(paths []string, limit int) string {

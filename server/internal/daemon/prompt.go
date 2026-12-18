@@ -236,6 +236,8 @@ func buildWorktreeBranchBlock(branch, base string, commitsAllLeftovers bool) str
 		b.WriteString("- If you commit, only your commits are delivered. Whatever you leave uncommitted after committing — generated output, scratch files, edits you did not commit — is saved aside for the user and does not reach the branch, so commit everything that belongs to the work.\n")
 		b.WriteString("- If you make no commit, everything you leave that is not gitignored is committed onto the branch for you when the run ends, without running the repository's commit hooks. Delete scratch files and generated output you do not want delivered before you finish.\n")
 	}
+	b.WriteString("- Put temporary scripts, browser profiles, verification screenshots, and other scratch files in `$TMPDIR` (auto-cleaned after the run), never inside the repository working tree. If a tool must write a temporary directory inside the repository, add it to `.gitignore` or remove it before committing.\n")
+	b.WriteString("- Write git commit messages with a clear Simplified Chinese summary title and concise digest (including the task title when relevant) so Chinese readers can quickly understand what each commit changed.\n")
 	b.WriteString("- A delivery that is not on this branch, or no longer contains its starting commit, cannot be recorded: the task fails even though the work is done.\n\n")
 	return b.String()
 }

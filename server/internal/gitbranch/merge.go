@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/multica-ai/multica/server/internal/githygiene"
 )
 
 // Merging a delivered branch into the branch the member is working on is the one
@@ -70,10 +72,19 @@ type Result struct {
 	Paths []string `json:"paths,omitempty"`
 	// Commit is the resulting HEAD.
 	Commit string `json:"commit,omitempty"`
+	// Hygiene reports temporary directories automatically ignored/cleaned and
+	// uncertain files left uncommitted for user review.
+	Hygiene *githygiene.Report `json:"hygiene,omitempty"`
 }
 
 // Merge merges branch into the branch repoPath is checked out on.
 func Merge(ctx context.Context, repoPath, branch string) Result {
+	return MergeWithTitle(ctx, repoPath, branch, "")
+}
+
+// MergeWithTitle merges branch into the checked-out branch, using taskTitle as
+// a fallback commit summary title when the branch state ref has no Multica-Title.
+func MergeWithTitle(ctx context.Context, repoPath, branch, taskTitle string) Result {
 	branch = strings.TrimSpace(branch)
 	if !usablePath(repoPath) {
 		return failure(ReasonPathMissing, "the folder is not available")
@@ -81,7 +92,7 @@ func Merge(ctx context.Context, repoPath, branch string) Result {
 	if branch == "" {
 		return failure(ReasonBranchMissing, "no branch given")
 	}
-	return mergeIntoHead(ctx, repoPath, branch, "", "", "")
+	return mergeIntoHeadWithOptions(ctx, repoPath, branch, "", "", "", repoPath, taskTitle)
 }
 
 func failure(reason, message string) Result {
@@ -108,17 +119,25 @@ func summarizePaths(paths []string, limit int) string {
 }
 
 func MergeReviewed(ctx context.Context, repoPath, branch, target, commit string) Result {
+	return MergeReviewedWithTitle(ctx, repoPath, branch, target, commit, "")
+}
+
+func MergeReviewedWithTitle(ctx context.Context, repoPath, branch, target, commit, taskTitle string) Result {
 	if target == "" || commit == "" || !usablePath(repoPath) {
 		return failure("stale_review", "Refresh the branch before merging.")
 	}
-	return mergeIntoHead(ctx, repoPath, branch, target, commit, "")
+	return mergeIntoHeadWithOptions(ctx, repoPath, branch, target, commit, "", repoPath, taskTitle)
 }
 
 func mergeIntoHead(ctx context.Context, repoPath, branch, target, commit, targetCommit string) Result {
-	return mergeRefIntoHead(ctx, repoPath, "refs/heads/"+branch, branch, target, commit, targetCommit)
+	return mergeRefIntoHead(ctx, repoPath, "refs/heads/"+branch, branch, target, commit, targetCommit, true, repoPath, "")
 }
 
-func mergeRefIntoHead(ctx context.Context, repoPath, ref, branch, target, commit, targetCommit string) Result {
+func mergeIntoHeadWithOptions(ctx context.Context, repoPath, branch, target, commit, targetCommit, materializeDir, taskTitle string) Result {
+	return mergeRefIntoHead(ctx, repoPath, "refs/heads/"+branch, branch, target, commit, targetCommit, true, materializeDir, taskTitle)
+}
+
+func mergeRefIntoHead(ctx context.Context, repoPath, ref, branch, target, commit, targetCommit string, applyHygiene bool, materializeDir, taskTitle string) Result {
 	if _, err := gitQuery(ctx, repoPath, "rev-parse", "--verify", "--quiet", ref); err != nil {
 		if exitCode(err) == 1 {
 			return failure(ReasonBranchMissing, "the branch no longer exists in this folder")
@@ -177,11 +196,72 @@ func mergeRefIntoHead(ctx context.Context, repoPath, ref, branch, target, commit
 		}
 	}
 
+	// When merging a local branch, inspect its full history and tree for dirty
+	// baselines, temporary directories/junk, and uncertain files. If anything
+	// needs cleaning, produce a single clean commit parented only at HEAD so
+	// temporary history objects never enter the target branch, auto-update
+	// .gitignore for temporary directories, and keep uncertain files out of git.
+	sourceCommit, _ := gitQuery(ctx, repoPath, "rev-parse", "--verify", ref)
+	sourceCommit = strings.TrimSpace(sourceCommit)
+	currentName := strings.TrimSpace(current)
+	var cleanPlan *cleanLandingPlan
+	if applyHygiene && sourceCommit != "" {
+		var prepFail *Result
+		cleanPlan, prepFail = prepareCleanLanding(ctx, repoPath, currentName, before, branch, sourceCommit, taskTitle)
+		if prepFail != nil {
+			return *prepFail
+		}
+		if cleanPlan.needsClean {
+			if cleanPlan.empty {
+				if len(cleanPlan.extracted) > 0 {
+					_ = githygiene.MaterializeUncertain(ctx, repoPath, materializeDir, branch, cleanPlan.extracted, cleanPlan.report)
+				}
+				syncCleanSourceBranch(ctx, repoPath, branch, sourceCommit, before)
+				if cleanPlan.report != nil && !cleanPlan.report.Empty() {
+					_ = githygiene.WriteFeedback(ctx, repoPath, branch, cleanPlan.report)
+				}
+				reason := ReasonAlreadyMerged
+				if len(cleanPlan.extracted) > 0 {
+					reason = ReasonMerged
+				}
+				return Result{OK: true, Reason: reason, Commit: before, Hygiene: cleanPlan.report}
+			}
+			ref = cleanPlan.tip
+		}
+	}
+
+	mergeMsg := ""
+	if applyHygiene && sourceCommit != "" && (cleanPlan == nil || !cleanPlan.needsClean) {
+		mergeMsg = buildCleanMergeCommitMessage(ctx, repoPath, branch, currentName, before, sourceCommit, taskTitle)
+	}
+
+	finalizeSuccess := func(res Result) Result {
+		if cleanPlan != nil && cleanPlan.needsClean {
+			if len(cleanPlan.extracted) > 0 {
+				if matErr := githygiene.MaterializeUncertain(ctx, repoPath, materializeDir, branch, cleanPlan.extracted, cleanPlan.report); matErr != nil {
+					if res.Message == "" {
+						res.Message = matErr.Error()
+					} else {
+						res.Message += "\n" + matErr.Error()
+					}
+				}
+			}
+			syncCleanSourceBranch(ctx, repoPath, branch, sourceCommit, cleanPlan.tip)
+			if cleanPlan.report != nil && !cleanPlan.report.Empty() {
+				_ = githygiene.WriteFeedback(ctx, repoPath, branch, cleanPlan.report)
+				res.Hygiene = cleanPlan.report
+			}
+		} else if applyHygiene {
+			githygiene.ClearFeedback(ctx, repoPath, branch)
+		}
+		return res
+	}
+
 	// Fast-forward when history allows (the common case, and no merge commit to
 	// explain); a real merge otherwise, so the result is one reviewable commit
 	// instead of an interleaved history. Both carry the member's uncommitted work
 	// across instead of asking them to file it away first.
-	if mergeErr := runMerge(ctx, repoPath, ref); mergeErr != nil {
+	if mergeErr := runMerge(ctx, repoPath, ref, mergeMsg); mergeErr != nil {
 		// git refuses to write over untracked files. Two different situations hide
 		// behind that refusal, and only one of them is ours to settle:
 		//
@@ -199,13 +279,13 @@ func mergeRefIntoHead(ctx context.Context, repoPath, ref, branch, target, commit
 		}
 		if len(copies) > 0 && known {
 			removed := removeCopies(repoPath, copies)
-			if err := runMerge(ctx, repoPath, ref); err == nil {
-				return Result{
+			if err := runMerge(ctx, repoPath, ref, mergeMsg); err == nil {
+				return finalizeSuccess(Result{
 					OK:      true,
 					Reason:  ReasonMergedCleanedUntracked,
 					Commit:  headOrEmpty(ctx, repoPath),
 					Message: strings.Join(removed, ", "),
-				}
+				})
 			} else {
 				// Put the copies back: the merge did not happen, so the folder has
 				// to look exactly as it did before this call.
@@ -218,7 +298,7 @@ func mergeRefIntoHead(ctx context.Context, repoPath, ref, branch, target, commit
 
 	after, err := gitQuery(ctx, repoPath, "rev-parse", "HEAD")
 	if err != nil {
-		return Result{OK: true, Reason: ReasonMerged}
+		return finalizeSuccess(Result{OK: true, Reason: ReasonMerged})
 	}
 	after = strings.TrimSpace(after)
 
@@ -229,25 +309,25 @@ func mergeRefIntoHead(ctx context.Context, repoPath, ref, branch, target, commit
 	// refs/stash so the working tree never stays poisoned with UU entries.
 	if files, err := unmergedPaths(ctx, repoPath); err == nil && len(files) > 0 {
 		clearConflictedPathsToHead(ctx, repoPath, files)
-		return Result{
+		return finalizeSuccess(Result{
 			OK:      true,
 			Reason:  ReasonMergedStashConflict,
 			Commit:  after,
 			Message: strings.Join(files, ", "),
 			Paths:   files,
-		}
+		})
 	}
-	return Result{OK: true, Reason: ReasonMerged, Commit: after}
+	return finalizeSuccess(Result{OK: true, Reason: ReasonMerged, Commit: after})
 }
 
 // runMerge attempts the merge the way this package always does — a
 // fast-forward where history allows, one reviewable commit otherwise — and
 // returns the error git gave.
-func runMerge(ctx context.Context, repoPath, ref string) error {
-	if _, err := gitQuery(ctx, repoPath, mergeArgs("--ff-only", ref)...); err == nil {
+func runMerge(ctx context.Context, repoPath, ref, mergeMsg string) error {
+	if _, err := gitQuery(ctx, repoPath, mergeArgs("--ff-only", ref, "")...); err == nil {
 		return nil
 	}
-	output, err := gitQuery(ctx, repoPath, mergeArgs("--no-ff", ref)...)
+	output, err := gitQuery(ctx, repoPath, mergeArgs("--no-ff", ref, mergeMsg)...)
 	if err != nil && strings.TrimSpace(output) != "" {
 		return fmt.Errorf("%s\n%w", strings.TrimSpace(output), err)
 	}
@@ -380,8 +460,12 @@ func fileMode(mode string) os.FileMode {
 
 // mergeArgs is the shape every merge call takes: autostash so uncommitted edits
 // travel across it, and no editor, because nothing here is interactive.
-func mergeArgs(mode, ref string) []string {
-	return []string{"-c", "merge.autoStash=true", "merge", mode, "--no-edit", ref}
+func mergeArgs(mode, ref, message string) []string {
+	args := []string{"-c", "merge.autoStash=true", "merge", mode, "--no-edit"}
+	if message != "" && mode == "--no-ff" {
+		args = append(args, "-m", message)
+	}
+	return append(args, ref)
 }
 
 // gitBusy reports whether another git process is working in the repository.

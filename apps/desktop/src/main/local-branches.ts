@@ -106,7 +106,7 @@ export function setupLocalBranches(): void {
     ], MERGE_TIMEOUT_MS, { ok: false });
   });
 
-  ipcMain.handle("local-branches:merge", (_event, path: unknown, branch: unknown, target: unknown, commit: unknown, targetCommit?: unknown) => {
+  ipcMain.handle("local-branches:merge", (_event, path: unknown, branch: unknown, target: unknown, commit: unknown, targetCommit?: unknown, title?: unknown) => {
     if (!isFolderArgument(path) || !isBranchArgument(branch) || !isBranchArgument(target) || typeof commit !== "string" || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) {
       return { ok: false, reason: "invalid_request", error: "invalid folder or branch" };
     }
@@ -114,6 +114,12 @@ export function setupLocalBranches(): void {
     if (targetCommit !== undefined) {
       if (typeof targetCommit !== "string" || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(targetCommit)) return { ok: false, reason: "invalid_request" };
       args.push("--target-commit", targetCommit);
+    }
+    if (typeof title === "string") {
+      const cleaned = title.replace(/[\r\n\0]+/g, " ").trim().slice(0, 200);
+      if (cleaned.length > 0) {
+        args.push("--title", cleaned);
+      }
     }
     return runBranchCli<LocalBranchMergeResult>(
       args,

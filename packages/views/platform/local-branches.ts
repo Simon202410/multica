@@ -127,6 +127,7 @@ interface DesktopLocalBranchesAPI {
     target: string,
     commit: string,
     targetCommit?: string,
+    title?: string,
   ) => Promise<{
     ok: boolean;
     reason?: string;
@@ -205,11 +206,16 @@ export async function mergeLocalBranch(
   target: string,
   commit: string,
   targetCommit?: string,
+  title?: string,
 ): Promise<LocalBranchMergeResult> {
   const call = api()?.mergeLocalBranch;
   if (!call) return { ok: false, reason: "invalid_request", error: "unsupported" };
   try {
-    const result = await call(path, branch, target, commit, targetCommit);
+    const result = title
+      ? await call(path, branch, target, commit, targetCommit, title)
+      : targetCommit !== undefined
+        ? await call(path, branch, target, commit, targetCommit)
+        : await call(path, branch, target, commit);
     if (result.ok) {
       return { ok: true, reason: result.reason ?? "merged", commit: result.commit, message: result.message, hygiene: result.hygiene };
     }

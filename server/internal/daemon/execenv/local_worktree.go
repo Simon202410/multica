@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/multica-ai/multica/server/internal/daemon/worktreemat"
+	"github.com/multica-ai/multica/server/internal/githygiene"
 )
 
 // Local worktree mode gives every task on a local_directory resource its own
@@ -127,6 +128,9 @@ type LocalWorktreeParams struct {
 	// AutoMerge makes a successful task merge its task branch into the local
 	// trunk after Finalize. Explicit worktree mode leaves this false.
 	AutoMerge bool
+	// TaskTitle is the human-readable issue/chat/task title recorded with the
+	// branch so auto-commits and merges include a clear Chinese summary.
+	TaskTitle string
 }
 
 // owner is the identity a branch created for this task is recorded under.
@@ -238,6 +242,9 @@ type LocalWorktree struct {
 	// taskID names the hidden ref this turn's leftovers are saved under, so the
 	// user can tell which run they came from.
 	taskID string
+	// taskTitle is the human-readable title of the issue/chat/task, persisted as
+	// a Multica-Title trailer on the branch state ref and used in commit digests.
+	taskTitle string
 	// aborted, when set, makes Finalize refuse to commit or remove anything.
 	// Set by the daemon when a pre-commit step failed in a way that would make
 	// the committed branch wrong (see AbortWithReason).
@@ -269,6 +276,7 @@ func (w *LocalWorktree) MarshalJSON() ([]byte, error) {
 		TracksState     bool        `json:"tracks_state"`
 		SnapshotPending bool        `json:"snapshot_pending"`
 		TaskID          string      `json:"task_id"`
+		TaskTitle       string      `json:"task_title,omitempty"`
 	}{
 		wire:            (*wire)(w),
 		CreatedBranch:   w.createdBranch,
@@ -278,6 +286,7 @@ func (w *LocalWorktree) MarshalJSON() ([]byte, error) {
 		TracksState:     w.tracksState,
 		SnapshotPending: w.snapshotPending,
 		TaskID:          w.taskID,
+		TaskTitle:       w.taskTitle,
 	})
 }
 
@@ -292,6 +301,7 @@ func (w *LocalWorktree) UnmarshalJSON(data []byte) error {
 		TracksState     bool        `json:"tracks_state"`
 		SnapshotPending bool        `json:"snapshot_pending"`
 		TaskID          string      `json:"task_id"`
+		TaskTitle       string      `json:"task_title,omitempty"`
 	}{wire: (*wire)(w)}
 	if err := json.Unmarshal(data, &aux); err != nil {
 		return err
@@ -303,6 +313,7 @@ func (w *LocalWorktree) UnmarshalJSON(data []byte) error {
 	w.tracksState = aux.TracksState
 	w.snapshotPending = aux.SnapshotPending
 	w.taskID = aux.TaskID
+	w.taskTitle = aux.TaskTitle
 	return nil
 }
 
@@ -453,6 +464,7 @@ func PrepareLocalWorktree(params LocalWorktreeParams, logger *slog.Logger) (*Loc
 		priorState:    plan.priorState,
 		owner:         plan.owner,
 		taskID:        params.TaskID,
+		taskTitle:     githygiene.SanitizeSingleLine(params.TaskTitle),
 		// A branch a sibling task forked because the conversation's own branch
 		// was busy is delivered once and never continued, so it records nothing.
 		// Auto-merge branches still record their ownership ref so local branch
@@ -911,13 +923,124 @@ func commitBaseline(worktreePath string, continued, dirty bool) (string, error) 
 	return tip, nil
 }
 
-// commitAll stages and commits everything the agent left behind. Returns
-// whether a commit was actually created; an error means the changes are still
-// only on disk and the caller must not delete the worktree.
+// commitAll stages and commits everything the agent left behind, filtering out
+// high-confidence temporary directories/junk (adding temporary directories to
+// .gitignore automatically) and using a Simplified Chinese commit digest.
+// Returns whether a commit was actually created; an error means the changes are
+// still only on disk and the caller must not delete the worktree.
 func (w *LocalWorktree) commitAll(logger *slog.Logger) (bool, error) {
 	// Never --allow-empty here: an empty commit would make a read-only turn look
 	// like it produced work and leave its branch behind.
-	return commitEverything(w.Path, "chore(agent): uncommitted changes from task", false)
+	ctx := context.Background()
+	cls := classifyUntrackedInDir(w.Path, "HEAD")
+
+	var report *githygiene.Report
+	if len(cls.GitignoreDirs) > 0 {
+		if added, err := githygiene.ApplyGitignoreUpdates(ctx, w.Path, cls.GitignoreDirs); err != nil {
+			if logger != nil {
+				logger.Warn("execenv: auto-update .gitignore during finalize failed (non-fatal)",
+					"path", w.Path, "patterns", cls.GitignoreDirs, "error", err)
+			}
+		} else if len(added) > 0 {
+			report = &githygiene.Report{GitignoreAdded: added}
+		}
+	}
+
+	var excludes []string
+	for _, p := range cls.AutoIgnorePaths {
+		// Skip paths now covered by .gitignore: passing an already-ignored
+		// literal pathspec to `git add` makes git exit 1 with an advice error.
+		if _, ignErr := runGit(w.Path, "check-ignore", "-q", "--", p); ignErr == nil {
+			continue
+		}
+		excludes = append(excludes, ":(exclude,literal)"+p)
+	}
+	if len(cls.AutoIgnorePaths) > 0 {
+		if report == nil {
+			report = &githygiene.Report{}
+		}
+		report.AutoCleaned = summarizeAutoIgnoreMatches(cls)
+	}
+
+	addArgs := []string{"add", "-A"}
+	if len(excludes) > 0 {
+		addArgs = append(addArgs, "--")
+		addArgs = append(addArgs, excludes...)
+	}
+	if out, err := runGit(w.Path, addArgs...); err != nil {
+		return false, fmt.Errorf("git add: %s: %w", strings.TrimSpace(out), err)
+	}
+	if _, err := runGit(w.Path, "diff", "--cached", "--quiet"); err == nil {
+		return false, nil
+	}
+
+	staged, _ := githygiene.ListStagedChanges(ctx, w.Path)
+	message := githygiene.BuildAutoCommitMessage(w.taskTitle, staged, report)
+
+	args := append(commitIdentityArgs(w.Path), "commit", "--no-verify", "-m", message)
+	if out, err := runGit(w.Path, args...); err != nil {
+		if strings.Contains(out, "nothing to commit") {
+			return false, nil
+		}
+		return false, fmt.Errorf("git commit: %s: %w", strings.TrimSpace(out), err)
+	}
+	return true, nil
+}
+
+func classifyUntrackedInDir(dir, headRef string) githygiene.Classification {
+	untrackedOut, err := runGitStdout(dir, "ls-files", "--others", "--exclude-standard", "-z")
+	if err != nil || untrackedOut == "" {
+		return githygiene.Classification{}
+	}
+	var untracked []string
+	for _, rel := range strings.Split(untrackedOut, "\x00") {
+		if rel != "" {
+			untracked = append(untracked, rel)
+		}
+	}
+	if len(untracked) == 0 {
+		return githygiene.Classification{}
+	}
+	var tracked []string
+	if trackedOut, tErr := runGitStdout(dir, "ls-tree", "-r", "--name-only", "-z", headRef); tErr == nil && trackedOut != "" {
+		for _, rel := range strings.Split(trackedOut, "\x00") {
+			if rel != "" {
+				tracked = append(tracked, rel)
+			}
+		}
+	}
+	trackedFiles, trackedDirs := githygiene.BuildTrackedSets(tracked)
+	return githygiene.ClassifyPaths(untracked, trackedFiles, trackedDirs)
+}
+
+func summarizeAutoIgnoreMatches(cls githygiene.Classification) []githygiene.CleanedEntry {
+	type agg struct {
+		path   string
+		isDir  bool
+		reason string
+		count  int
+	}
+	groups := make(map[string]*agg)
+	for _, p := range cls.AutoIgnorePaths {
+		m := cls.Matches[p]
+		g := groups[m.GroupPath]
+		if g == nil {
+			g = &agg{path: m.GroupPath, isDir: m.IsDir, reason: m.Reason}
+			groups[m.GroupPath] = g
+		}
+		g.count++
+	}
+	var out []githygiene.CleanedEntry
+	for _, g := range groups {
+		out = append(out, githygiene.CleanedEntry{
+			Path:      g.path,
+			IsDir:     g.isDir,
+			FileCount: g.count,
+			Reason:    g.reason,
+			Source:    githygiene.SourceTree,
+		})
+	}
+	return out
 }
 
 // agentCommitted reports whether head carries commits the agent made this
@@ -1267,7 +1390,7 @@ func captureUserSnapshot(gitRoot, envRoot, headSHA string, logger *slog.Logger) 
 	// not a failure — read-tree rebuilds a correct index, merely a colder one —
 	// so the fallback runs on any error from the add, not just from the copy.
 	seeded := seedSnapshotIndex(gitRoot, indexPath)
-	addArgs := append([]string{"add", "-A", "--"}, snapshotExcludes()...)
+	addArgs := append([]string{"add", "-A", "--"}, snapshotExcludesForRepo(gitRoot, headSHA)...)
 	if out, err := runGitEnv(gitRoot, env, addArgs...); err != nil {
 		if !seeded {
 			return "", fmt.Errorf("git add: %s: %w", strings.TrimSpace(out), err)
@@ -1350,6 +1473,28 @@ func snapshotExcludes() []string {
 	return specs
 }
 
+// snapshotExcludesForRepo extends snapshotExcludes with high-confidence
+// temporary paths currently untracked in gitRoot so they are never captured
+// into a task branch's baseline commit.
+func snapshotExcludesForRepo(gitRoot, headSHA string) []string {
+	specs := snapshotExcludes()
+	cls := classifyUntrackedInDir(gitRoot, headSHA)
+	seen := make(map[string]struct{})
+	for _, p := range cls.AutoIgnorePaths {
+		m := cls.Matches[p]
+		target := m.GroupPath
+		if target == "" {
+			target = p
+		}
+		if _, dup := seen[target]; dup {
+			continue
+		}
+		seen[target] = struct{}{}
+		specs = append(specs, ":(exclude,literal)"+target)
+	}
+	return specs
+}
+
 // branchOwner is the conversation a task branch belongs to. Recorded with the
 // branch's snapshot and compared before any later task continues it: the branch
 // NAME carries a human-readable issue key, which the user can also type and
@@ -1378,6 +1523,7 @@ const (
 	ownerTrailerAgent        = "Multica-Agent"
 	ownerTrailerConversation = "Multica-Conversation"
 	ownerTrailerTask         = "Multica-Task"
+	ownerTrailerTitle        = "Multica-Title"
 )
 
 // branchRecord is what refs/multica/local-state/<branch> holds: a commit whose
@@ -1398,6 +1544,7 @@ type branchRecord struct {
 	checkpoint string
 	owner      branchOwner
 	taskID     string
+	taskTitle  string
 }
 
 // writeBranchRecord records the branch as carrying userState at checkpoint, and
@@ -1409,11 +1556,19 @@ type branchRecord struct {
 // means a branch that moved in that window simply fails the ancestor test next
 // time, which is the safe direction.
 func writeBranchRecord(gitRoot, branch, userState, checkpoint string, owner branchOwner, taskID string) (string, error) {
+	return writeBranchRecordWithTitle(gitRoot, branch, userState, checkpoint, owner, taskID, "")
+}
+
+func writeBranchRecordWithTitle(gitRoot, branch, userState, checkpoint string, owner branchOwner, taskID, taskTitle string) (string, error) {
 	if checkpoint == "" {
 		return "", fmt.Errorf("no checkpoint to record for branch %s", branch)
 	}
+	msg := branchRecordMessage(owner) + ownerTrailerTask + ": " + taskID + "\n"
+	if cleanTitle := githygiene.SanitizeSingleLine(taskTitle); cleanTitle != "" {
+		msg += ownerTrailerTitle + ": " + cleanTitle + "\n"
+	}
 	args := append(commitIdentityArgs(gitRoot), "commit-tree", userState+"^{tree}",
-		"-p", userState, "-p", checkpoint, "-m", branchRecordMessage(owner)+"Multica-Task: "+taskID+"\n")
+		"-p", userState, "-p", checkpoint, "-m", msg)
 	record, err := runGitTrimmed(gitRoot, args...)
 	if err != nil {
 		return "", fmt.Errorf("git commit-tree: %w", err)
@@ -1462,6 +1617,8 @@ func readBranchRecord(gitRoot, commit string) (branchRecord, error) {
 			record.owner.ConversationID = value
 		case ownerTrailerTask:
 			record.taskID = value
+		case ownerTrailerTitle:
+			record.taskTitle = value
 		}
 	}
 	if checkpoint, err := runGitTrimmed(gitRoot, "rev-parse", "--verify", "--quiet", commit+"^2"); err == nil {
@@ -2401,7 +2558,7 @@ func (w *LocalWorktree) recordState(checkpoint string, logger *slog.Logger) erro
 	if w == nil || !w.tracksState || w.Branch == "" || w.userState == "" {
 		return nil
 	}
-	if _, err := writeBranchRecord(w.GitRoot, w.Branch, w.userState, checkpoint, w.owner, w.taskID); err != nil {
+	if _, err := writeBranchRecordWithTitle(w.GitRoot, w.Branch, w.userState, checkpoint, w.owner, w.taskID, w.taskTitle); err != nil {
 		return err
 	}
 	if logger != nil {
@@ -2524,6 +2681,11 @@ func checkUntrackedReplayable(gitRoot string, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("execenv: could not list the untracked files in %q: %w", gitRoot, err)
 	}
+	cls := classifyUntrackedInDir(gitRoot, "HEAD")
+	autoIgnoreSet := make(map[string]struct{}, len(cls.AutoIgnorePaths))
+	for _, p := range cls.AutoIgnorePaths {
+		autoIgnoreSet[p] = struct{}{}
+	}
 	var (
 		files   int
 		budget  int64 = maxUntrackedBytes
@@ -2531,6 +2693,9 @@ func checkUntrackedReplayable(gitRoot string, logger *slog.Logger) error {
 	)
 	for _, rel := range strings.Split(out, "\x00") {
 		if rel == "" || isMulticaSidecarPath(rel) {
+			continue
+		}
+		if _, autoIgnored := autoIgnoreSet[filepath.ToSlash(rel)]; autoIgnored {
 			continue
 		}
 		info, statErr := os.Lstat(filepath.Join(gitRoot, rel))

@@ -77,5 +77,5 @@ func PullUpstream(ctx context.Context, dir string, expected Upstream) Result {
 	if merging, err := mergeInProgress(ctx, dir); err != nil || merging {
 		return failure(ReasonBusy, "A merge is already in progress.")
 	}
-	return mergeRefIntoHead(ctx, dir, current.Commit, current.Upstream, current.Branch, current.Commit, current.LocalCommit)
+	return mergeRefIntoHead(ctx, dir, current.Commit, current.Upstream, current.Branch, current.Commit, current.LocalCommit, false, "", "")
 }

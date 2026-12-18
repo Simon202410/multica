@@ -35,6 +35,7 @@ import (
 	"github.com/multica-ai/multica/server/internal/daemon/localenv"
 	"github.com/multica-ai/multica/server/internal/daemon/repocache"
 	"github.com/multica-ai/multica/server/internal/gitbranch"
+	"github.com/multica-ai/multica/server/internal/githygiene"
 	"github.com/multica-ai/multica/server/internal/selfexec"
 	"github.com/multica-ai/multica/server/internal/util"
 	"github.com/multica-ai/multica/server/pkg/agent"
@@ -9621,6 +9622,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 			prepParams.LocalWorktree = &execenv.LocalWorktreeParams{
 				LocalPath: localAssignment.AbsPath,
 				AutoMerge: !localAssignment.UsesWorktree(),
+				TaskTitle: deriveTaskThreadName(task),
 			}
 			// Take the per-path mutex for the snapshot alone, then hand it
 			// straight back — long enough to read a consistent tree, short
@@ -9810,6 +9812,24 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 				} else {
 					taskLog.Info("local_directory: task branch automatically merged",
 						"branch", outcome.Branch, "target", targetLabel, "commit", merge.Commit)
+				}
+				if merge.OK && merge.Hygiene != nil && !merge.Hygiene.Empty() {
+					taskLog.Info("local_directory: merge hygiene applied",
+						"branch", outcome.Branch,
+						"target", targetLabel,
+						"gitignore_added", merge.Hygiene.GitignoreAdded,
+						"auto_cleaned", len(merge.Hygiene.AutoCleaned),
+						"uncertain", len(merge.Hygiene.Uncertain),
+						"backup_ref", merge.Hygiene.BackupRef,
+					)
+					if summary := githygiene.FormatReportSummary(merge.Hygiene); summary != "" {
+						note := "\n\n---\n**合版卫生处理与反馈**\n" + summary
+						if strings.TrimSpace(taskResult.Comment) == "" {
+							taskResult.Comment = strings.TrimSpace(note)
+						} else {
+							taskResult.Comment += note
+						}
+					}
 				}
 			}
 			if finalizeErr == nil {
@@ -10213,12 +10233,15 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 			}
 		}
 	}
-	// In the user's repository, keep the runtime brief's rule files and the
-	// steering hooks file out of the agent's own `git add -A`. After custom
-	// env, which may carry its own GIT_CONFIG_* entries.
+	// In the user's repository, keep the runtime brief's rule files, steering
+	// hooks, and high-confidence agent temp directories out of the agent's own
+	// `git add -A`. After custom env, which may carry its own GIT_CONFIG_* entries.
 	var agentGitExcludes []string
 	if execenv.RuntimeBriefInRuleFiles(provider) && (env.LocalDirectory || env.LocalWorktree != nil) {
 		agentGitExcludes = append(agentGitExcludes, execenv.AntigravityRuleFilesGitExcludePattern)
+	}
+	if env.LocalDirectory || env.LocalWorktree != nil {
+		agentGitExcludes = append(agentGitExcludes, githygiene.DefaultAgentExcludePatterns()...)
 	}
 	if localWorktreeHooksFile != "" {
 		agentGitExcludes = append(agentGitExcludes, "/"+localWorktreeHooksFile)
