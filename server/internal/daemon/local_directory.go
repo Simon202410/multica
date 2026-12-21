@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -21,8 +20,9 @@ const localDirectoryResourceType = "local_directory"
 
 // Execution modes for local_directory resources. Mirrors the server-side
 // constants in handler/project_resource.go — keep in sync. An absent or empty
-// value means in_place. Direct modification now runs through a task worktree
-// and auto-merges its successful result back into the local trunk.
+// value means in_place. In-place runs execute directly in the user's folder.
+// Worktree mode isolates the run in a task branch and auto-merges a successful
+// result back into the local branch.
 const (
 	localDirectoryModeInPlace  = "in_place"
 	localDirectoryModeWorktree = "worktree"
@@ -51,29 +51,14 @@ type localDirectoryAssignment struct {
 }
 
 // UsesTaskBranch reports whether this assignment runs each task in its own git
-// worktree. Both local_directory modes are isolated. Direct modification
-// auto-merges a successful task branch, while worktree mode leaves it for review.
+// worktree. Only the explicit worktree mode does so. In-place mode preserves
+// its original contract and executes directly in the user's folder.
 func (a *localDirectoryAssignment) UsesTaskBranch() bool {
-	if a == nil {
-		return false
-	}
-	mode := strings.TrimSpace(a.Ref.ExecutionMode)
-	if mode == localDirectoryModeWorktree {
-		return true
-	}
-	if mode != "" && mode != localDirectoryModeInPlace {
-		return false
-	}
-	if a.AbsPath == "" {
-		return false
-	}
-	// A non-git direct resource keeps the historical in-place behavior because
-	// there is no local branch to merge into.
-	return exec.Command("git", "-C", a.AbsPath, "rev-parse", "--show-toplevel").Run() == nil
+	return a != nil && strings.TrimSpace(a.Ref.ExecutionMode) == localDirectoryModeWorktree
 }
 
-// UsesWorktree distinguishes the explicit review-first mode from direct
-// modification's auto-merge mode.
+// UsesWorktree identifies the explicit isolated execution mode. Its successful
+// task branch is automatically merged into the local branch after delivery.
 func (a *localDirectoryAssignment) UsesWorktree() bool {
 	return a != nil && strings.TrimSpace(a.Ref.ExecutionMode) == localDirectoryModeWorktree
 }
@@ -124,9 +109,10 @@ func (a *localDirectoryAssignment) ValidateExecutionMode() error {
 }
 
 // localDirectoryAssignmentForTask returns the local_directory assignment a task
-// should execute inside. Squad-leader tasks are coordinators: they may create
-// child issues or comments, but should not bind to the user's repo worktree or
-// hold the path mutex while downstream workers are ready to write.
+// should execute inside. Squad-leader tasks are coordinators, and quick-create
+// tasks only file a new issue: neither should bind to the user's repo worktree,
+// write draft files into it, or hold the path mutex while downstream workers
+// are ready to write (MUL-11485).
 //
 // This answers WHERE a task runs, and only that. Its result also drives the
 // agent's working directory (daemon.runTask plumbs AbsPath into
@@ -138,7 +124,7 @@ func (a *localDirectoryAssignment) ValidateExecutionMode() error {
 // assignment" there to free the lock would have silently moved chat out of the
 // user's directory as well.
 func localDirectoryAssignmentForTask(task Task, daemonID string) (*localDirectoryAssignment, error) {
-	if task.IsLeaderTask {
+	if task.IsLeaderTask || task.QuickCreatePrompt != "" {
 		return nil, nil
 	}
 	return findLocalDirectoryAssignment(task.ProjectResources, daemonID)

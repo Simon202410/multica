@@ -200,6 +200,16 @@ export interface ThreadMinimapThread {
   replies: TimelineEntry[];
   /** The reply that resolved the thread ("Resolve thread with comment"), if any. */
   resolutionReplyId: string | null;
+  /** Reply IDs currently folded behind an agent-handoff bar (MUL-11552). */
+  foldedHandoffIds?: ReadonlySet<string>;
+  /**
+   * When set, this entry represents a folded group of standalone top-level
+   * agent-handoff threads so they remain visible and expandable in the outline.
+   */
+  topLevelHandoffFold?: {
+    commentIds: string[];
+    count: number;
+  };
 }
 
 interface ThreadMinimapProps {
@@ -212,6 +222,8 @@ interface ThreadMinimapProps {
   scrollContainerEl: HTMLElement | null;
   /** Called with a thread root id or a reply id. */
   onJump: (commentId: string) => void;
+  /** Called when the reader clicks a folded handoff group row in the outline. */
+  onExpandHandoffs?: (commentIds: readonly string[]) => void;
   /** Called when the bottom end-cap arrow is clicked; defaults to scrolling to the container end. */
   onJumpToBottom?: () => void;
   /** True while virtualized tail rows are still unrendered, so the reader is not yet at the bottom. */
@@ -241,12 +253,25 @@ interface MinimapCommentItem<K extends "thread" | "reply"> {
   threadIndex: number;
 }
 
+/** A collapsed group of intermediate agent-handoff comments (in-thread or top-level). */
+interface MinimapHandoffFoldItem {
+  kind: "handoff-fold";
+  id: string;
+  anchorId: string;
+  commentIds: string[];
+  count: number;
+  topLevel?: boolean;
+  thread: ThreadMinimapThread;
+  threadIndex: number;
+}
+
 /** One rail tick / outline row. */
 type MinimapItem =
   | MinimapSectionItem<"description">
   | MinimapSectionItem<"subIssues">
   | MinimapCommentItem<"thread">
-  | MinimapCommentItem<"reply">;
+  | MinimapCommentItem<"reply">
+  | MinimapHandoffFoldItem;
 
 function isThreadFolded(thread: ThreadMinimapThread, expandedResolvedIds: ReadonlySet<string>) {
   return thread.resolved && thread.replies.length > 0 && !expandedResolvedIds.has(thread.id);
@@ -264,16 +289,50 @@ function buildItems(
   if (subIssuesId) items.push({ kind: "subIssues", id: subIssuesId, anchorId: subIssuesId });
   for (const thread of threads) {
     const threadIndex = items.length;
+    if (thread.topLevelHandoffFold) {
+      items.push({
+        kind: "handoff-fold",
+        id: thread.id,
+        anchorId: thread.id,
+        commentIds: thread.topLevelHandoffFold.commentIds,
+        count: thread.topLevelHandoffFold.count,
+        topLevel: true,
+        thread,
+        threadIndex,
+      });
+      continue;
+    }
     items.push({
       kind: "thread", id: thread.id, anchorId: `comment-${thread.id}`,
       entry: thread.entry, thread, threadIndex,
     });
     if (isThreadFolded(thread, expandedResolvedIds)) continue;
-    for (const reply of thread.replies) {
+    const foldedIds = thread.foldedHandoffIds;
+    let i = 0;
+    while (i < thread.replies.length) {
+      const reply = thread.replies[i]!;
+      if (foldedIds?.has(reply.id)) {
+        const grouped: string[] = [];
+        while (i < thread.replies.length && foldedIds.has(thread.replies[i]!.id)) {
+          grouped.push(thread.replies[i]!.id);
+          i += 1;
+        }
+        items.push({
+          kind: "handoff-fold",
+          id: `handoff-fold:${grouped[0]!}`,
+          anchorId: `comment-${thread.id}`,
+          commentIds: grouped,
+          count: grouped.length,
+          thread,
+          threadIndex,
+        });
+        continue;
+      }
       items.push({
         kind: "reply", id: reply.id, anchorId: `comment-${reply.id}`,
         entry: reply, thread, threadIndex,
       });
+      i += 1;
     }
   }
   return items;
@@ -581,7 +640,9 @@ function useThreadOutlineModel({ description, subIssues, threads }: ThreadOutlin
   const previews = useMemo(() => {
     const next = new Map<string, { content: string | undefined; preview: { title: string; body: string } }>();
     const arr = items.map((item) => {
-      if (item.kind === "description" || item.kind === "subIssues") return EMPTY_PREVIEW;
+      if (item.kind === "description" || item.kind === "subIssues" || item.kind === "handoff-fold") {
+        return EMPTY_PREVIEW;
+      }
       const cached = prevPreviewsRef.current.get(item.id);
       const preview =
         cached && cached.content === item.entry.content
@@ -602,6 +663,9 @@ function useThreadOutlineModel({ description, subIssues, threads }: ThreadOutlin
     (item: MinimapItem, index: number) => {
       if (item.kind === "description") return description.title.slice(0, PREVIEW_TITLE_MAX);
       if (item.kind === "subIssues") return t(($) => $.detail.sub_issues_label);
+      if (item.kind === "handoff-fold") {
+        return t(($) => $.comment.handoff_fold.minimap_folded, { count: item.count });
+      }
       return isDeletedComment(item.entry)
         ? t(($) => $.comment.deleted_placeholder)
         : previews[index]!.title || actorName(item.entry);
@@ -615,7 +679,7 @@ function useThreadOutlineModel({ description, subIssues, threads }: ThreadOutlin
     (item: MinimapItem, index: number) => {
       if (item.kind === "description") return t(($) => $.detail.description_nav_label);
       const title = itemTitle(item, index);
-      if (item.kind === "subIssues") return title;
+      if (item.kind === "subIssues" || item.kind === "handoff-fold") return title;
       if (item.kind === "reply") {
         return t(($) => $.detail.thread_nav_reply_label, { author: actorName(item.entry), title });
       }
@@ -745,6 +809,50 @@ function ThreadOutlineList({
           );
         }
 
+        if (item.kind === "handoff-fold") {
+          if (item.topLevel) {
+            const participantNames = item.thread.participants.map(actorName);
+            return (
+              <li key={item.id} className="flex items-center gap-0.5">
+                <button
+                  {...rowProps}
+                  className="flex w-full items-center gap-1.5 rounded-md py-1.5 pl-2.5 pr-3 text-left text-micro text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <ChevronRight className="size-3 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">{title}</span>
+                  {item.thread.participants.length > 0 && (
+                    <span className="inline-flex shrink-0 items-center -space-x-1" aria-hidden="true">
+                      {item.thread.participants.slice(0, 3).map((participant, participantIndex) => (
+                        <span
+                          key={`${participant.actor_type}:${participant.actor_id}`}
+                          title={participantNames[participantIndex]!}
+                          className="inline-flex rounded-full ring-2 ring-popover"
+                        >
+                          {avatarFor(participant, "xs")}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          }
+          return (
+            <li
+              key={item.id}
+              className="relative ml-3 before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-surface-border"
+            >
+              <button
+                {...rowProps}
+                className="flex w-full items-center gap-1.5 rounded-md py-1 pl-3 pr-3 text-left text-micro text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ChevronRight className="size-3 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">{title}</span>
+              </button>
+            </li>
+          );
+        }
+
         if (item.kind === "reply") {
           return (
             // The guide line runs down the left of consecutive reply rows,
@@ -859,11 +967,12 @@ export function ThreadOutlineButton({
   threads,
   scrollContainerEl,
   onJump,
+  onExpandHandoffs,
   onJumpToBottom,
   tailPending = false,
 }: Pick<
   ThreadMinimapProps,
-  "description" | "subIssues" | "threads" | "scrollContainerEl" | "onJump" | "onJumpToBottom" | "tailPending"
+  "description" | "subIssues" | "threads" | "scrollContainerEl" | "onJump" | "onExpandHandoffs" | "onJumpToBottom" | "tailPending"
 >) {
   const [open, setOpen] = useState(false);
   const {
@@ -882,12 +991,16 @@ export function ThreadOutlineButton({
   const subIssuesJump = subIssues?.onJump;
   const handleJump = useCallback(
     (item: MinimapItem) => {
+      if (item.kind === "handoff-fold") {
+        onExpandHandoffs?.(item.commentIds);
+        return;
+      }
       setOpen(false);
       if (item.kind === "description") descriptionJump();
       else if (item.kind === "subIssues") subIssuesJump?.();
       else onJump(item.id);
     },
-    [descriptionJump, subIssuesJump, onJump],
+    [descriptionJump, subIssuesJump, onJump, onExpandHandoffs],
   );
   const handleJumpToTop = useCallback(() => {
     setOpen(false);
@@ -999,6 +1112,7 @@ export function ThreadMinimap({
   threads,
   scrollContainerEl,
   onJump,
+  onExpandHandoffs,
   onJumpToBottom,
   tailPending = false,
   className,
@@ -1016,13 +1130,12 @@ export function ThreadMinimap({
   } = useThreadOutlineModel({ description, subIssues, threads });
   // Item indexes that get a rail tick: every destination while they fit;
   // beyond MAX_RAIL_TICKS the reply ticks drop and sections + threads remain.
-  const railIndexes = useMemo(
-    () =>
-      items.length <= MAX_RAIL_TICKS
-        ? items.map((_, i) => i)
-        : items.flatMap((item, i) => (item.kind === "reply" ? [] : [i])),
-    [items],
-  );
+  const railIndexes = useMemo(() => {
+    const tickable = items.flatMap((item, i) => (item.kind === "handoff-fold" ? [] : [i]));
+    return tickable.length <= MAX_RAIL_TICKS
+      ? tickable
+      : tickable.filter((i) => items[i]!.kind !== "reply");
+  }, [items]);
   const railAnchorIds = useMemo(
     () => railIndexes.map((i) => items[i]!.anchorId),
     [items, railIndexes],
@@ -1142,10 +1255,14 @@ export function ThreadMinimap({
       // Blur schedules a close; keep the card until the pointer actually leaves.
       cancelClose();
     }
+    if (item.kind === "handoff-fold") {
+      onExpandHandoffs?.(item.commentIds);
+      return;
+    }
     if (item.kind === "description") descriptionJump();
     else if (item.kind === "subIssues") subIssuesJump?.();
     else onJump(item.id);
-  }, [cancelClose, descriptionJump, subIssuesJump, onJump]);
+  }, [cancelClose, descriptionJump, subIssuesJump, onJump, onExpandHandoffs]);
 
   const runWave = useCallback(() => {
     waveRafRef.current = 0;

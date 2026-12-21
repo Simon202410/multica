@@ -378,6 +378,8 @@ export const GitHubInstallationSchema = z.object({
   account_avatar_url: z.string().nullable(),
   created_at: z.string(),
   connected_by: z.string().optional(),
+  missing_permissions: z.array(z.string()).optional().catch(undefined),
+  permissions_url: z.string().optional().catch(undefined),
 }).loose();
 
 export const ListGitHubInstallationsResponseSchema = z.object({
@@ -1362,6 +1364,7 @@ const TimelineEntrySchema = z.object({
   reactions: z.array(ReactionSchema).optional(),
   attachments: z.array(AttachmentSchema).optional(),
   source_task_id: z.string().nullable().optional(),
+  handoff_foldable: z.boolean().optional(),
   actor_source: z.string().nullable().optional(),
   actor_source_label: z.string().nullable().optional(),
   supplements: CommentSupplementReceiptsSchema,
@@ -1609,6 +1612,7 @@ export const CommentSchema = z.object({
   updated_at: z.string(),
   revision: z.number().int().positive().optional(),
   source_task_id: z.string().nullable().optional(),
+  handoff_foldable: z.boolean().optional(),
   actor_source: z.string().nullable().optional(),
   actor_source_label: z.string().nullable().optional(),
   supplements: CommentSupplementReceiptsSchema,
@@ -2559,6 +2563,36 @@ export const WorkspaceRuntimeRateLimitsResponseSchema = z.object({
       return out;
     }),
 }).loose();
+
+const RestartInstanceSchema = z.object({
+  id: z.string().regex(/^[0-9a-f]{32}$/),
+  profile: z.string().regex(/^([a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127})?$/),
+  pid: z.number().int().positive(),
+  active_tasks: z.number().int().nonnegative(),
+}).loose();
+
+export const RuntimeRestartSchema = z.object({
+  instance: RestartInstanceSchema.nullable().catch(null),
+  ambiguous: z.boolean().catch(true),
+  operation: z.object({
+    id: z.string().regex(/^[0-9a-f]{32}$/),
+    status: z.enum([
+      "queued", "restarting", "completed", "preflight_failed",
+      "unavailable", "cancelled", "expired", "unconfirmed",
+    ]).catch("unconfirmed"),
+    source: RestartInstanceSchema,
+    successor: RestartInstanceSchema.optional().catch(undefined),
+    registration: z.object({
+      registered: z.number().int().nonnegative(),
+      failed: z.array(z.string()).default([]),
+      fallback: z.array(z.string()).default([]),
+      incomplete: z.boolean().catch(true),
+    }).optional().catch(undefined),
+    updated_at: z.string().datetime({ offset: true }),
+  }).nullable(),
+}).loose();
+
+export type RuntimeRestart = z.infer<typeof RuntimeRestartSchema>;
 
 export const RuntimeUpdateSchema = z.object({
   id: z.string(),
@@ -5365,7 +5399,7 @@ export const IssueWakeupSchema = z.object({
   filter_agent_name: z.string().nullable().optional(), last_task_status: z.string().nullable().optional(),
   expires_at: z.string().nullish(), expiry_seconds: z.number().nullish(),
   on_timeout: z.enum(["wake", "end"]).nullish().catch(null), timed_out_at: z.string().nullish(),
-  created_by_agent: z.boolean().optional(), created_by_name: z.string().nullish(),
+  created_by_agent: z.boolean().optional(), created_at: z.string().nullish(), created_by_name: z.string().nullish(),
   source_agent_id: z.string().nullish(), source_agent_name: z.string().nullish(),
   // An unknown condition shape from a newer server reads as "no condition".
   condition: WakeupConditionSchema.nullish().catch(null),
@@ -5395,7 +5429,23 @@ export const IssueWakeupSummaryRowSchema = IssueWakeupSchema.pick({
   event_types: true, filter_task_id: true, filter_agent_name: true, interval_seconds: true,
   filter_actor_type: true, filter_actor_id: true, filter_actor_name: true,
   cron_expression: true, timezone: true, next_fire_at: true, expires_at: true, condition: true,
+  created_by_agent: true, created_at: true,
 }).extend({ active_count: z.number().int().positive(), event_count: z.number().int().nonnegative() });
+
+export const IssueWaitingSummaryRowSchema = IssueWakeupSchema.pick({
+  id: true, issue_id: true, agent_name: true, kind: true, mode: true,
+  event_types: true, filter_task_id: true, filter_agent_name: true, interval_seconds: true,
+  filter_actor_type: true, filter_actor_id: true, filter_actor_name: true,
+  cron_expression: true, timezone: true, next_fire_at: true, expires_at: true, condition: true,
+  created_by_agent: true, created_at: true,
+}).extend({
+  // System rules (child_done, blockers_done) have no fixed agent_id.
+  agent_id: z.string().nullish().transform((v) => v ?? ""),
+  waiting_source: z.enum(["self", "child_done", "blockers_done"]).catch("self"),
+  // Latest wait boundary across all overlapping active continuations on the
+  // issue (null = unbounded, undefined = older server).
+  waiting_until: z.string().nullable().optional(),
+});
 
 export const WorkspaceWakeupPageSchema = z.object({
   items: z.array(IssueWakeupSchema.omit({ instruction: true }).extend({

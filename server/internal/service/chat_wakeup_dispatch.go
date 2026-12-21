@@ -181,11 +181,20 @@ func chatWakeupTurnIsSilent(ctx context.Context, qtx *db.Queries, task db.AgentT
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return false, fmt.Errorf("load chat wakeup: %w", err)
 		}
+		// An automatic retry inherits the original check-in until Finish.
+		// Its own check-in always keeps the turn quiet.
+		finished := w.Status == "fired" && w.EndReason.String == "finished"
 		silent = err == nil && w.LastCheckinTaskID.Valid &&
-			(w.LastCheckinTaskID == task.ID || w.LastCheckinTaskID == chatInputOwnerID(task))
+			(w.LastCheckinTaskID == task.ID || (!finished && w.LastCheckinTaskID == chatInputOwnerID(task)))
 	}
 	if !silent {
 		return false, nil
+	}
+	// A wakeup input is written by the platform and never has files bound to
+	// it, so nothing locks it first; this only keeps the cleanup the foreign
+	// key cascade did (MUL-11572), and there are no stored objects to delete.
+	if _, err := qtx.DeleteChatMessageAttachments(ctx, []pgtype.UUID{row.ID}); err != nil {
+		return false, fmt.Errorf("delete silent chat wakeup input attachments: %w", err)
 	}
 	if err := qtx.DeleteChatWakeupInput(ctx, row.ID); err != nil {
 		return false, fmt.Errorf("delete silent chat wakeup input: %w", err)

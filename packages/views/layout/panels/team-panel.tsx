@@ -22,7 +22,7 @@ import { resolvePublicFileUrl } from "@multica/core/workspace/avatar-url";
 import { useActorName } from "@multica/core/workspace/hooks";
 import type { Agent, AgentTask, Squad } from "@multica/core/types";
 import { useNavigation } from "../../navigation";
-import { isFloatingChatRouteSuppressed } from "../../chat/floating-chat-visibility";
+import { canUseFloatingChatSurface } from "../../chat/floating-chat-visibility";
 import { AgentRowActions } from "../../agents/components/agent-row-actions";
 import { shouldOpenRowMenu, useRowMenu } from "../../common/point-menu";
 import { CollectionRowContext } from "../collection-list/row-context";
@@ -162,7 +162,7 @@ function AgentPanelLink({
     chat.setSelectedAgentId(agent.id);
     chat.setSelectedProjectId(null);
     chat.setActiveSession(null);
-    if (chat.floatingChatEnabled && !isFloatingChatRouteSuppressed(pathname, p.chat())) {
+    if (canUseFloatingChatSurface(chat.floatingChatEnabled, pathname, p.chat())) {
       chat.setOpen(true);
     } else {
       push(p.chat());

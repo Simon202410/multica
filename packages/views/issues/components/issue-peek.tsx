@@ -34,11 +34,7 @@ import { useWorkspaceId } from "@multica/core/hooks";
 import { useIssueRouteRef } from "@multica/core/issues/canonical-id";
 import { prefetchIssuePage } from "@multica/core/issues/queries";
 import { useIsGuest } from "@multica/core/permissions";
-import {
-  DOCKED_PEEK_WIDTH,
-  clampDockedPeekWidth,
-  useIssueOpeningStore,
-} from "@multica/core/issues/stores/issue-opening-store";
+import { DOCKED_PEEK_WIDTH, useIssueOpeningStore } from "@multica/core/issues/stores/issue-opening-store";
 import {
   createShortcutChord,
   isEditableShortcutTarget,
@@ -46,6 +42,8 @@ import {
 } from "@multica/core/shortcuts";
 import { isImeComposing } from "@multica/core/utils";
 import { AppLink } from "../../navigation";
+import { ChatPreviewDockContext, hasFullscreenPreview, PreviewBack, usePreviewDock } from "../../editor/preview-dock";
+import { DockDivider, MIN_CONTENT_WIDTH } from "../../layout/dock-divider";
 import { PAGE_GUTTER } from "../../layout/page-header";
 import { WindowTitleBarProvider } from "../../platform/window-title-bar";
 import { ActionShortcutKeycaps, ShortcutKeycaps } from "../../common/shortcut-keycaps";
@@ -90,12 +88,8 @@ function clampPeekWidth(width: number, mode: PeekWidthMode, maxWidth: number): n
   return Math.max(minWidth, Math.min(maxWidth, width));
 }
 
-/** Room the content keeps beside a docked panel. */
-const DOCK_MIN_CONTENT = 360;
-/** Narrower than this, a docked host floats its panel instead. */
-const DOCK_MIN_HOST = DOCKED_PEEK_WIDTH.min + DOCK_MIN_CONTENT;
 /** The docked width as rendered: never more than leaves the content its room. */
-const DOCK_WIDTH = `min(var(--issue-peek-dock-width), calc(100% - ${DOCK_MIN_CONTENT}px))`;
+const DOCK_WIDTH = `min(var(--issue-peek-dock-width), calc(100% - ${MIN_CONTENT_WIDTH}px))`;
 
 type Step = "prevId" | "nextId" | "leftId" | "rightId";
 // Vim keys work wherever focus is not in a text field; the arrows mirror them
@@ -152,24 +146,34 @@ export function IssuePeekHost({
     );
   }, []);
 
+  const dock = usePreviewDock(!!peekId, {
+    observeHost: layout === "dock",
+    renderBack: peekId ? (close) => <BackToPeek issueId={peekId} onBack={close} /> : undefined,
+  });
+  const peekHidden = dock.collapsed || (dock.active && !dock.details);
+  const hiddenRef = useRef(peekHidden);
+  hiddenRef.current = peekHidden;
+  const { hostRef, showDetails } = dock;
   const actions = useMemo<IssuePeekActions>(
     () => ({
       open: (issueId, options) => {
         originRef.current = options?.origin ?? null;
+        showDetails();
         setPeekId(issueId);
       },
       toggle: (issueId, options) => {
         originRef.current = options?.origin ?? null;
-        setPeekId((current) => (current === issueId ? null : issueId));
+        showDetails();
+        const visible = !hiddenRef.current;
+        setPeekId((current) => (visible && current === issueId ? null : issueId));
       },
       close: () => setPeekId(null),
       publishColumns: setColumns,
     }),
-    [],
+    [showDetails],
   );
   const openId = peekId;
   // A dock needs room for both columns; in a narrower host the panel floats.
-  const hostRef = useRef<HTMLDivElement>(null);
   const [hostWidth, setHostWidth] = useState(0);
   useLayoutEffect(() => {
     const host = hostRef.current;
@@ -180,9 +184,9 @@ export function IssuePeekHost({
     const observer = new ResizeObserver(measure);
     observer.observe(host);
     return () => observer.disconnect();
-  }, []);
-  const docked = layout === "dock" && (!hostWidth || hostWidth >= DOCK_MIN_HOST);
-  const hasRoomForSidebar = !hostWidth || hostWidth >= MIN_PEEK_WIDTH_OPEN + (docked ? DOCK_MIN_CONTENT : 16);
+  }, [hostRef]);
+  const docked = layout === "dock" && !dock.narrow;
+  const hasRoomForSidebar = !hostWidth || hostWidth >= MIN_PEEK_WIDTH_OPEN + (docked ? MIN_CONTENT_WIDTH : 16);
   const takeOrigin = useCallback(() => {
     const origin = originRef.current;
     originRef.current = null;
@@ -196,6 +200,7 @@ export function IssuePeekHost({
   // neither the panel nor the issue inside it.
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const dockWidth = Math.max(dragWidth ?? storedWidth, sidebarOpen ? MIN_PEEK_WIDTH_OPEN : 0);
+  const reserved = dock.active && !dock.details ? dock.width : openId ? DOCK_WIDTH : 0;
   const position = useMemo(() => locateInColumns(columns, openId), [columns, openId]);
 
   // Keep the latest columns and last known neighbours for the open issue so
@@ -255,7 +260,7 @@ export function IssuePeekHost({
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       // A focused control keeps its own Space: buttons press, inputs type.
       if (isEditableShortcutTarget(event.target) || isControlTarget(event.target)) return;
-      if (isPortalLayerShortcutTarget(event.target)) return;
+      if (isPortalLayerShortcutTarget(event.target) || hasFullscreenPreview()) return;
       if (useModalStore.getState().modal) return;
       const hovered = hoveredCardRef.current;
       if (!hovered) return;
@@ -296,15 +301,17 @@ export function IssuePeekHost({
               hoveredCardRef.current = null;
             }}
           >
-            {docked ? (
+            {layout === "dock" ? (
               // The content gives up the panel's width, easing along with the
               // panel's entry; it follows the divider without easing.
               <div
                 data-resizing={dragWidth !== null ? "" : undefined}
-                className="flex min-h-0 min-w-0 flex-1 flex-col transition-[margin] duration-200 ease-ui-out motion-reduce:transition-none data-[resizing]:transition-none"
-                style={{ marginRight: openId ? DOCK_WIDTH : 0 }}
+                className="flex min-h-0 min-w-0 flex-1 flex-col group-data-[preview-resizing]/peek:transition-none transition-[margin] duration-200 ease-ui-out motion-reduce:transition-none data-[resizing]:transition-none"
+                style={{ marginRight: docked && !dock.collapsed ? reserved : 0 }}
               >
-                {content}
+                <ChatPreviewDockContext.Provider value={dock}>
+                  {content}
+                </ChatPreviewDockContext.Provider>
               </div>
             ) : (
               content
@@ -319,6 +326,8 @@ export function IssuePeekHost({
                   issueId={openId}
                   onDelete={handleDelete}
                   takeOrigin={takeOrigin}
+                  hidden={peekHidden}
+                  returnFile={dock.details ? dock.filename : null}
                   docked={docked}
                   onDockDrag={setDragWidth}
                   scopeLabel={scopeLabel}
@@ -346,6 +355,8 @@ const IssuePeekPanel = memo(function IssuePeekPanel({
   onDelete,
   takeOrigin,
   docked,
+  hidden,
+  returnFile,
   onDockDrag,
   scopeLabel,
   sidebarOpen,
@@ -359,6 +370,8 @@ const IssuePeekPanel = memo(function IssuePeekPanel({
   takeOrigin: () => IssuePeekOrigin | null;
   /** Docks beside the content (see IssuePeekHost) instead of floating. */
   docked: boolean;
+  hidden: boolean;
+  returnFile: string | null;
   onDockDrag: (width: number | null) => void;
   scopeLabel?: string;
   sidebarOpen: boolean;
@@ -374,6 +387,8 @@ const IssuePeekPanel = memo(function IssuePeekPanel({
   // False while the exit animation plays: the closing panel no longer takes
   // clicks or keys, so the board is usable the moment the peek is dismissed.
   const isPresent = useIsPresent();
+  const actions = useIssuePeekActions()!;
+  const back = returnFile ? <PreviewBack label={returnFile} onBack={actions.close} /> : null;
   const reduceMotion = useReducedMotion();
   const handleDelete = useCallback(() => onDelete(issueId), [onDelete, issueId]);
   const [growing] = useState(() => {
@@ -472,12 +487,11 @@ const IssuePeekPanel = memo(function IssuePeekPanel({
       aria-label={t(($) => $.peek.panel_label)}
       data-issue-peek=""
       style={panelStyle}
+      inert={hidden}
       className={cn(
         "absolute z-30 flex flex-col",
         docked
-          ? // Docked: the full height of the host's right edge, divided from
-            // the content by a rule rather than floating over it.
-            "inset-y-0 right-0 w-(--issue-peek-dock-render-width) border-l border-border bg-background"
+          ? "inset-y-0 right-0 w-(--issue-peek-dock-render-width) border-l border-border bg-background"
           : cn(
               "right-2 top-2 w-[min(var(--issue-peek-width),calc(100%-1rem))] overflow-hidden",
               "rounded-xl bg-background shadow-floating ring-1 ring-floating-border",
@@ -490,6 +504,7 @@ const IssuePeekPanel = memo(function IssuePeekPanel({
         // controls would move the window instead of taking the click.
         "[-webkit-app-region:no-drag]",
         !isPresent && "pointer-events-none",
+        hidden && "invisible",
       )}
       // Slides in from the edge it is anchored to, unless it grows out of
       // where it was asked for (useGrowFromOrigin owns the transform then);
@@ -511,9 +526,9 @@ const IssuePeekPanel = memo(function IssuePeekPanel({
         transition: { duration: UI_MOTION_DURATION.fast, ease: UI_EASE_OUT },
       }}
     >
-      {isPresent && <IssuePeekFollow issueId={issueId} panelRef={panelRef} />}
-      {docked && isPresent && <DockDivider panelRef={panelRef} onDrag={onDockDrag} sidebarOpen={sidebarOpen} />}
-      {!docked && !isMobile && isPresent && (
+      {isPresent && !hidden && <IssuePeekFollow issueId={issueId} panelRef={panelRef} />}
+      {docked && isPresent && <PeekDivider panelRef={panelRef} onDrag={onDockDrag} sidebarOpen={sidebarOpen} />}
+      {!docked && !isMobile && isPresent && !hidden && (
         <button
           type="button"
           aria-label={t(($) => $.peek.resize)}
@@ -536,7 +551,8 @@ const IssuePeekPanel = memo(function IssuePeekPanel({
           fallback={({ error }) => (
             <div className="flex flex-1 min-h-0 flex-col">
               <div className={cn("flex h-12 shrink-0 items-center justify-end gap-1 border-b", PAGE_GUTTER)}>
-                <IssuePeekTrailingActions issueId={issueId} />
+                {back}
+                <IssuePeekTrailingActions issueId={issueId} hasBack={!!back} />
               </div>
               <div className="flex flex-1 min-h-0 items-center justify-center px-4 text-center text-body text-muted-foreground">
                 {error.message}
@@ -551,10 +567,11 @@ const IssuePeekPanel = memo(function IssuePeekPanel({
             defaultSidebarOpen={false}
             layoutId={PEEK_LAYOUT_ID}
             sidebarEnabled={allowSidebar}
-            leadingAction={<IssuePeekNav scopeLabel={scopeLabel} />}
+            leadingAction={<>{back}<IssuePeekNav scopeLabel={back ? undefined : scopeLabel} /></>}
             trailingActions={(controls) => (
               <IssuePeekTrailingActions
                 issueId={issueId}
+                hasBack={!!back}
                 sidebar={controls}
                 onSidebarOpenChange={onSidebarOpenChange}
               />
@@ -566,6 +583,26 @@ const IssuePeekPanel = memo(function IssuePeekPanel({
     </motion.aside>
   );
 });
+
+function PeekDivider({ panelRef, onDrag, sidebarOpen }: {
+  panelRef: RefObject<HTMLElement | null>;
+  onDrag: (width: number | null) => void;
+  sidebarOpen: boolean;
+}) {
+  const { t } = useT("issues");
+  const storedWidth = useIssueOpeningStore((state) => state.dockedPeekWidth);
+  const commit = useIssueOpeningStore((state) => state.setDockedPeekWidth);
+  const minWidth = sidebarOpen ? MIN_PEEK_WIDTH_OPEN : DOCKED_PEEK_WIDTH.min;
+  return (
+    <DockDivider
+      panelRef={panelRef}
+      label={t(($) => $.peek.resize)}
+      width={Math.max(minWidth, storedWidth)}
+      onDrag={(value) => onDrag(value === null ? null : Math.max(minWidth, value))}
+      onCommit={(value) => commit(Math.max(minWidth, value))}
+    />
+  );
+}
 
 /** The panel's keyboard (Esc, J / K / H / L, arrows), neighbour prefetch, and keeping the peeked issue in view. */
 function IssuePeekFollow({
@@ -600,7 +637,7 @@ function IssuePeekFollow({
       if (event.defaultPrevented || event.repeat || isImeComposing(event)) return;
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       if (isEditableShortcutTarget(event.target)) return;
-      if (isPortalLayerShortcutTarget(event.target)) return;
+      if (isPortalLayerShortcutTarget(event.target) || hasFullscreenPreview()) return;
       if (useModalStore.getState().modal) return;
 
       if (event.key === "Escape") {
@@ -733,6 +770,12 @@ function isControlTarget(target: EventTarget | null) {
   );
 }
 
+function BackToPeek({ issueId, onBack }: { issueId: string; onBack: () => void }) {
+  const ref = useIssueRouteRef(useWorkspaceId(), issueId);
+  const { t } = useT("issues");
+  return <PreviewBack label={ref === issueId ? t(($) => $.peek.panel_label) : ref} onBack={onBack} />;
+}
+
 /** Previous / next card in the peeked issue's board column. */
 function IssuePeekNav({ scopeLabel }: { scopeLabel?: string }) {
   const { t } = useT("issues");
@@ -785,10 +828,12 @@ function IssuePeekNav({ scopeLabel }: { scopeLabel?: string }) {
 
 function IssuePeekTrailingActions({
   issueId,
+  hasBack,
   sidebar,
   onSidebarOpenChange,
 }: {
   issueId: string;
+  hasBack: boolean;
   sidebar?: IssueDetailSidebarControls;
   onSidebarOpenChange?: (open: boolean) => void;
 }) {
@@ -844,7 +889,7 @@ function IssuePeekTrailingActions({
         <TooltipContent side="bottom">{t(($) => $.peek.open_full_page)}</TooltipContent>
       </Tooltip>
       {sidebarToggle}
-      <Tooltip>
+      {!hasBack && <Tooltip>
         <TooltipTrigger
           render={
             <Button
@@ -862,7 +907,7 @@ function IssuePeekTrailingActions({
           {t(($) => $.peek.close)}
           <ShortcutKeycaps shortcut={CLOSE_KEY} decorative className="ml-1.5" />
         </TooltipContent>
-      </Tooltip>
+      </Tooltip>}
     </>
   );
 }
@@ -927,71 +972,3 @@ function useGrowFromOrigin(panelRef: RefObject<HTMLElement | null>, origin: Issu
 
 /** The hover card's corner radius, which the growing panel starts from. */
 const ORIGIN_RADIUS = 8;
-
-const DOCK_DIVIDER_STEP = 16;
-
-/**
- * The docked panel's left edge, dragged (or moved with the arrow keys) to set
- * its width. The width follows the pointer without easing and is saved on
- * release; the content always keeps `DOCK_MIN_CONTENT`.
- */
-function DockDivider({
-  panelRef,
-  onDrag,
-  sidebarOpen,
-}: {
-  panelRef: RefObject<HTMLElement | null>;
-  onDrag: (width: number | null) => void;
-  sidebarOpen: boolean;
-}) {
-  const { t } = useT("issues");
-  const minWidth = sidebarOpen ? MIN_PEEK_WIDTH_OPEN : DOCKED_PEEK_WIDTH.min;
-  const width = useIssueOpeningStore((state) => Math.max(minWidth, state.dockedPeekWidth));
-  const setDockedPeekWidth = useIssueOpeningStore((state) => state.setDockedPeekWidth);
-  const fit = (next: number) => {
-    const host = panelRef.current?.parentElement?.getBoundingClientRect().width ?? 0;
-    return clampDockedPeekWidth(Math.max(minWidth, host > 0 ? Math.min(next, host - DOCK_MIN_CONTENT) : next));
-  };
-
-  return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label={t(($) => $.peek.resize)}
-      aria-valuenow={width}
-      tabIndex={0}
-      className="group/divider absolute inset-y-0 -left-1.5 z-10 w-3 cursor-col-resize touch-none outline-none"
-      onPointerDown={(event) => {
-        if (event.button !== 0) return;
-        event.preventDefault();
-        const handle = event.currentTarget;
-        handle.setPointerCapture(event.pointerId);
-        const startX = event.clientX;
-        const startWidth = width;
-        let latest = startWidth;
-        const onMove = (move: PointerEvent) => {
-          latest = fit(startWidth + startX - move.clientX);
-          onDrag(latest);
-        };
-        const onUp = () => {
-          handle.removeEventListener("pointermove", onMove);
-          handle.removeEventListener("pointerup", onUp);
-          handle.removeEventListener("pointercancel", onUp);
-          setDockedPeekWidth(latest);
-          onDrag(null);
-        };
-        handle.addEventListener("pointermove", onMove);
-        handle.addEventListener("pointerup", onUp);
-        handle.addEventListener("pointercancel", onUp);
-      }}
-      onKeyDown={(event) => {
-        const step = event.key === "ArrowLeft" ? DOCK_DIVIDER_STEP : event.key === "ArrowRight" ? -DOCK_DIVIDER_STEP : 0;
-        if (!step) return;
-        event.preventDefault();
-        setDockedPeekWidth(fit(width + step));
-      }}
-    >
-      <span className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-transparent transition-colors group-hover/divider:bg-brand/50 group-focus-visible/divider:bg-brand group-active/divider:bg-brand" />
-    </div>
-  );
-}

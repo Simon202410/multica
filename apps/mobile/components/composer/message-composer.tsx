@@ -15,6 +15,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  ActionSheetIOS,
   Alert,
   Keyboard,
   Pressable,
@@ -31,7 +32,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { api, MAX_FILE_SIZE } from "@/data/api";
 import { useMentionDraftStore } from "@/data/stores/mention-draft-store";
 import { useColorScheme } from "@/lib/use-color-scheme";
-import { composerActions } from "@/lib/composer-actions";
+import { composerActions, type RunningReplyMode } from "@/lib/composer-actions";
 import { stripMarkdown } from "@/lib/strip-markdown";
 import { THEME } from "@/lib/theme";
 import { continuousCorners } from "@/lib/radius";
@@ -103,9 +104,20 @@ interface Props {
    *  slot whenever there is content to send; Stop stays reachable for an
    *  empty composer or an upload in flight (same slot rule as web chat). */
   allowSubmitWhileSending?: boolean;
-  /** Secondary submit shown beside Send while `isSending` with content.
-   *  Chat uses it for "queue for the next turn". */
-  queueAction?: { accessibilityLabel: string };
+  /** Server-confirmed steering capability for the running turn. */
+  canSteerWhileSending?: boolean;
+  /** User preference for default send behavior while running. */
+  defaultReplyMode?: RunningReplyMode;
+  /** Long-pressing Send while `isSending` with content offers this one
+   *  message in the other running-reply mode (queue or steer). */
+  queueAction?: {
+    queueAccessibilityLabel: string;
+    steerAccessibilityLabel: string;
+    /** Action-sheet labels for the long-press alternative. */
+    queueLabel: string;
+    steerLabel: string;
+    cancelLabel: string;
+  };
 
   /** Hard-disable. Used when chat has no usable agent. The pill shows
    *  `disabledReason` instead of `pillLabel`, and the pill is
@@ -166,6 +178,8 @@ export function MessageComposer({
   isSending = false,
   renderStop,
   allowSubmitWhileSending = false,
+  canSteerWhileSending,
+  defaultReplyMode = "steer",
   queueAction,
   disabled = false,
   disabledReason,
@@ -230,9 +244,11 @@ export function MessageComposer({
     return () => cancelAnimationFrame(frame);
   }, [expanded, triggerSeen, disabled]);
 
-  const { canSend, showStop, showQueue } = composerActions({
+  const { canSend, showStop, offersAlternate, primaryQueues, alternateQueues } = composerActions({
     isSending,
     allowSubmitWhileSending,
+    canSteerWhileSending,
+    defaultReplyMode,
     hasStop: !!renderStop,
     hasQueueAction: !!queueAction,
     hasContent: text.trim().length > 0 || mentions.length > 0,
@@ -311,6 +327,26 @@ export function MessageComposer({
     clearMentions,
     onSubmit,
   ]);
+
+  // Send's long-press: this one message in the other mode. A native action
+  // sheet rather than a second button, so the composer looks the same as
+  // when idle and the default mode stays one tap away.
+  const showAlternate = useCallback(() => {
+    if (!offersAlternate || !queueAction || !canSend) return;
+    Haptics.selectionAsync().catch(() => {});
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        options: [
+          alternateQueues ? queueAction.queueLabel : queueAction.steerLabel,
+          queueAction.cancelLabel,
+        ],
+        cancelButtonIndex: 1,
+      },
+      (index) => {
+        if (index === 0) void handleSubmit(alternateQueues);
+      },
+    );
+  }, [offersAlternate, queueAction, canSend, alternateQueues, handleSubmit]);
 
   /** Streams a picked asset to /api/upload-file, updating the matching
    *  thumbnail's status as it goes. Pulled out so retry can call it
@@ -643,34 +679,40 @@ export function MessageComposer({
             className="size-10 rounded-full bg-secondary/70"
           />
           <View className="flex-1" />
-          {showQueue && queueAction ? (
-            <IconButton
-              name="time-outline"
-              iconSize={20}
-              onPress={() => void handleSubmit(true)}
-              disabled={!canSend}
-              // No trailing slop: Send's 12pt slop already reaches into the
-              // gap, and an overlap would let a Queue tap land on Send.
-              hitSlop={{ top: 12, bottom: 12, left: 8, right: 0 }}
-              className="mr-1 size-10 rounded-full bg-secondary/70"
-              accessibilityLabel={queueAction.accessibilityLabel}
-              accessibilityState={{ disabled: !canSend }}
-            />
-          ) : null}
           {showStop && renderStop ? (
             renderStop()
           ) : (
             <IconButton
-              name="arrow-up"
-              iconSize={18}
+              name={primaryQueues ? "time-outline" : "arrow-up"}
+              iconSize={primaryQueues ? 19 : 18}
               color={theme.primaryForeground}
               variant="default"
-              onPress={() => void handleSubmit(false)}
+              onPress={() => void handleSubmit(primaryQueues)}
+              onLongPress={offersAlternate ? showAlternate : undefined}
               disabled={!canSend}
               hitSlop={12}
               className="size-11 rounded-full"
-              accessibilityLabel={t("composer.send")}
+              accessibilityLabel={
+                primaryQueues && queueAction
+                  ? queueAction.queueAccessibilityLabel
+                  : isSending && allowSubmitWhileSending && queueAction
+                    ? queueAction.steerAccessibilityLabel
+                    : t("composer.send")
+              }
               accessibilityState={{ disabled: !canSend }}
+              accessibilityActions={
+                offersAlternate && queueAction
+                  ? [{
+                      name: "longpress",
+                      label: alternateQueues
+                        ? queueAction.queueLabel
+                        : queueAction.steerLabel,
+                    }]
+                  : undefined
+              }
+              onAccessibilityAction={(event) => {
+                if (event.nativeEvent.actionName === "longpress") showAlternate();
+              }}
             />
           )}
         </View>
