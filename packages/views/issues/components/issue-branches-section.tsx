@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MERGED_BRANCH_LOOKUP_MAX, mergedPullRequestBranchesOptions } from "@multica/core/github";
-import { projectResourcesOptions, projectResourceBranchIssuesOptions } from "@multica/core/projects";
+import { projectResourcesOptions, projectResourceBranchIssuesOptions, useUpdateProjectResource } from "@multica/core/projects";
 import { useLocalDaemonStatus } from "../../platform/use-local-daemon-status";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { issueTasksOptions } from "@multica/core/issues/queries";
-import type { AgentTask, MergedPullRequestBranch } from "@multica/core/types";
+import type { AgentTask, LocalDirectoryResourceRef, MergedPullRequestBranch } from "@multica/core/types";
 import { useT } from "../../i18n";
 import { canInspectLocalBranches, listLocalBranches } from "../../platform/local-branches";
 import { LocalBranchRow, type LocalBranchRowBranch } from "../../common/local-branch-row";
@@ -19,7 +19,9 @@ import {
 import { useActorName } from "@multica/core/workspace/hooks";
 import { GitBranch, RefreshCw, Upload } from "@multica/ui/icons";
 import { IconButton } from "@multica/ui/components/common/icon-button";
+import { Switch } from "@multica/ui/components/ui/switch";
 import { cn } from "@multica/ui/lib/utils";
+import { toast } from "sonner";
 import { IssueSidebarCollapsible, IssueSidebarSectionHeader } from "./issue-sidebar-section";
 
 /** One branch this issue's runs left in a folder, waiting to be merged. */
@@ -102,10 +104,26 @@ export function IssueBranchesSection({
   const { daemonId } = useLocalDaemonStatus();
   const resources = useQuery({ ...projectResourcesOptions(wsId, projectId ?? ""), enabled: !!projectId && rows.length > 0 && canInspectLocalBranches() });
   const folder = resources.data?.find((resource) => resource.resource_type === "local_directory" && "daemon_id" in resource.resource_ref && resource.resource_ref.daemon_id === daemonId);
-  const folderPath =
-    folder && "local_path" in folder.resource_ref && typeof folder.resource_ref.local_path === "string"
-      ? folder.resource_ref.local_path
+  const folderRef = folder?.resource_type === "local_directory"
+    ? folder.resource_ref as LocalDirectoryResourceRef
+    : undefined;
+  const folderPath = folderRef && typeof folderRef.local_path === "string"
+      ? folderRef.local_path
       : undefined;
+  const updateResource = useUpdateProjectResource(wsId, projectId ?? "");
+  const worktreeAutoMerge = folderRef?.execution_mode === "worktree";
+  const autoMergeEnabled = worktreeAutoMerge && folderRef.auto_merge !== false;
+  const setAutoMerge = async (checked: boolean) => {
+    if (!folder || !folderRef || !worktreeAutoMerge) return;
+    try {
+      await updateResource.mutateAsync({
+        resourceId: folder.id,
+        data: { resource_ref: { ...folderRef, auto_merge: checked } },
+      });
+    } catch {
+      toast.error(t(($) => $.detail.git_auto_merge_update_failed));
+    }
+  };
   const localBranches = useQuery({
     queryKey: ["local-branches", folderPath],
     queryFn: () => listLocalBranches(folderPath!),
@@ -189,19 +207,32 @@ export function IssueBranchesSection({
           </div>
         )}
         actions={
-          <IconButton
-            label={t(($) => $.detail.branches_refresh)}
-            size="icon-xs"
-            className="text-muted-foreground"
-            disabled={refreshing}
-            aria-busy={refreshing || undefined}
-            onClick={() => void refresh()}
-          >
-            <RefreshCw
-              aria-hidden="true"
-              className={cn(refreshing && "animate-spin motion-reduce:animate-none")}
-            />
-          </IconButton>
+          <>
+            {worktreeAutoMerge && (
+              <label className="inline-flex shrink-0 items-center gap-1.5 text-micro text-muted-foreground">
+                <span>{t(($) => $.detail.git_auto_merge)}</span>
+                <Switch
+                  size="sm"
+                  checked={autoMergeEnabled}
+                  disabled={updateResource.isPending}
+                  onCheckedChange={(checked) => void setAutoMerge(checked)}
+                />
+              </label>
+            )}
+            <IconButton
+              label={t(($) => $.detail.branches_refresh)}
+              size="icon-xs"
+              className="text-muted-foreground"
+              disabled={refreshing}
+              aria-busy={refreshing || undefined}
+              onClick={() => void refresh()}
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={cn(refreshing && "animate-spin motion-reduce:animate-none")}
+              />
+            </IconButton>
+          </>
         }
       />
       <IssueSidebarCollapsible open={open}>

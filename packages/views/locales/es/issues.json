@@ -507,6 +507,8 @@
     "section_branches": "Ramas",
     "section_git_management": "Gestión de Git",
     "git_management_status": "Estado de Git",
+    "git_auto_merge": "Fusión automática",
+    "git_auto_merge_update_failed": "No se pudo actualizar la fusión automática.",
     "git_pending_count": "{{count}} pendientes",
     "git_unpushed": "Sin enviar",
     "git_pushed": "Enviado",

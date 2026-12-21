@@ -132,8 +132,8 @@ const (
 	localDirectoryModeInPlace = "in_place"
 	// localDirectoryModeWorktree runs each task in its own git worktree of
 	// the user's repo, created inside the daemon's env root. Tasks on the
-	// same directory run concurrently and automatically merge successful work,
-	// retaining the task branch when delivery needs attention.
+	// same directory run concurrently and can automatically merge successful
+	// work, retaining the task branch when delivery needs attention.
 	// Only valid when the directory is a git working tree — the daemon
 	// verifies that at task time, since the server can't see the filesystem.
 	localDirectoryModeWorktree = "worktree"
@@ -154,6 +154,7 @@ type localDirectoryRef struct {
 	DaemonID      string `json:"daemon_id"`
 	Label         string `json:"label,omitempty"`
 	ExecutionMode string `json:"execution_mode,omitempty"`
+	AutoMerge     *bool  `json:"auto_merge,omitempty"`
 }
 
 // requireWorktreeCapableDaemon rejects saving a local_directory ref that asks

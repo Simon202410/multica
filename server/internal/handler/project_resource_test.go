@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -1380,6 +1381,33 @@ func TestValidateLocalDirectoryRefExecutionMode(t *testing.T) {
 			}
 			if _, err := validateLocalDirectoryRef(raw); err == nil {
 				t.Errorf("execution_mode %q was accepted, want a validation error", mode)
+			}
+		})
+	}
+}
+
+func TestValidateLocalDirectoryRefPreservesAutoMerge(t *testing.T) {
+	for _, want := range []bool{false, true} {
+		t.Run(strconv.FormatBool(want), func(t *testing.T) {
+			raw, err := json.Marshal(map[string]any{
+				"local_path":     "/Users/foo/work",
+				"daemon_id":      "d1",
+				"execution_mode": "worktree",
+				"auto_merge":     want,
+			})
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+			out, err := validateLocalDirectoryRef(raw)
+			if err != nil {
+				t.Fatalf("validateLocalDirectoryRef: %v", err)
+			}
+			var got localDirectoryRef
+			if err := json.Unmarshal(out, &got); err != nil {
+				t.Fatalf("unmarshal normalized ref: %v", err)
+			}
+			if got.AutoMerge == nil || *got.AutoMerge != want {
+				t.Fatalf("AutoMerge = %v, want %v", got.AutoMerge, want)
 			}
 		})
 	}

@@ -9857,7 +9857,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 			}
 			prepParams.LocalWorktree = &execenv.LocalWorktreeParams{
 				LocalPath: localAssignment.AbsPath,
-				AutoMerge: localAssignment.UsesWorktree(),
+				AutoMerge: localAssignment.AutoMergeEnabled(),
 				TaskTitle: deriveTaskThreadName(task),
 			}
 			// Take the per-path mutex for the snapshot alone, then hand it
@@ -10013,7 +10013,8 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	//
 	// Worktree-mode local_directory runs enter this block. Their disposable
 	// worktree is finalized first, then the successful branch is auto-merged
-	// into the local target. In-place runs use their durable local path directly.
+	// into the local target when that resource setting is enabled. In-place runs
+	// use their durable local path directly.
 	if env.LocalWorktree != nil {
 		defer func() {
 			if taskResult.WorkDir == "" {

@@ -531,6 +531,8 @@
     "section_branches": "分支",
     "section_git_management": "Git 管理",
     "git_management_status": "Git 管理状态",
+    "git_auto_merge": "自动合并",
+    "git_auto_merge_update_failed": "更新自动合并设置失败。",
     "git_pending_count": "待合入 {{count}}",
     "git_unpushed": "未推送",
     "git_pushed": "已推送",

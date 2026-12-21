@@ -539,6 +539,8 @@
     "section_branches": "Branches",
     "section_git_management": "Git management",
     "git_management_status": "Git management status",
+    "git_auto_merge": "Auto-merge",
+    "git_auto_merge_update_failed": "Could not update auto-merge.",
     "git_pending_count": "{{count}} pending",
     "git_unpushed": "Not pushed",
     "git_pushed": "Pushed",

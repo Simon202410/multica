@@ -551,6 +551,8 @@
     "section_branches": "Ветки",
     "section_git_management": "Управление Git",
     "git_management_status": "Состояние Git",
+    "git_auto_merge": "Автослияние",
+    "git_auto_merge_update_failed": "Не удалось обновить автослияние.",
     "git_pending_count": "Ожидают: {{count}}",
     "git_unpushed": "Не отправлено",
     "git_pushed": "Отправлено",

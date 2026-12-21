@@ -531,6 +531,8 @@
     "section_branches": "ブランチ",
     "section_git_management": "Git 管理",
     "git_management_status": "Git 管理の状態",
+    "git_auto_merge": "自動マージ",
+    "git_auto_merge_update_failed": "自動マージを更新できませんでした。",
     "git_pending_count": "保留 {{count}} 件",
     "git_unpushed": "未プッシュ",
     "git_pushed": "プッシュ済み",

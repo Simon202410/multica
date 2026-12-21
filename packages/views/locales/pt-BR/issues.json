@@ -539,6 +539,8 @@
     "section_branches": "Branches",
     "section_git_management": "Gerenciamento do Git",
     "git_management_status": "Status do Git",
+    "git_auto_merge": "Merge automático",
+    "git_auto_merge_update_failed": "Não foi possível atualizar o merge automático.",
     "git_pending_count": "{{count}} pendentes",
     "git_unpushed": "Não enviado",
     "git_pushed": "Enviado",

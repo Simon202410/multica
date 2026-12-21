@@ -1125,6 +1125,24 @@ func TestUsesWorktreeDefaultsToExclusive(t *testing.T) {
 	}
 }
 
+func TestAutoMergeEnabledDefaultsOnForWorktreeOnly(t *testing.T) {
+	t.Parallel()
+
+	worktree := &localDirectoryAssignment{Ref: localDirectoryRef{ExecutionMode: localDirectoryModeWorktree}}
+	if !worktree.AutoMergeEnabled() {
+		t.Fatal("worktree auto merge default = false, want true")
+	}
+	disabled := false
+	worktree.Ref.AutoMerge = &disabled
+	if worktree.AutoMergeEnabled() {
+		t.Fatal("worktree auto merge with auto_merge=false = true, want false")
+	}
+	inPlace := &localDirectoryAssignment{Ref: localDirectoryRef{ExecutionMode: localDirectoryModeInPlace}}
+	if inPlace.AutoMergeEnabled() {
+		t.Fatal("in_place auto merge = true, want false")
+	}
+}
+
 // An unknown execution_mode means the resource was written by a newer server
 // than this daemon. Running in_place anyway would edit the very directory the
 // user asked to be isolated from, so the task must fail instead.

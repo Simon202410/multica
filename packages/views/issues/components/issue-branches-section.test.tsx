@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
 import { useModalStore } from "@multica/core/modals";
 import { renderWithI18n } from "../../test/i18n";
 import en from "../../locales/en/issues.json";
@@ -11,6 +12,8 @@ const state = vi.hoisted(() => ({
   tasks: [] as unknown[],
   branches: { ok: true, branches: [] as unknown[] } as unknown,
   mergedBranches: {} as Record<string, unknown>,
+  resources: [] as unknown[],
+  daemonId: "daemon-1",
   inspectable: true,
   mergeBranch: vi.fn(),
   copyText: vi.fn(),
@@ -18,6 +21,7 @@ const state = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
   createComment: vi.fn(),
+  updateResource: vi.fn(),
   invalidateQueries: vi.fn(),
 }));
 
@@ -31,6 +35,8 @@ vi.mock("@tanstack/react-query", () => ({
           ? state.branches
           : key === "github"
             ? state.mergedBranches
+            : key === "folders"
+              ? state.resources
             : undefined;
     // Apply `select` like the real hook, or a row would receive the raw answer
     // its caller expects to have shaped.
@@ -43,6 +49,10 @@ vi.mock("@tanstack/react-query", () => ({
 vi.mock("@multica/core/projects", () => ({
   projectResourcesOptions: () => ({ queryKey: ["folders"] }),
   projectResourceBranchIssuesOptions: () => ({ queryKey: ["branch-issues"] }),
+  useUpdateProjectResource: () => ({ mutateAsync: state.updateResource, isPending: false }),
+}));
+vi.mock("../../platform/use-local-daemon-status", () => ({
+  useLocalDaemonStatus: () => ({ daemonId: state.daemonId, deviceName: "Test Mac", running: true }),
 }));
 vi.mock("@multica/core/issues/queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@multica/core/issues/queries")>()),
@@ -91,6 +101,8 @@ beforeEach(() => {
   state.tasks = [];
   state.branches = { ok: true, branches: [] };
   state.mergedBranches = {};
+  state.resources = [];
+  state.daemonId = "daemon-1";
   state.inspectable = true;
   state.mergeBranch.mockReset().mockResolvedValue({ ok: true, reason: "merged" });
   state.copyText.mockReset().mockResolvedValue(true);
@@ -98,7 +110,12 @@ beforeEach(() => {
   state.toastSuccess.mockReset();
   state.toastInfo.mockReset();
   state.createComment.mockReset().mockResolvedValue({});
+  state.updateResource.mockReset().mockResolvedValue({});
   state.invalidateQueries.mockReset().mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  cleanup();
 });
 
 describe("deliveredBranches", () => {
@@ -127,6 +144,59 @@ describe("deliveredBranches", () => {
 });
 
 describe("IssueBranchesSection", () => {
+  function renderWithLocalResource(executionMode: "worktree" | "in_place", autoMerge?: boolean) {
+    state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
+    state.resources = [{
+      id: "resource-1",
+      resource_type: "local_directory",
+      resource_ref: {
+        local_path: "/work/site",
+        daemon_id: "daemon-1",
+        execution_mode: executionMode,
+        ...(autoMerge === undefined ? {} : { auto_merge: autoMerge }),
+      },
+    }];
+    return renderWithI18n(<IssueBranchesSection issueId="issue-1" projectId="project-1" />);
+  }
+
+  it("shows worktree auto merge enabled by default", () => {
+    renderWithLocalResource("worktree");
+
+    expect(screen.getByRole("switch", { name: detail.git_auto_merge }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("saves false when worktree auto merge is turned off", async () => {
+    renderWithLocalResource("worktree");
+
+    fireEvent.click(screen.getByRole("switch", { name: detail.git_auto_merge }));
+
+    await waitFor(() =>
+      expect(state.updateResource).toHaveBeenCalledWith({
+        resourceId: "resource-1",
+        data: {
+          resource_ref: expect.objectContaining({
+            local_path: "/work/site",
+            daemon_id: "daemon-1",
+            execution_mode: "worktree",
+            auto_merge: false,
+          }),
+        },
+      }),
+    );
+  });
+
+  it("renders a disabled worktree auto merge setting unchecked", () => {
+    renderWithLocalResource("worktree", false);
+
+    expect(screen.getByRole("switch", { name: detail.git_auto_merge }).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("does not show auto merge for in-place resources", () => {
+    renderWithLocalResource("in_place");
+
+    expect(screen.queryByRole("switch", { name: detail.git_auto_merge })).toBeNull();
+  });
+
   // Names come with the runs, so every client shows the row; on this computer the
   // state comes from the folder itself.
   it("shows the delivered branch with its state on the computer holding it", () => {

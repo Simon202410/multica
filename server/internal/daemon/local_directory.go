@@ -21,8 +21,8 @@ const localDirectoryResourceType = "local_directory"
 // Execution modes for local_directory resources. Mirrors the server-side
 // constants in handler/project_resource.go — keep in sync. An absent or empty
 // value means in_place. In-place runs execute directly in the user's folder.
-// Worktree mode isolates the run in a task branch and auto-merges a successful
-// result back into the local branch.
+// Worktree mode isolates the run in a task branch and can auto-merge a
+// successful result back into the local branch.
 const (
 	localDirectoryModeInPlace  = "in_place"
 	localDirectoryModeWorktree = "worktree"
@@ -36,6 +36,7 @@ type localDirectoryRef struct {
 	DaemonID      string `json:"daemon_id"`
 	Label         string `json:"label,omitempty"`
 	ExecutionMode string `json:"execution_mode,omitempty"`
+	AutoMerge     *bool  `json:"auto_merge,omitempty"`
 }
 
 // localDirectoryAssignment is the resolved view of a task's local_directory
@@ -58,9 +59,19 @@ func (a *localDirectoryAssignment) UsesTaskBranch() bool {
 }
 
 // UsesWorktree identifies the explicit isolated execution mode. Its successful
-// task branch is automatically merged into the local branch after delivery.
+// task branch may be automatically merged into the local branch after delivery.
 func (a *localDirectoryAssignment) UsesWorktree() bool {
 	return a != nil && strings.TrimSpace(a.Ref.ExecutionMode) == localDirectoryModeWorktree
+}
+
+// AutoMergeEnabled defaults to true for worktree resources created before the
+// setting existed. In-place resources never auto-merge because they do not
+// create a task branch.
+func (a *localDirectoryAssignment) AutoMergeEnabled() bool {
+	if a == nil || !a.UsesWorktree() {
+		return false
+	}
+	return a.Ref.AutoMerge == nil || *a.Ref.AutoMerge
 }
 
 // DisplayName is the human-facing name for this directory, safe to render in

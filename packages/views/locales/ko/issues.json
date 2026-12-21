@@ -531,6 +531,8 @@
     "section_branches": "브랜치",
     "section_git_management": "Git 관리",
     "git_management_status": "Git 관리 상태",
+    "git_auto_merge": "자동 병합",
+    "git_auto_merge_update_failed": "자동 병합을 업데이트하지 못했습니다.",
     "git_pending_count": "대기 {{count}}개",
     "git_unpushed": "푸시되지 않음",
     "git_pushed": "푸시됨",
