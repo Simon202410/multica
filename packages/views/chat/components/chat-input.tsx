@@ -1188,6 +1188,7 @@ export function ChatInput({
           <StorageLimitNotice
             refusal={storageRefusal}
             onDismiss={dismissStorageRefusal}
+            onRetry={(file) => editorRef.current?.uploadFile(file)}
             className="mx-2 mb-1"
           />
         )}

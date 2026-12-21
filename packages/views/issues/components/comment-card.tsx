@@ -1204,7 +1204,12 @@ function CommentRow({
             />
           </div>
           {edit.storageRefusal && (
-            <StorageLimitNotice refusal={edit.storageRefusal} onDismiss={edit.dismissStorageRefusal} className="mt-2" />
+            <StorageLimitNotice
+              refusal={edit.storageRefusal}
+              onDismiss={edit.dismissStorageRefusal}
+              onRetry={(file) => edit.editorRef.current?.uploadFile(file)}
+              className="mt-2"
+            />
           )}
           {edit.revisionConflict ? (
             <CommentRevisionConflict
@@ -2063,7 +2068,12 @@ function CommentCardImpl({
                   />
                 </div>
                 {edit.storageRefusal && (
-                  <StorageLimitNotice refusal={edit.storageRefusal} onDismiss={edit.dismissStorageRefusal} className="mt-2" />
+                  <StorageLimitNotice
+              refusal={edit.storageRefusal}
+              onDismiss={edit.dismissStorageRefusal}
+              onRetry={(file) => edit.editorRef.current?.uploadFile(file)}
+              className="mt-2"
+            />
                 )}
                 {edit.revisionConflict ? (
                   <CommentRevisionConflict
