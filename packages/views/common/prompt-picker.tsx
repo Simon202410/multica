@@ -26,9 +26,11 @@ import {
 export function PromptPicker({
   disabled,
   onSelect,
+  align = "start",
 }: {
   disabled: boolean;
   onSelect: (content: string) => void;
+  align?: "start" | "center" | "end";
 }) {
   const { t } = useT("chat");
   const prompts = useChatPrompts();
@@ -97,7 +99,7 @@ export function PromptPicker({
       </PopoverTrigger>
       <PopoverContent
         side="top"
-        align="start"
+        align={align}
         sideOffset={8}
         className="w-[min(23rem,calc(100vw-2rem))] p-3"
       >

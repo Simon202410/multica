@@ -441,7 +441,7 @@ function ReplyInput({
           className="-my-1"
           voice={voice}
           onAttach={(file) => lazy.uploadOrQueue([file])}
-          prompt={<PromptPicker disabled={submitting || gate.uploading || targetMissing} onSelect={insertPrompt} />}
+          prompt={<PromptPicker align="end" disabled={submitting || gate.uploading || targetMissing} onSelect={insertPrompt} />}
         />}
         </div>
         <VoiceHud voice={voice} />
@@ -467,7 +467,7 @@ function ReplyInput({
             onActionChange={setAction}
           />}
           tools={<>
-            <PromptPicker disabled={submitting || gate.uploading || targetMissing} onSelect={insertPrompt} />
+            <PromptPicker align="end" disabled={submitting || gate.uploading || targetMissing} onSelect={insertPrompt} />
             <ComposerTools voice={voice} onAttach={(file) => lazy.uploadOrQueue([file])} />
           </>}
           send={routing.restartTaskIds.length > 0 ? (

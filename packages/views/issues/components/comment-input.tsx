@@ -442,7 +442,7 @@ function CommentInput({
           onActionChange={setAction}
         />}
         tools={<>
-          <PromptPicker disabled={submitting || gate.uploading} onSelect={insertPrompt} />
+          <PromptPicker align="end" disabled={submitting || gate.uploading} onSelect={insertPrompt} />
           {!guest && <ComposerTools voice={voice} onAttach={(file) => lazy.uploadOrQueue([file])} />}
         </>}
         send={routing.restartTaskIds.length > 0 ? (
