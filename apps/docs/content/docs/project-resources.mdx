@@ -84,7 +84,7 @@ The directory must be an absolute path, must already exist, and must be readable
 Each project can link at most one local directory per daemon. Different computers on a team can each link their own directory for the same project.
 
 <Callout type="warning">
-In `in_place` mode, tasks edit the linked directory directly and run one at a time. No task branch or worktree is created. In `worktree` mode, each run gets an isolated branch and worktree; successful runs merge into the current local branch automatically, while conflicts keep the task branch for review.
+In `in_place` mode, tasks edit the linked directory directly and run one at a time. No task branch or worktree is created. In `worktree` mode, each run gets an isolated branch and worktree. Automatic merge is enabled by default and can be turned off in the issue's **Git management** panel. When it is off, the task branch remains available for manual review and merge; conflicts always keep the task branch.
 </Callout>
 
 <span id="how-tasks-share-the-directory" />
@@ -109,7 +109,7 @@ A plain non-git directory can only use this mode: worktree mode covers git repos
 </Tab>
 <Tab value="worktree (Parallel)" id="worktree">
 
-Each run gets its own [git worktree](https://git-scm.com/docs/git-worktree) of your repo, created inside the runtime's own workspace directory. Worktree runs execute concurrently and never write to your working copy. After a successful run, Multica merges its branch into the current local branch automatically. If the repository is busy or the merge has conflicts, the task branch is kept for review and resolution.
+Each run gets its own [git worktree](https://git-scm.com/docs/git-worktree) of your repo, created inside the runtime's own workspace directory. Worktree runs execute concurrently and never write to your working copy. Automatic merge is enabled by default and can be turned off in the issue's **Git management** panel. When it is enabled, a successful run merges its branch into the current local branch. When it is disabled, or if the repository is busy or the merge has conflicts, the task branch is kept for review and resolution.
 
 The directory must be a git repository with at least one commit; if it is not, runs fail with an explicit error rather than quietly falling back to serial execution.
 
@@ -127,7 +127,7 @@ If that state cannot be reproduced faithfully, including when there is more untr
 </Accordion>
 <Accordion title="The result is a branch in your repo" id="result-is-a-branch">
 
-There is one branch per conversation rather than one per run: `agent/<agent>/<issue>` for issue assignment runs, `agent/<agent>/<issue>-<thread>` for each comment thread on an issue, `agent/<agent>/chat-<session>` for chats, and `agent/<agent>/doc-<doc>` for doc discussions. The run's **Run details** panel shows the branch name (and lets you copy it); you can also find it with `git branch`. Review it with `git log` / `git diff`, and merge or cherry-pick it yourself. Multica never merges it for you.
+There is one branch per conversation rather than one per run: `agent/<agent>/<issue>` for issue assignment runs, `agent/<agent>/<issue>-<thread>` for each comment thread on an issue, `agent/<agent>/chat-<session>` for chats, and `agent/<agent>/doc-<doc>` for doc discussions. The run's **Run details** panel shows the branch name (and lets you copy it); you can also find it with `git branch`. If automatic merge is disabled or held, review it with `git log` / `git diff`, then merge or cherry-pick it yourself.
 
 `<agent>` comes from the agent's name: lowercased, with everything other than a–z and 0–9 turned into `-`, up to 30 characters. A name with no Latin letters or digits becomes `agent`. So Ops helper working on OPS-21 gets `agent/ops-helper/ops-21`, while an agent named 运营助手 gets `agent/agent/ops-21`. `<issue>` is the issue identifier in lowercase.
 

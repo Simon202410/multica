@@ -19,7 +19,6 @@ import {
 import { useActorName } from "@multica/core/workspace/hooks";
 import { GitBranch, RefreshCw, Upload } from "@multica/ui/icons";
 import { IconButton } from "@multica/ui/components/common/icon-button";
-import { Switch } from "@multica/ui/components/ui/switch";
 import { cn } from "@multica/ui/lib/utils";
 import { toast } from "sonner";
 import { IssueSidebarCollapsible, IssueSidebarSectionHeader } from "./issue-sidebar-section";
@@ -112,15 +111,22 @@ export function IssueBranchesSection({
       : undefined;
   const updateResource = useUpdateProjectResource(wsId, projectId ?? "");
   const worktreeAutoMerge = folderRef?.execution_mode === "worktree";
-  const autoMergeEnabled = worktreeAutoMerge && folderRef.auto_merge !== false;
+  const persistedAutoMergeEnabled = worktreeAutoMerge && folderRef.auto_merge !== false;
+  const [autoMergeOverride, setAutoMergeOverride] = useState<boolean | null>(null);
+  useEffect(() => {
+    setAutoMergeOverride(null);
+  }, [folder?.id, folderRef?.auto_merge, folderRef?.execution_mode]);
+  const autoMergeEnabled = autoMergeOverride ?? persistedAutoMergeEnabled;
   const setAutoMerge = async (checked: boolean) => {
     if (!folder || !folderRef || !worktreeAutoMerge) return;
+    setAutoMergeOverride(checked);
     try {
       await updateResource.mutateAsync({
         resourceId: folder.id,
         data: { resource_ref: { ...folderRef, auto_merge: checked } },
       });
     } catch {
+      setAutoMergeOverride(autoMergeEnabled);
       toast.error(t(($) => $.detail.git_auto_merge_update_failed));
     }
   };
@@ -209,15 +215,26 @@ export function IssueBranchesSection({
         actions={
           <>
             {worktreeAutoMerge && (
-              <label className="inline-flex shrink-0 items-center gap-1.5 text-micro text-muted-foreground">
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={autoMergeEnabled}
+                aria-label={t(($) => $.detail.git_auto_merge)}
+                disabled={updateResource.isPending}
+                onClick={() => void setAutoMerge(!autoMergeEnabled)}
+                className="group inline-flex shrink-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-micro text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "relative flex size-3.5 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors",
+                    autoMergeEnabled ? "border-foreground" : "border-input",
+                  )}
+                >
+                  {autoMergeEnabled && <span className="size-1.5 rounded-full bg-foreground" />}
+                </span>
                 <span>{t(($) => $.detail.git_auto_merge)}</span>
-                <Switch
-                  size="sm"
-                  checked={autoMergeEnabled}
-                  disabled={updateResource.isPending}
-                  onCheckedChange={(checked) => void setAutoMerge(checked)}
-                />
-              </label>
+              </button>
             )}
             <IconButton
               label={t(($) => $.detail.branches_refresh)}

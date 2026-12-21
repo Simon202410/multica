@@ -84,7 +84,7 @@ import { LocalDirModeDemo } from "@/components/demos/local-dir-mode-demo";
 每個專案在同一臺守護程序上最多關聯一個本地目錄。團隊中的不同電腦可以分別為同一個專案關聯各自的目錄。
 
 <Callout type="warning">
-在 `in_place` 模式下，任務直接修改關聯目錄，並按順序逐一執行，不會建立任務分支或 worktree。`worktree` 模式會為每次執行建立獨立分支和 worktree，成功後自動合併到目前本地分支；發生衝突時保留任務分支供處理。
+在 `in_place` 模式下，任務直接修改關聯目錄，並按順序逐一執行，不會建立任務分支或 worktree。`worktree` 模式會為每次執行建立獨立分支和 worktree。自動合併預設開啟，可在問題右側欄的 **Git 管理**中關閉。開啟時，成功執行會合併到目前本地分支；關閉或發生衝突時保留任務分支供查看和處理。
 </Callout>
 
 <span id="task-如何共享這個目錄" />
@@ -110,7 +110,7 @@ import { LocalDirModeDemo } from "@/components/demos/local-dir-mode-demo";
 </Tab>
 <Tab value="worktree（並行執行）" id="worktree">
 
-每次執行都會拿到倉庫的獨立 [git worktree](https://git-scm.com/docs/git-worktree)，建在執行時自己的工作區目錄裡。worktree 執行可以並行，不會寫入你的工作副本。執行成功後，Multica 會自動將分支合併到目前本地分支。如果倉庫正忙或合併發生衝突，會保留任務分支供查看和處理。
+每次執行都會拿到倉庫的獨立 [git worktree](https://git-scm.com/docs/git-worktree)，建在執行時自己的工作區目錄裡。worktree 執行可以並行，不會寫入你的工作副本。自動合併預設開啟，可在問題右側欄的 **Git 管理**中關閉。開啟時，執行成功後 Multica 會將分支合併到目前本地分支；關閉、倉庫正忙或合併發生衝突時，會保留任務分支供查看和處理。
 
 這個目錄必須是至少有一次提交的 git 倉庫；不滿足時執行會明確報錯，不會悄悄退回序列。
 

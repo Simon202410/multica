@@ -84,7 +84,7 @@ Le répertoire doit être un chemin absolu, doit déjà exister et doit être ac
 Chaque projet peut rattacher au plus un répertoire local par daemon. Les différents ordinateurs d'une équipe peuvent chacun rattacher leur propre répertoire pour le même projet.
 
 <Callout type="warning">
-En mode `in_place`, les tâches modifient directement le répertoire lié et s’exécutent l’une après l’autre. Aucune branche ni aucun worktree de tâche n’est créé. En mode `worktree`, chaque exécution reçoit une branche et un worktree isolés ; les réussites sont fusionnées automatiquement dans la branche locale actuelle et les conflits conservent la branche de la tâche pour révision.
+En mode `in_place`, les tâches modifient directement le répertoire lié et s’exécutent l’une après l’autre. Aucune branche ni aucun worktree de tâche n’est créé. En mode `worktree`, chaque exécution reçoit une branche et un worktree isolés. La fusion automatique est activée par défaut et peut être désactivée dans le panneau **Gestion Git** de l’issue. Lorsqu’elle est activée, les réussites sont fusionnées dans la branche locale actuelle ; lorsqu’elle est désactivée ou qu’un conflit survient, la branche de la tâche est conservée pour révision.
 </Callout>
 
 <span id="how-tasks-share-the-directory" />
@@ -109,7 +109,7 @@ Un simple répertoire non git ne peut utiliser que ce mode : le mode worktree es
 </Tab>
 <Tab value="worktree (Parallèle)" id="worktree">
 
-Chaque exécution obtient son propre [worktree git](https://git-scm.com/docs/git-worktree) de votre dépôt, créé dans le répertoire de travail propre au runtime. Les exécutions en mode worktree tournent en parallèle et n’écrivent jamais dans votre copie de travail. Après une réussite, Multica fusionne automatiquement sa branche dans la branche locale actuelle. Si le dépôt est occupé ou si la fusion rencontre des conflits, la branche de la tâche est conservée pour révision et résolution.
+Chaque exécution obtient son propre [worktree git](https://git-scm.com/docs/git-worktree) de votre dépôt, créé dans le répertoire de travail propre au runtime. Les exécutions en mode worktree tournent en parallèle et n’écrivent jamais dans votre copie de travail. La fusion automatique est activée par défaut et peut être désactivée dans le panneau **Gestion Git** de l’issue. Lorsqu’elle est activée, une exécution réussie fusionne sa branche dans la branche locale actuelle. Lorsqu’elle est désactivée, que le dépôt est occupé ou que la fusion rencontre des conflits, la branche de la tâche est conservée pour révision et résolution.
 
 Le répertoire doit être un dépôt git contenant au moins un commit ; sinon, les exécutions échouent avec une erreur explicite au lieu de revenir silencieusement à une exécution en série.
 

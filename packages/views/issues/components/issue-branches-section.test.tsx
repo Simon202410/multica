@@ -162,13 +162,14 @@ describe("IssueBranchesSection", () => {
   it("shows worktree auto merge enabled by default", () => {
     renderWithLocalResource("worktree");
 
-    expect(screen.getByRole("switch", { name: detail.git_auto_merge }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("checkbox", { name: detail.git_auto_merge }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("saves false when worktree auto merge is turned off", async () => {
     renderWithLocalResource("worktree");
 
-    fireEvent.click(screen.getByRole("switch", { name: detail.git_auto_merge }));
+    fireEvent.click(screen.getByRole("checkbox", { name: detail.git_auto_merge }));
+    expect(screen.getByRole("checkbox", { name: detail.git_auto_merge })).toHaveAttribute("aria-checked", "false");
 
     await waitFor(() =>
       expect(state.updateResource).toHaveBeenCalledWith({
@@ -188,13 +189,13 @@ describe("IssueBranchesSection", () => {
   it("renders a disabled worktree auto merge setting unchecked", () => {
     renderWithLocalResource("worktree", false);
 
-    expect(screen.getByRole("switch", { name: detail.git_auto_merge }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("checkbox", { name: detail.git_auto_merge }).getAttribute("aria-checked")).toBe("false");
   });
 
   it("does not show auto merge for in-place resources", () => {
     renderWithLocalResource("in_place");
 
-    expect(screen.queryByRole("switch", { name: detail.git_auto_merge })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: detail.git_auto_merge })).toBeNull();
   });
 
   // Names come with the runs, so every client shows the row; on this computer the

@@ -3154,10 +3154,11 @@ func (s *TaskService) RetryChatTask(
 			return fmt.Errorf("check active manual chat retry: %w", err)
 		}
 
-		queued, err := qtx.HasPendingChatTurnForSession(ctx, session.ID)
-		if err != nil {
+		position, err := qtx.GetChatSendPosition(ctx, session.ID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("check chat queue position: %w", err)
 		}
+		queued := position.ID.Valid
 		forceFresh := fresh || ResumeUnsafeFailure(src.FailureReason.String, src.Error.String)
 		child, err := qtx.CreateManualChatRetryTask(ctx, db.CreateManualChatRetryTaskParams{
 			ForceFreshSession:    forceFresh,

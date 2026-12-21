@@ -84,7 +84,7 @@ import { LocalDirModeDemo } from "@/components/demos/local-dir-mode-demo";
 每个项目在同一台守护进程上最多关联一个本地目录。团队中的不同电脑可以分别为同一个项目关联各自的目录。
 
 <Callout type="warning">
-在 `in_place` 模式下，任务直接修改关联目录，并按顺序逐个执行，不创建任务分支或 worktree。`worktree` 模式会为每次运行创建独立分支和 worktree，成功后自动合并到当前本地分支；发生冲突时保留任务分支供处理。
+在 `in_place` 模式下，任务直接修改关联目录，并按顺序逐个执行，不创建任务分支或 worktree。`worktree` 模式会为每次运行创建独立分支和 worktree。自动合并默认开启，可在问题右侧栏的 **Git 管理**中关闭。开启时，成功运行会合并到当前本地分支；关闭或发生冲突时保留任务分支供查看和处理。
 </Callout>
 
 <span id="task-如何共享这个目录" />
@@ -110,7 +110,7 @@ import { LocalDirModeDemo } from "@/components/demos/local-dir-mode-demo";
 </Tab>
 <Tab value="worktree（并行运行）" id="worktree">
 
-每次运行都会拿到仓库的独立 [git worktree](https://git-scm.com/docs/git-worktree)，建在运行时自己的工作区目录中。worktree 运行可以并行执行，不会写入你的工作副本。运行成功后，Multica 会自动将分支合并到当前本地分支。如果仓库正忙或合并发生冲突，会保留任务分支供查看和处理。
+每次运行都会拿到仓库的独立 [git worktree](https://git-scm.com/docs/git-worktree)，建在运行时自己的工作区目录中。worktree 运行可以并行执行，不会写入你的工作副本。自动合并默认开启，可在问题右侧栏的 **Git 管理**中关闭。开启时，运行成功后 Multica 会将分支合并到当前本地分支；关闭、仓库正忙或合并发生冲突时，会保留任务分支供查看和处理。
 
 这个目录必须是至少有一次提交的 git 仓库；不满足时运行会明确报错，不会悄悄退回串行。
 

@@ -1413,6 +1413,19 @@ func TestValidateLocalDirectoryRefPreservesAutoMerge(t *testing.T) {
 	}
 }
 
+func TestLocalDirectoryExecutionTargetDiffersIgnoresAutoMerge(t *testing.T) {
+	base := json.RawMessage(`{"local_path":"/repo","daemon_id":"d1","execution_mode":"worktree","auto_merge":true}`)
+	if localDirectoryExecutionTargetDiffers(base, json.RawMessage(`{"local_path":"/repo","daemon_id":"d1","execution_mode":"worktree","auto_merge":false}`)) {
+		t.Fatal("auto_merge-only change should not count as an execution target change")
+	}
+	if !localDirectoryExecutionTargetDiffers(base, json.RawMessage(`{"local_path":"/other","daemon_id":"d1","execution_mode":"worktree","auto_merge":true}`)) {
+		t.Fatal("local_path change should count as an execution target change")
+	}
+	if !localDirectoryExecutionTargetDiffers(base, json.RawMessage(`{"local_path":"/repo","daemon_id":"d1","execution_mode":"in_place","auto_merge":true}`)) {
+		t.Fatal("execution_mode change should count as an execution target change")
+	}
+}
+
 // latestDaemonCLIVersion feeds the worktree-mode save gate: an old daemon
 // json-skips execution_mode and would run tasks in place, so the gate has to
 // read the version of the binary actually running on the machine — the

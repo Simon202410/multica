@@ -371,6 +371,31 @@ func localDirectoryRefDiffersOnlyByLabel(a, b json.RawMessage) bool {
 	return reflect.DeepEqual(left, right)
 }
 
+// localDirectoryExecutionTargetDiffers reports whether an update changes the
+// path, daemon, or execution mode. auto_merge is intentionally excluded: it is
+// a delivery preference and does not change where a task runs, so toggling it
+// must remain available when the daemon is temporarily offline.
+func localDirectoryExecutionTargetDiffers(a, b json.RawMessage) bool {
+	decode := func(raw json.RawMessage) (localDirectoryRef, bool) {
+		var ref localDirectoryRef
+		if err := json.Unmarshal(raw, &ref); err != nil {
+			return localDirectoryRef{}, false
+		}
+		ref.LocalPath = strings.TrimSpace(ref.LocalPath)
+		ref.DaemonID = strings.TrimSpace(ref.DaemonID)
+		ref.ExecutionMode = strings.TrimSpace(ref.ExecutionMode)
+		return ref, true
+	}
+	left, leftOK := decode(a)
+	right, rightOK := decode(b)
+	if !leftOK || !rightOK {
+		return true
+	}
+	return left.LocalPath != right.LocalPath ||
+		left.DaemonID != right.DaemonID ||
+		left.ExecutionMode != right.ExecutionMode
+}
+
 // withLocalDirectoryRefLabel returns ref with only its "label" key set (or
 // removed, when label is NULL) and every other key preserved.
 //
@@ -780,12 +805,12 @@ func (h *Handler) UpdateProjectResource(w http.ResponseWriter, r *http.Request) 
 		existing.ResourceType == "local_directory" &&
 		localDirectoryRefDiffersOnlyByLabel(nextRef, existing.ResourceRef)
 
-	// Gate only when the caller is actually changing what would run: a label or
-	// position update — including an old client's rename, which carries the ref
-	// along — must not start failing because the daemon's registration drifted
-	// after the mode was legitimately saved. The row already says worktree; the
-	// claim gate is what stops it from running somewhere that cannot.
-	if refProvided && !refRenameOnly {
+	// Gate only when the caller is changing the execution target. A label,
+	// position, or auto_merge update must not start failing because the daemon's
+	// registration drifted after the mode was legitimately saved. The claim gate
+	// is what stops a changed path, daemon, or worktree mode from running where
+	// it is unsupported.
+	if refProvided && !refRenameOnly && localDirectoryExecutionTargetDiffers(existing.ResourceRef, nextRef) {
 		if !requireWorktreeCapableDaemon(w, r, qtx, project.WorkspaceID, existing.ResourceType, nextRef) {
 			return
 		}

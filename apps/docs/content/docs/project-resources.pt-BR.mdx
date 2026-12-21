@@ -84,7 +84,7 @@ O diretório precisa ser um caminho absoluto, já existir e ter permissão de le
 Cada projeto pode vincular no máximo um diretório local por daemon. Computadores diferentes de uma equipe podem vincular cada um seu próprio diretório ao mesmo projeto.
 
 <Callout type="warning">
-No modo `in_place`, as tarefas modificam diretamente o diretório vinculado e são executadas uma por vez. Nenhuma branch ou worktree de tarefa é criado. No modo `worktree`, cada execução recebe uma branch e um worktree isolados; execuções bem-sucedidas fazem merge automaticamente na branch local atual, enquanto conflitos mantêm a branch da tarefa para revisão.
+No modo `in_place`, as tarefas modificam diretamente o diretório vinculado e são executadas uma por vez. Nenhuma branch ou worktree de tarefa é criado. No modo `worktree`, cada execução recebe uma branch e um worktree isolados. O merge automático fica ativado por padrão e pode ser desativado no painel **Gerenciamento do Git** da issue. Quando ativado, execuções bem-sucedidas fazem merge na branch local atual; quando desativado ou quando há conflitos, a branch da tarefa fica disponível para revisão.
 </Callout>
 
 <span id="how-tasks-share-the-directory" />
@@ -109,7 +109,7 @@ Um diretório comum sem git só pode usar este modo: o modo worktree atende repo
 </Tab>
 <Tab value="worktree (Paralelo)" id="worktree">
 
-Cada execução recebe seu próprio [git worktree](https://git-scm.com/docs/git-worktree) do repositório, criado dentro do diretório de trabalho do próprio runtime. Execuções em modo worktree rodam em paralelo e nunca escrevem na sua cópia de trabalho. Depois de uma execução bem-sucedida, o Multica faz merge da branch na branch local atual. Se o repositório estiver ocupado ou houver conflitos, a branch da tarefa é mantida para revisão e resolução.
+Cada execução recebe seu próprio [git worktree](https://git-scm.com/docs/git-worktree) do repositório, criado dentro do diretório de trabalho do próprio runtime. Execuções em modo worktree rodam em paralelo e nunca escrevem na sua cópia de trabalho. O merge automático fica ativado por padrão e pode ser desativado no painel **Gerenciamento do Git** da issue. Quando ativado, uma execução bem-sucedida faz merge da branch na branch local atual. Quando desativado, se o repositório estiver ocupado ou houver conflitos, a branch da tarefa é mantida para revisão e resolução.
 
 O diretório precisa ser um repositório git com pelo menos um commit; se não for, as execuções falham com um erro explícito em vez de recuarem silenciosamente para execução serial.
 
@@ -127,7 +127,7 @@ Se esse estado não puder ser reproduzido com fidelidade — inclusive quando ho
 </Accordion>
 <Accordion title="O resultado é uma branch no seu repositório" id="result-is-a-branch">
 
-Há uma branch por conversa, e não uma por execução: `agent/<agent>/<issue>` para execuções de atribuição da tarefa, `agent/<agent>/<issue>-<thread>` para cada tópico de comentários na tarefa, `agent/<agent>/chat-<session>` para chats e `agent/<agent>/doc-<doc>` para discussões de documento. O painel **Detalhes da execução** mostra o nome da branch (e permite copiá-lo); você também pode encontrá-la com `git branch`. Revise com `git log` / `git diff` e faça merge ou cherry-pick por conta própria. O Multica nunca faz merge automaticamente.
+Há uma branch por conversa, e não uma por execução: `agent/<agent>/<issue>` para execuções de atribuição da tarefa, `agent/<agent>/<issue>-<thread>` para cada tópico de comentários na tarefa, `agent/<agent>/chat-<session>` para chats e `agent/<agent>/doc-<doc>` para discussões de documento. O painel **Detalhes da execução** mostra o nome da branch (e permite copiá-lo); você também pode encontrá-la com `git branch`. Se o merge automático estiver desativado ou suspenso, revise com `git log` / `git diff` e faça merge ou cherry-pick por conta própria.
 
 `<agent>` vem do nome do agente: em minúsculas, com qualquer caractere fora de a–z e 0–9 substituído por `-`, até 30 caracteres. Um nome sem letras latinas nem dígitos vira `agent`. Assim, Ops helper trabalhando em OPS-21 gera `agent/ops-helper/ops-21`, enquanto um agente chamado 运营助手 gera `agent/agent/ops-21`. `<issue>` é o identificador da tarefa em minúsculas.
 
