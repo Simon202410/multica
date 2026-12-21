@@ -93,7 +93,7 @@ export function ComposerIdleTools({
 
 /** A click on the toolbar's empty space must not take focus out of the box and fold it. */
 function keepFocus(event: MouseEvent<HTMLElement>) {
-  if (!(event.target as HTMLElement).closest("button, a, input, [role='button']")) event.preventDefault();
+  if (!(event.target as HTMLElement).closest("button, a, input, textarea, [role='button']")) event.preventDefault();
 }
 
 /**

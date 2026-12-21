@@ -1,10 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Bookmark, Check, Pin, PinOff, Pencil, Plus, Trash2 } from "@multica/ui/icons";
+import { ArrowLeft, Bookmark, Check, FileText, MoreHorizontal, Pin, PinOff, Plus, Trash2 } from "@multica/ui/icons";
 import { IconButton } from "@multica/ui/components/common/icon-button";
 import { Textarea } from "@multica/ui/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@multica/ui/components/ui/popover";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@multica/ui/components/ui/dropdown-menu";
 import { cn } from "@multica/ui/lib/utils";
 import { isImeComposing } from "@multica/core/utils";
 import { useT } from "../i18n";
@@ -98,9 +104,21 @@ export function PromptPicker({
         {editingId !== null ? (
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-title-sm font-semibold">
-                {editingId ? t(($) => $.input.prompt_edit) : t(($) => $.input.prompt_new)}
-              </h3>
+              <div className="flex min-w-0 items-center gap-1.5">
+                {editingId && (
+                  <IconButton
+                    type="button"
+                    size="icon-xs"
+                    label={t(($) => $.input.prompt_back)}
+                    onClick={cancelEdit}
+                  >
+                    <ArrowLeft />
+                  </IconButton>
+                )}
+                <h3 className="truncate text-title-sm font-semibold">
+                  {editingId ? t(($) => $.input.prompt_detail) : t(($) => $.input.prompt_new)}
+                </h3>
+              </div>
               <button type="button" onClick={cancelEdit} className="text-caption text-muted-foreground hover:text-foreground">
                 {t(($) => $.input.prompt_cancel)}
               </button>
@@ -201,37 +219,54 @@ export function PromptPicker({
                   {prompts.length === 0 ? t(($) => $.input.prompt_empty) : t(($) => $.input.prompt_no_match)}
                 </p>
               ) : visible.map((prompt) => (
-                <div key={prompt.id} className="group flex min-w-0 items-start gap-1 rounded-md px-1 py-1 hover:bg-surface-hover">
+                <div
+                  key={prompt.id}
+                  className="group relative min-w-0 rounded-lg border border-surface-border bg-surface-raised p-3 pr-10 transition-colors hover:border-ring/60 hover:bg-surface-hover"
+                >
                   <button
                     type="button"
                     onClick={() => { onSelect(prompt.content); setOpen(false); }}
-                    className="min-w-0 flex-1 rounded-sm px-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="block min-w-0 w-full rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <div className="flex min-w-0 items-start gap-1 text-body font-medium">
                       {prompt.pinned && <Pin aria-hidden className="mt-0.5 size-3 shrink-0 text-brand" />}
                       <span className="line-clamp-2 whitespace-pre-wrap">{prompt.content}</span>
                     </div>
                     {prompt.tags.length > 0 && (
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {prompt.tags.map((tag) => <span key={tag} className="rounded-md bg-surface-raised px-1.5 py-0.5 text-micro text-muted-foreground ring-1 ring-surface-border">{tag}</span>)}
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {prompt.tags.map((tag) => <span key={tag} className="rounded-md bg-surface px-1.5 py-0.5 text-micro text-muted-foreground ring-1 ring-surface-border">{tag}</span>)}
                       </div>
                     )}
                   </button>
-                  <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                    <IconButton
-                      type="button"
-                      size="icon-xs"
-                      label={prompt.pinned ? t(($) => $.input.prompt_unpin) : t(($) => $.input.prompt_pin)}
-                      onClick={() => toggleChatPromptPinned(prompt.id)}
-                    >
-                      {prompt.pinned ? <PinOff /> : <Pin />}
-                    </IconButton>
-                    <IconButton type="button" size="icon-xs" label={t(($) => $.input.prompt_edit)} onClick={() => beginEdit(prompt)}>
-                      <Pencil />
-                    </IconButton>
-                    <IconButton type="button" size="icon-xs" label={t(($) => $.input.prompt_delete)} onClick={() => deleteChatPrompt(prompt.id)}>
-                      <Trash2 />
-                    </IconButton>
+                  <div className="absolute right-2 top-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <IconButton
+                            type="button"
+                            size="icon-xs"
+                            label={t(($) => $.input.prompt_more)}
+                            className="text-muted-foreground"
+                          />
+                        }
+                      >
+                        <MoreHorizontal />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-auto min-w-36">
+                        <DropdownMenuItem onClick={() => toggleChatPromptPinned(prompt.id)}>
+                          {prompt.pinned ? <PinOff /> : <Pin />}
+                          {prompt.pinned ? t(($) => $.input.prompt_unpin) : t(($) => $.input.prompt_pin)}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => beginEdit(prompt)}>
+                          <FileText />
+                          {t(($) => $.input.prompt_detail)}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem variant="destructive" onClick={() => deleteChatPrompt(prompt.id)}>
+                          <Trash2 />
+                          {t(($) => $.input.prompt_delete)}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 </div>
               ))}
