@@ -40,6 +40,7 @@ import {
   PanelLink,
   PanelList,
   PanelSection,
+  PanelStickyCollapse,
   PANEL_ROW_CLASS,
   isPathWithin,
   panelRowStateClass,
@@ -79,17 +80,19 @@ function AgentStatusSection({
     >
       <PanelList id={listId}>{displayed.map(renderAgent)}</PanelList>
       {agents.length > AGENT_PREVIEW_LIMIT && (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-controls={listId}
-          className={cn(PANEL_ROW_CLASS, panelRowStateClass(false), "pl-[2.375rem] text-caption")}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded
-            ? t(($) => $.panels.team.show_fewer_agents)
-            : t(($) => $.panels.team.show_more_agents, { count: agents.length - AGENT_PREVIEW_LIMIT })}
-        </button>
+        <PanelStickyCollapse active={expanded}>
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={listId}
+            className={cn(PANEL_ROW_CLASS, panelRowStateClass(false), "pl-[2.375rem] text-caption")}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded
+              ? t(($) => $.panels.team.show_fewer_agents)
+              : t(($) => $.panels.team.show_more_agents, { count: agents.length - AGENT_PREVIEW_LIMIT })}
+          </button>
+        </PanelStickyCollapse>
       )}
     </PanelSection>
   );

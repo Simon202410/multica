@@ -179,11 +179,14 @@ export function ProjectResourcesSection({
   projectId,
   onShowBranches,
   readOnly = false,
+  defaultOpen = true,
 }: {
   projectId: string;
   onShowBranches?: () => void;
   /** Lists the resources without adding, editing or removing (a guest's view). */
   readOnly?: boolean;
+  /** Initial expanded state for the collapsible section header. */
+  defaultOpen?: boolean;
 }) {
   const { t } = useT("projects");
   const wsId = useWorkspaceId();
@@ -242,6 +245,7 @@ export function ProjectResourcesSection({
   return (
     <ObjectSection
       collapsible
+      defaultOpen={defaultOpen}
       title={t(($) => $.resources.section_header)}
       count={resources.length > 0 ? resources.length : undefined}
       action={

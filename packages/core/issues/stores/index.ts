@@ -62,6 +62,7 @@ export {
 export {
   useIssueViewStore,
   createIssueViewStore,
+  createScopedIssueViewStore,
   viewStoreSlice,
   viewStorePersistOptions,
   useClearFiltersOnWorkspaceChange,
