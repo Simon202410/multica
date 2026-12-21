@@ -57,10 +57,10 @@
     "prompt_add": "新增提示詞",
     "prompt_new": "新增提示詞",
     "prompt_edit": "編輯提示詞",
-    "prompt_title_placeholder": "標題（可選）",
     "prompt_content": "提示詞內容",
     "prompt_content_placeholder": "提示詞內容",
-    "prompt_tags_placeholder": "標籤（可選，以逗號分隔）",
+    "prompt_add_tag": "新增標籤",
+    "prompt_tag_input_placeholder": "標籤名稱",
     "prompt_tags": "標籤",
     "prompt_all_tags": "全部",
     "prompt_save": "儲存",
@@ -69,7 +69,6 @@
     "prompt_no_match": "沒有符合的提示詞",
     "prompt_pin": "置頂提示詞",
     "prompt_unpin": "取消置頂",
-    "prompt_edit_action": "編輯提示詞",
     "prompt_delete": "刪除提示詞"
   },
   "queue": {

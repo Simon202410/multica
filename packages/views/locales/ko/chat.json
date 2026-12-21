@@ -57,10 +57,10 @@
     "prompt_add": "프롬프트 추가",
     "prompt_new": "새 프롬프트",
     "prompt_edit": "프롬프트 편집",
-    "prompt_title_placeholder": "제목 (선택 사항)",
     "prompt_content": "프롬프트 내용",
     "prompt_content_placeholder": "프롬프트 내용",
-    "prompt_tags_placeholder": "태그 (선택 사항, 쉼표로 구분)",
+    "prompt_add_tag": "태그 추가",
+    "prompt_tag_input_placeholder": "태그 이름",
     "prompt_tags": "태그",
     "prompt_all_tags": "전체",
     "prompt_save": "저장",
@@ -69,7 +69,6 @@
     "prompt_no_match": "일치하는 프롬프트가 없습니다",
     "prompt_pin": "프롬프트 고정",
     "prompt_unpin": "고정 해제",
-    "prompt_edit_action": "프롬프트 편집",
     "prompt_delete": "프롬프트 삭제"
   },
   "queue": {

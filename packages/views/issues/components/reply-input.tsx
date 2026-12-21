@@ -42,6 +42,7 @@ import { useCommentUploads } from "./use-comment-uploads";
 import { useIsGuest } from "@multica/core/permissions";
 import { useCurrentWorkspace } from "@multica/core/paths";
 import { useQuickActionMenu } from "../hooks/use-quick-action-menu";
+import { PromptPicker } from "../../common/prompt-picker";
 
 // Types
 
@@ -342,6 +343,15 @@ function ReplyInput({
     composerRef.current = element;
     voiceRootRef(element);
   }, [voiceRootRef]);
+  const insertPrompt = useCallback((prompt: string) => {
+    if (submitting || gate.uploading || targetMissing) return;
+    lazy.activate();
+    if (draftKey) setDraft(draftKey, prompt);
+    setContent(prompt);
+    setIsEmpty(false);
+    editorRef.current?.adoptContent(prompt);
+    editorRef.current?.focus("end");
+  }, [draftKey, gate.uploading, lazy, setDraft, submitting, targetMissing]);
 
   return (<>
     {annotationComposer?.render({
@@ -427,7 +437,12 @@ function ReplyInput({
             <p className="text-muted-foreground">{placeholderText}</p>
           </div>
         )}
-        {!expanded && <ComposerIdleTools className="-my-1" voice={voice} onAttach={(file) => lazy.uploadOrQueue([file])} />}
+        {!expanded && <ComposerIdleTools
+          className="-my-1"
+          voice={voice}
+          onAttach={(file) => lazy.uploadOrQueue([file])}
+          prompt={<PromptPicker disabled={submitting || gate.uploading || targetMissing} onSelect={insertPrompt} />}
+        />}
         </div>
         <VoiceHud voice={voice} />
         <VoiceSetupDialog voice={voice} />
@@ -446,7 +461,10 @@ function ReplyInput({
             draftContent={composedContent}
             onActionChange={setAction}
           />}
-          tools={<ComposerTools voice={voice} onAttach={(file) => lazy.uploadOrQueue([file])} />}
+          tools={<>
+            <PromptPicker disabled={submitting || gate.uploading || targetMissing} onSelect={insertPrompt} />
+            <ComposerTools voice={voice} onAttach={(file) => lazy.uploadOrQueue([file])} />
+          </>}
           send={routing.restartTaskIds.length > 0 ? (
             <Button
               size="sm"

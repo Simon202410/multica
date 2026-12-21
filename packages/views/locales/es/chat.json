@@ -59,10 +59,10 @@
     "prompt_add": "Añadir prompt",
     "prompt_new": "Nuevo prompt",
     "prompt_edit": "Editar prompt",
-    "prompt_title_placeholder": "Título (opcional)",
     "prompt_content": "Texto del prompt",
     "prompt_content_placeholder": "Texto del prompt",
-    "prompt_tags_placeholder": "Etiquetas (opcionales, separadas por comas)",
+    "prompt_add_tag": "Añadir etiqueta",
+    "prompt_tag_input_placeholder": "Nombre de etiqueta",
     "prompt_tags": "Etiquetas",
     "prompt_all_tags": "Todos",
     "prompt_save": "Guardar",
@@ -71,7 +71,6 @@
     "prompt_no_match": "Ningún prompt coincide",
     "prompt_pin": "Fijar prompt",
     "prompt_unpin": "Desfijar prompt",
-    "prompt_edit_action": "Editar prompt",
     "prompt_delete": "Eliminar prompt"
   },
   "queue": {

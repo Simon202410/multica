@@ -57,10 +57,10 @@
     "prompt_add": "プロンプトを追加",
     "prompt_new": "新しいプロンプト",
     "prompt_edit": "プロンプトを編集",
-    "prompt_title_placeholder": "タイトル（任意）",
     "prompt_content": "プロンプトの内容",
     "prompt_content_placeholder": "プロンプトの内容",
-    "prompt_tags_placeholder": "タグ（任意、カンマ区切り）",
+    "prompt_add_tag": "タグを追加",
+    "prompt_tag_input_placeholder": "タグ名",
     "prompt_tags": "タグ",
     "prompt_all_tags": "すべて",
     "prompt_save": "保存",
@@ -69,7 +69,6 @@
     "prompt_no_match": "一致するプロンプトがありません",
     "prompt_pin": "プロンプトをピン留め",
     "prompt_unpin": "ピン留めを解除",
-    "prompt_edit_action": "プロンプトを編集",
     "prompt_delete": "プロンプトを削除"
   },
   "queue": {

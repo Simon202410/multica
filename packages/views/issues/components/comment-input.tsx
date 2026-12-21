@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useEffect, useMemo } from "react";
+import { useRef, useState, useEffect, useMemo, useCallback } from "react";
 import { cn } from "@multica/ui/lib/utils";
 import { Info } from "@multica/ui/icons";
 import { useCurrentWorkspace } from "@multica/core/paths";
@@ -39,6 +39,7 @@ import { useCommentUploads } from "./use-comment-uploads";
 import { useQuickActionMenu } from "../hooks/use-quick-action-menu";
 import { useStickyComposer } from "../hooks/use-sticky-composer";
 import { registerComposerFocus } from "./composer-focus";
+import { PromptPicker } from "../../common/prompt-picker";
 
 interface CommentInputProps {
   issueId: string;
@@ -311,6 +312,15 @@ function CommentInput({
   });
   const { focused, focusProps } = useComposerFocus();
   const showsTriggerChips = recipients.length > 0 || triggerPreview.blocked.length > 0 || triggerPreview.hasAllMembersMention;
+  const insertPrompt = useCallback((prompt: string) => {
+    if (submitting || gate.uploading) return;
+    lazy.activate();
+    setDraft(draftKey, prompt);
+    setContent(prompt);
+    setIsEmpty(false);
+    editorRef.current?.adoptContent(prompt);
+    editorRef.current?.focus("end");
+  }, [draftKey, gate.uploading, lazy, setDraft, submitting]);
 
   return (<>
     {annotationComposer?.render({
@@ -426,7 +436,10 @@ function CommentInput({
           draftContent={composedContent}
           onActionChange={setAction}
         />}
-        tools={guest ? null : <ComposerTools voice={voice} onAttach={(file) => lazy.uploadOrQueue([file])} />}
+        tools={<>
+          <PromptPicker disabled={submitting || gate.uploading} onSelect={insertPrompt} />
+          {!guest && <ComposerTools voice={voice} onAttach={(file) => lazy.uploadOrQueue([file])} />}
+        </>}
         send={routing.restartTaskIds.length > 0 ? (
           <Button
             size="sm"

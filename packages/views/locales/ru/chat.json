@@ -63,10 +63,10 @@
     "prompt_add": "Добавить промпт",
     "prompt_new": "Новый промпт",
     "prompt_edit": "Изменить промпт",
-    "prompt_title_placeholder": "Заголовок (необязательно)",
     "prompt_content": "Текст промпта",
     "prompt_content_placeholder": "Текст промпта",
-    "prompt_tags_placeholder": "Теги (необязательно, через запятую)",
+    "prompt_add_tag": "Добавить тег",
+    "prompt_tag_input_placeholder": "Название тега",
     "prompt_tags": "Теги",
     "prompt_all_tags": "Все",
     "prompt_save": "Сохранить",
@@ -75,7 +75,6 @@
     "prompt_no_match": "Нет совпадений",
     "prompt_pin": "Закрепить промпт",
     "prompt_unpin": "Открепить промпт",
-    "prompt_edit_action": "Изменить промпт",
     "prompt_delete": "Удалить промпт"
   },
   "queue": {
