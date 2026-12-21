@@ -38,9 +38,10 @@ interface LocalDirectoryModeOptionsProps {
  *
  * Deliberately does NOT surface the raw `in_place` / `worktree` identifiers as
  * the primary label. The choice a user is actually making is about how they get
- * their results back — edits appearing in their working copy versus a branch
- * they review — so the options lead with that, and the identifier is only a
- * secondary hint for anyone matching this against the CLI or the docs.
+ * their results back — edits appearing in their working copy versus isolated
+ * worktree execution with automatic delivery — so the options lead with that,
+ * and the identifier is only a secondary hint for anyone matching this against
+ * the CLI or the docs.
  */
 export function LocalDirectoryModeOptions({
   value,

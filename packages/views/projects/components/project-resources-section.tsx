@@ -1275,7 +1275,7 @@ function ExecutionModeChip({
 const BRANCH_CHIP_MAX_ROWS = 12;
 
 /**
- * "Some runs delivered branches and nobody merged them" — shown on the folder
+ * "Some runs left branches because delivery needs attention" — shown on the folder
  * row, where the member already is when they think about that folder.
  *
  * Both halves are local: which branches a folder received and whether each one

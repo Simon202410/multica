@@ -10011,9 +10011,9 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// letting `git worktree remove --force` delete it. A failing task is
 	// exactly when the user most wants to see how far the agent got.
 	//
-	// Task-branch local_directory runs enter this block. Their disposable worktree
-	// is finalized first, then direct-modification runs are auto-merged into main.
-	// Non-git direct runs still use their durable local path.
+	// Worktree-mode local_directory runs enter this block. Their disposable
+	// worktree is finalized first, then the successful branch is auto-merged
+	// into the local target. In-place runs use their durable local path directly.
 	if env.LocalWorktree != nil {
 		defer func() {
 			if taskResult.WorkDir == "" {
@@ -10335,7 +10335,6 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		if localDirectoryLockExempt(task) {
 			promptOptions = append(promptOptions, WithSharedLocalDirectory())
 		}
-	}
 	}
 	// Task worktree mode hands this turn a tree that is mid-merge when the user's
 	// edits since the previous turn collided with the branch's own work. The

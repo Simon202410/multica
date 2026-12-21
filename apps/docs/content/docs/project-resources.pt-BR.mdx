@@ -84,7 +84,7 @@ O diretório precisa ser um caminho absoluto, já existir e ter permissão de le
 Cada projeto pode vincular no máximo um diretório local por daemon. Computadores diferentes de uma equipe podem vincular cada um seu próprio diretório ao mesmo projeto.
 
 <Callout type="warning">
-No modo padrão `in_place`, cada tarefa em um repositório git executa em seu próprio worktree e branch. Depois de uma conclusão bem-sucedida, o Multica bloqueia brevemente o repositório, faz merge da branch da tarefa na `main` local e remove o worktree da tarefa. Um diretório que não é um repositório git continua com edição direta e execução serial. O modo worktree funciona de forma diferente — veja [Como as execuções compartilham o diretório](#how-runs-share-the-directory) abaixo.
+No modo `in_place`, as tarefas modificam diretamente o diretório vinculado e são executadas uma por vez. Nenhuma branch ou worktree de tarefa é criado. No modo `worktree`, cada execução recebe uma branch e um worktree isolados; execuções bem-sucedidas fazem merge automaticamente na branch local atual, enquanto conflitos mantêm a branch da tarefa para revisão.
 </Callout>
 
 <span id="how-tasks-share-the-directory" />
@@ -98,7 +98,7 @@ Um diretório local tem dois modos de execução, configurados por recurso com `
 <Tabs items={["in_place (Direto, padrão)", "worktree (Paralelo)"]}>
 <Tab value="in_place (Direto, padrão)" id="in-place">
 
-Em um repositório git, o agente trabalha em um worktree próprio da tarefa e as execuções podem ocorrer em paralelo. Depois de uma conclusão bem-sucedida, a branch da tarefa é mesclada na `main` local durante uma breve etapa com bloqueio do repositório. Se houver conflitos ou alterações locais não commitadas, a branch da tarefa é mantida para revisão e resolução. Um diretório sem git continua sendo editado diretamente e processado em série.
+As tarefas modificam diretamente o diretório vinculado e são executadas uma por vez. Nenhuma branch ou worktree de tarefa é criado.
 
 Se o caminho vinculado tiver desaparecido quando uma execução em espera estiver prestes a começar, a execução informa que a pasta do projeto não existe mais. Restaure a pasta ou atualize o caminho do recurso antes de tentar novamente.
 
@@ -109,7 +109,7 @@ Um diretório comum sem git só pode usar este modo: o modo worktree atende repo
 </Tab>
 <Tab value="worktree (Paralelo)" id="worktree">
 
-Cada execução recebe seu próprio [git worktree](https://git-scm.com/docs/git-worktree) do seu repositório, criado dentro do diretório de trabalho do próprio runtime. Execuções em modo worktree rodam em paralelo e nunca escrevem na sua cópia de trabalho. As branches ficam disponíveis em **Branches e merge** para revisão e merge manual.
+Cada execução recebe seu próprio [git worktree](https://git-scm.com/docs/git-worktree) do repositório, criado dentro do diretório de trabalho do próprio runtime. Execuções em modo worktree rodam em paralelo e nunca escrevem na sua cópia de trabalho. Depois de uma execução bem-sucedida, o Multica faz merge da branch na branch local atual. Se o repositório estiver ocupado ou houver conflitos, a branch da tarefa é mantida para revisão e resolução.
 
 O diretório precisa ser um repositório git com pelo menos um commit; se não for, as execuções falham com um erro explícito em vez de recuarem silenciosamente para execução serial.
 

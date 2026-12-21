@@ -126,7 +126,7 @@ type LocalWorktreeParams struct {
 	AgentID        string
 	ConversationID string
 	// AutoMerge makes a successful task merge its task branch into the local
-	// trunk after Finalize. Explicit worktree mode leaves this false.
+	// branch after Finalize. It is enabled for the explicit worktree mode.
 	AutoMerge bool
 	// TaskTitle is the human-readable issue/chat/task title recorded with the
 	// branch so auto-commits and merges include a clear Chinese summary.
@@ -181,10 +181,10 @@ type LocalWorktree struct {
 	RuntimeConfigSkipWorktree string `json:"runtime_config_skip_worktree,omitempty"`
 	// Branch is the branch created for this task, in the user's repo.
 	Branch string
-	// AutoMerge is the direct-modification delivery policy.
+	// AutoMerge is the automatic delivery policy for an isolated task branch.
 	AutoMerge bool `json:"auto_merge,omitempty"`
 	// MergeTarget is the branch checked out in the local directory when the
-	// task started. Successful direct-modification tasks merge back into this
+	// task started. Successful worktree tasks merge back into this
 	// branch, regardless of its name.
 	MergeTarget string `json:"merge_target,omitempty"`
 	// BaseCommit is the commit the worktree started from — this turn's baseline

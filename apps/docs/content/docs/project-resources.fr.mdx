@@ -84,7 +84,7 @@ Le répertoire doit être un chemin absolu, doit déjà exister et doit être ac
 Chaque projet peut rattacher au plus un répertoire local par daemon. Les différents ordinateurs d'une équipe peuvent chacun rattacher leur propre répertoire pour le même projet.
 
 <Callout type="warning">
-En mode `in_place` (par défaut), chaque tâche d'un dépôt git s'exécute dans un worktree et une branche dédiés. Après une réussite, Multica verrouille brièvement le dépôt, fusionne la branche dans la branche locale `main`, puis supprime le worktree de la tâche. Un répertoire qui n'est pas un dépôt git conserve la modification directe et l'exécution en série. Le mode worktree fonctionne autrement, voir [Comment les exécutions partagent le répertoire](#comment-les-exécutions-partagent-le-répertoire) ci-dessous.
+En mode `in_place`, les tâches modifient directement le répertoire lié et s’exécutent l’une après l’autre. Aucune branche ni aucun worktree de tâche n’est créé. En mode `worktree`, chaque exécution reçoit une branche et un worktree isolés ; les réussites sont fusionnées automatiquement dans la branche locale actuelle et les conflits conservent la branche de la tâche pour révision.
 </Callout>
 
 <span id="how-tasks-share-the-directory" />
@@ -98,7 +98,7 @@ Un répertoire local dispose de deux modes d'exécution, définis par ressource 
 <Tabs items={["in_place (Direct, par défaut)", "worktree (Parallèle)"]}>
 <Tab value="in_place (Direct, par défaut)" id="in-place">
 
-Pour un dépôt git, l'agent travaille dans un worktree propre à la tâche et les exécutions peuvent se dérouler en parallèle. Après une réussite, la branche de la tâche est fusionnée dans la branche locale `main` pendant une courte phase verrouillée. En cas de conflit ou de modifications locales non commités, la branche est conservée pour être revue et résolue. Un répertoire sans git reste modifié directement et traité en série.
+Les tâches modifient directement le répertoire lié et s’exécutent l’une après l’autre. Aucune branche ni aucun worktree de tâche n’est créé.
 
 Si le chemin lié est introuvable au démarrage d’une exécution en attente, celle-ci signale que le dossier du projet n’existe plus. Restaurez le dossier ou mettez à jour le chemin de la ressource avant de réessayer.
 
@@ -109,7 +109,7 @@ Un simple répertoire non git ne peut utiliser que ce mode : le mode worktree es
 </Tab>
 <Tab value="worktree (Parallèle)" id="worktree">
 
-Chaque exécution obtient son propre [worktree git](https://git-scm.com/docs/git-worktree) de votre dépôt, créé dans le répertoire de travail propre au runtime. Les exécutions en mode worktree tournent en parallèle et n'écrivent jamais dans votre copie de travail. Leurs branches restent disponibles dans **Branches et fusion** pour une revue et une fusion manuelles.
+Chaque exécution obtient son propre [worktree git](https://git-scm.com/docs/git-worktree) de votre dépôt, créé dans le répertoire de travail propre au runtime. Les exécutions en mode worktree tournent en parallèle et n’écrivent jamais dans votre copie de travail. Après une réussite, Multica fusionne automatiquement sa branche dans la branche locale actuelle. Si le dépôt est occupé ou si la fusion rencontre des conflits, la branche de la tâche est conservée pour révision et résolution.
 
 Le répertoire doit être un dépôt git contenant au moins un commit ; sinon, les exécutions échouent avec une erreur explicite au lieu de revenir silencieusement à une exécution en série.
 

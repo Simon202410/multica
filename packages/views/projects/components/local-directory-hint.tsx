@@ -21,7 +21,7 @@ import { localDirectoryLabel } from "./local-directory-label";
  * - `in_place`: the agent edits {label} ({path}) itself, so the user should
  *   expect their working copy to change under them.
  * - `worktree`: the agent never touches that working copy — it runs in an
- *   isolated worktree of the repo and hands back a branch. Saying "in-place"
+ *   isolated worktree of the repo and merges successful work automatically. Saying "in-place"
  *   here would be a plain factual error, and it would send the user looking
  *   for results in a directory that will not have changed (MUL-5707).
  *

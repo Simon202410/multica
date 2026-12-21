@@ -1112,10 +1112,16 @@ func TestUsesWorktreeDefaultsToExclusive(t *testing.T) {
 		if got := a.UsesWorktree(); got != tc.want {
 			t.Errorf("UsesWorktree(%q) = %v, want %v", tc.mode, got, tc.want)
 		}
+		if got := a.UsesTaskBranch(); got != tc.want {
+			t.Errorf("UsesTaskBranch(%q) = %v, want %v", tc.mode, got, tc.want)
+		}
 	}
 	var nilAssignment *localDirectoryAssignment
 	if nilAssignment.UsesWorktree() {
 		t.Error("UsesWorktree() on nil assignment = true, want false")
+	}
+	if nilAssignment.UsesTaskBranch() {
+		t.Error("UsesTaskBranch() on nil assignment = true, want false")
 	}
 }
 

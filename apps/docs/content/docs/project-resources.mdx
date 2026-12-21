@@ -84,7 +84,7 @@ The directory must be an absolute path, must already exist, and must be readable
 Each project can link at most one local directory per daemon. Different computers on a team can each link their own directory for the same project.
 
 <Callout type="warning">
-In the default `in_place` mode, each git-backed task runs in its own task branch and worktree. After the agent completes successfully, Multica briefly locks the repository, merges that branch into local `main`, and removes the task worktree. A non-git directory keeps the historical direct-edit behavior. Worktree mode is different — see [How runs share the directory](#how-runs-share-the-directory) below.
+In `in_place` mode, tasks edit the linked directory directly and run one at a time. No task branch or worktree is created. In `worktree` mode, each run gets an isolated branch and worktree; successful runs merge into the current local branch automatically, while conflicts keep the task branch for review.
 </Callout>
 
 <span id="how-tasks-share-the-directory" />
@@ -98,7 +98,7 @@ A local directory has two execution modes, set per resource with `execution_mode
 <Tabs items={["in_place (Direct, default)", "worktree (Parallel)"]}>
 <Tab value="in_place (Direct, default)" id="in-place">
 
-For a git directory, the agent works in a task-scoped worktree and runs can execute in parallel. A successful run is merged into local `main` during a short repository-locked delivery step. If that merge finds conflicts or local uncommitted changes, the task branch is kept for review and resolution. A non-git directory remains direct and serial.
+Tasks edit the linked directory directly and run one at a time. No task branch or worktree is created.
 
 If the linked path is missing when a waiting run is about to start, the run reports that the project folder no longer exists. Restore the folder or update the resource path before retrying.
 
@@ -109,7 +109,7 @@ A plain non-git directory can only use this mode: worktree mode covers git repos
 </Tab>
 <Tab value="worktree (Parallel)" id="worktree">
 
-Each run gets its own [git worktree](https://git-scm.com/docs/git-worktree) of your repo, created inside the runtime's own workspace directory. Worktree runs execute concurrently and never write to your working copy. Their branches remain available in **Branches & merge** for manual review and merge.
+Each run gets its own [git worktree](https://git-scm.com/docs/git-worktree) of your repo, created inside the runtime's own workspace directory. Worktree runs execute concurrently and never write to your working copy. After a successful run, Multica merges its branch into the current local branch automatically. If the repository is busy or the merge has conflicts, the task branch is kept for review and resolution.
 
 The directory must be a git repository with at least one commit; if it is not, runs fail with an explicit error rather than quietly falling back to serial execution.
 
