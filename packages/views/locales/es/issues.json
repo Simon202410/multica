@@ -516,6 +516,8 @@
     "complete_only": "Solo marcar como completada",
     "branches_refresh": "Actualizar el estado de las ramas",
     "branches_agent_instruction": "Resuelve los conflictos de {{branch}} con {{target}} en tu worktree, verifica el resultado e informa. No hagas push.",
+    "git_push_conflict": "No se pudo completar el push porque la rama de destino cambió.",
+    "git_push_conflict_instruction": "Obtén los últimos cambios de {{target}}, resuelve el conflicto con {{branch}}, verifica el resultado y después haz commit y push al remoto. Informa cuando termines.",
     "branches_agent_asked": "Fusión entregada a {{name}}; el resultado aparecerá en la actividad de esta tarea.",
     "branches_agent_ask_failed": "No se pudo entregar la fusión al agente.",
     "section_metadata": "Metadatos",

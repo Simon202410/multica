@@ -36,6 +36,8 @@ import {
 } from "./use-chat-conversation";
 import { useQuickActionsFailureToast } from "./use-quick-actions-failure-toast";
 import { useRetryChatTurn } from "./use-chat-retry";
+import { hideQueuedChatMessages } from "@multica/core/chat/pending";
+import { latestChatPromptSuggestion } from "../lib/chat-prompt-suggestion";
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
 
@@ -201,6 +203,14 @@ export function ChatConversationBody({
 
   const quickActionsDisabled = Boolean(pendingTaskId) || !canSend;
   const quickActionsPendingMessageId = quickActionsPending?.message_id ?? null;
+  const promptSuggestion = latestChatPromptSuggestion(
+    unmountMessagesWhenInactive && windowMessagesSource?.pages
+      ? hideQueuedChatMessages(
+          [...windowMessagesSource.pages].reverse().flatMap((page) => page.messages),
+          pendingTask ?? undefined,
+        )
+      : messages,
+  );
   const handleRegenerateQuickActions = (message: ChatMessage) =>
     sessionId
       ? regenerateQuickActions.mutateAsync({ sessionId, messageId: message.id })
@@ -345,6 +355,7 @@ export function ChatConversationBody({
           focusRequest={focusRequest}
           draftKeyOverride={conversation.draftKeyOverride}
           editorKeyOverride={conversation.editorKeyOverride}
+          promptSuggestion={promptSuggestion}
           annotations={annotations}
         />
       </ReplyComposer>

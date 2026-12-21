@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   daemonId: "daemon-1",
   inspectable: true,
   mergeBranch: vi.fn(),
+  pushBranch: vi.fn(),
   copyText: vi.fn(),
   toastWarning: vi.fn(),
   toastSuccess: vi.fn(),
@@ -69,6 +70,7 @@ vi.mock("../../platform/local-branches", () => ({
   canInspectLocalBranches: () => state.inspectable,
   listLocalBranches: vi.fn(),
   mergeLocalBranch: state.mergeBranch,
+  pushLocalBranch: state.pushBranch,
 }));
 vi.mock("sonner", () => ({
   toast: {
@@ -105,6 +107,7 @@ beforeEach(() => {
   state.daemonId = "daemon-1";
   state.inspectable = true;
   state.mergeBranch.mockReset().mockResolvedValue({ ok: true, reason: "merged" });
+  state.pushBranch.mockReset().mockResolvedValue({ ok: true });
   state.copyText.mockReset().mockResolvedValue(true);
   state.toastWarning.mockReset();
   state.toastSuccess.mockReset();
@@ -190,6 +193,71 @@ describe("IssueBranchesSection", () => {
     renderWithLocalResource("worktree", false);
 
     expect(screen.getByRole("checkbox", { name: detail.git_auto_merge }).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("offers pushing a merged worktree branch to its merged target", async () => {
+    state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
+    state.resources = [{
+      id: "resource-1",
+      resource_type: "local_directory",
+      resource_ref: { local_path: "/work/site", daemon_id: "daemon-1", execution_mode: "worktree" },
+    }];
+    state.branches = {
+      ok: true,
+      branches: [{
+        branch: "agent/eng-1/fix-pricing",
+        state: "merged",
+        merged_into: "main",
+        commit: "abc",
+        push_targets: [{ branch: "main", commit: "abc", remote: "origin", destination: "main", pushed: false }],
+      }],
+    };
+    renderWithLocalResource("worktree");
+
+    const push = screen.getByRole("button", { name: projectStrings.resources.branch_push_to.replace("{{remote}}", "main") });
+    fireEvent.click(push);
+
+    await waitFor(() =>
+      expect(state.pushBranch).toHaveBeenCalledWith(
+        "/work/site",
+        "agent/eng-1/fix-pricing",
+        "abc",
+        expect.objectContaining({ branch: "main", remote: "origin", destination: "main" }),
+      ),
+    );
+    expect(screen.queryByText(detail.git_unpushed)).not.toBeInTheDocument();
+  });
+
+  it("offers handing a push conflict to the branch agent", async () => {
+    state.tasks = [task({ branch_name: "agent/eng-1/fix-pricing", durable_work_dir: "/work/site" })];
+    state.resources = [{
+      id: "resource-1",
+      resource_type: "local_directory",
+      resource_ref: { local_path: "/work/site", daemon_id: "daemon-1", execution_mode: "worktree" },
+    }];
+    state.branches = {
+      ok: true,
+      branches: [{
+        branch: "agent/eng-1/fix-pricing",
+        state: "merged",
+        merged_into: "main",
+        commit: "abc",
+        agent_id: "agent-1",
+        push_targets: [{ branch: "main", commit: "def", remote: "origin", destination: "main", pushed: false }],
+      }],
+    };
+    state.pushBranch.mockResolvedValueOnce({ ok: false, reason: "stale_review", message: "target changed" });
+    renderWithLocalResource("worktree");
+
+    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branch_push_to.replace("{{remote}}", "main") }));
+    expect(await screen.findByText(detail.git_push_conflict)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: projectStrings.resources.branches_ask_agent.replace("{{name}}", "Dr-设计师") }));
+    await waitFor(() =>
+      expect(state.createComment).toHaveBeenCalledWith({
+        content: expect.stringContaining("commit and push it to the remote"),
+      }),
+    );
   });
 
   it("does not show auto merge for in-place resources", () => {

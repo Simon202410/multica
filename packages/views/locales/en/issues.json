@@ -548,6 +548,8 @@
     "complete_only": "Only mark complete",
     "branches_refresh": "Refresh branch state",
     "branches_agent_instruction": "Resolve conflicts for {{branch}} against {{target}} in your worktree, verify the result and report back. Do not push.",
+    "git_push_conflict": "The push could not be completed because the target branch changed.",
+    "git_push_conflict_instruction": "Pull the latest {{target}}, resolve the conflict with {{branch}}, verify the result, then commit and push it to the remote. Report back when it is done.",
     "branches_agent_asked": "Handed the merge to {{name}}; the run shows up in this issue's activity.",
     "branches_agent_ask_failed": "Could not hand the merge to the agent.",
     "section_metadata": "Metadata",

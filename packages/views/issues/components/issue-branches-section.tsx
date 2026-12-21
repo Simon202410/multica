@@ -9,7 +9,7 @@ import { useWorkspaceId } from "@multica/core/hooks";
 import { issueTasksOptions } from "@multica/core/issues/queries";
 import type { AgentTask, LocalDirectoryResourceRef, MergedPullRequestBranch } from "@multica/core/types";
 import { useT } from "../../i18n";
-import { canInspectLocalBranches, listLocalBranches } from "../../platform/local-branches";
+import { canInspectLocalBranches, listLocalBranches, pushLocalBranch } from "../../platform/local-branches";
 import { LocalBranchRow, type LocalBranchRowBranch } from "../../common/local-branch-row";
 import {
   resolveBranchAgent,
@@ -17,8 +17,10 @@ import {
   type BranchConflictAgent,
 } from "../../common/branch-conflict-handoff";
 import { useActorName } from "@multica/core/workspace/hooks";
-import { GitBranch, RefreshCw, Upload } from "@multica/ui/icons";
+import { Bot, Circle, CircleInsetFilled, GitBranch, RefreshCw, Upload } from "@multica/ui/icons";
 import { IconButton } from "@multica/ui/components/common/icon-button";
+import { Button } from "@multica/ui/components/ui/button";
+import { Spinner } from "@multica/ui/components/ui/spinner";
 import { cn } from "@multica/ui/lib/utils";
 import { toast } from "sonner";
 import { IssueSidebarCollapsible, IssueSidebarSectionHeader } from "./issue-sidebar-section";
@@ -92,12 +94,23 @@ export function IssueBranchesSection({
   assigneeId?: string | null;
 }) {
   const { t } = useT("issues");
+  const { t: tp } = useT("projects");
   const wsId = useWorkspaceId();
   const qc = useQueryClient();
   const { getActorName } = useActorName();
   const { askAgent, askingBranch } = useAskAgentOnIssue(issueId);
   const [open, setOpen] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [pushing, setPushing] = useState(false);
+  const [pushConflict, setPushConflict] = useState<{
+    sourceBranch: string;
+    sourceCommit: string;
+    targetBranch: string;
+    targetCommit: string;
+    agentId?: string;
+    reason: string;
+    message?: string;
+  } | null>(null);
   const { data: tasks } = useQuery(issueTasksOptions(issueId));
   const rows = useMemo(() => deliveredBranches(tasks), [tasks]);
   const { daemonId } = useLocalDaemonStatus();
@@ -117,6 +130,7 @@ export function IssueBranchesSection({
     setAutoMergeOverride(null);
   }, [folder?.id, folderRef?.auto_merge, folderRef?.execution_mode]);
   const autoMergeEnabled = autoMergeOverride ?? persistedAutoMergeEnabled;
+  const AutoMergeIcon = autoMergeEnabled ? CircleInsetFilled : Circle;
   const setAutoMerge = async (checked: boolean) => {
     if (!folder || !folderRef || !worktreeAutoMerge) return;
     setAutoMergeOverride(checked);
@@ -169,8 +183,30 @@ export function IssueBranchesSection({
     : [];
   const pendingCount = localForShown.filter((branch) => branch.state === "pending").length;
   const currentBranches = [...new Set(localForShown.map((branch) => branch.target).filter(Boolean))];
-  const hasUnpushed = localForShown.some((branch) => branch.push_targets?.some((target) => !target.pushed));
-  const hasPushed = localForShown.some((branch) => branch.push_targets?.some((target) => target.pushed));
+  const pendingPush = worktreeAutoMerge
+    ? localForShown
+        .filter((branch) => branch.state === "merged")
+        .flatMap((source) => {
+          const targetName = source.merged_into ?? source.merged_targets?.[0];
+          if (!targetName || !source.commit) return [];
+          const target = source.push_targets?.find(
+            (candidate) =>
+              candidate.branch === targetName &&
+              !candidate.pushed &&
+              !!candidate.remote &&
+              !!candidate.destination,
+          );
+          return target ? [{ source, target, commit: source.commit }] : [];
+        })[0]
+    : undefined;
+  const pushConflictAgent = pushConflict
+    ? resolveBranchAgent(
+        { type: assigneeType, id: assigneeId },
+        pushConflict.agentId,
+        undefined,
+        getActorName,
+      )
+    : null;
 
   // One folder needs no label; several do, or the branches blur together.
   const showFolder = new Set(rows.map((row) => row.path)).size > 1;
@@ -185,6 +221,60 @@ export function IssueBranchesSection({
     } finally {
       setRefreshing(false);
     }
+  };
+
+  const pushMergedBranch = async () => {
+    if (!pendingPush || !folderPath || pushing) return;
+    setPushing(true);
+    setPushConflict(null);
+    try {
+      const result = await pushLocalBranch(
+        folderPath,
+        pendingPush.source.branch,
+        pendingPush.commit,
+        pendingPush.target,
+      );
+      if (result.ok) {
+        toast.success(
+          tp(($) => $.resources.branch_pushed_to, {
+            remote: `${pendingPush.target.remote}/${pendingPush.target.destination}`,
+          }),
+        );
+      } else if (result.reason === "stale_review" || result.reason === "push_failed") {
+        setPushConflict({
+          sourceBranch: pendingPush.source.branch,
+          sourceCommit: pendingPush.commit,
+          targetBranch: pendingPush.target.branch,
+          targetCommit: pendingPush.target.commit,
+          agentId: pendingPush.source.agent_id,
+          reason: result.reason,
+          message: result.message,
+        });
+      } else {
+        toast.error(tp(($) => $.resources.branch_push_failed));
+      }
+      await refresh();
+    } finally {
+      setPushing(false);
+    }
+  };
+
+  const askAgentToResolvePush = () => {
+    if (!pushConflict || !pushConflictAgent) return;
+    askAgent(
+      pushConflictAgent,
+      pushConflict.sourceBranch,
+      pushConflict.targetBranch,
+      [
+        `${pushConflict.sourceBranch} @ ${pushConflict.sourceCommit} → ${pushConflict.targetBranch} @ ${pushConflict.targetCommit}`,
+        pushConflict.reason,
+        pushConflict.message,
+      ].filter(Boolean).join("\n"),
+      t(($) => $.detail.git_push_conflict_instruction, {
+        branch: pushConflict.sourceBranch,
+        target: pushConflict.targetBranch,
+      }),
+    );
   };
 
   return (
@@ -204,12 +294,6 @@ export function IssueBranchesSection({
                 <span className="max-w-24 truncate font-mono">{currentBranches.join(", ")}</span>
               </span>
             )}
-            {(hasUnpushed || hasPushed) && (
-              <span className={hasUnpushed ? "inline-flex items-center gap-1 text-warning" : "inline-flex items-center gap-1 text-success"}>
-                <Upload className="size-3 shrink-0" aria-hidden="true" />
-                {hasUnpushed ? t(($) => $.detail.git_unpushed) : t(($) => $.detail.git_pushed)}
-              </span>
-            )}
           </div>
         )}
         actions={
@@ -222,19 +306,25 @@ export function IssueBranchesSection({
                 aria-label={t(($) => $.detail.git_auto_merge)}
                 disabled={updateResource.isPending}
                 onClick={() => void setAutoMerge(!autoMergeEnabled)}
-                className="group inline-flex shrink-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-micro text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="group inline-flex shrink-0 items-center gap-1 rounded-sm text-label text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "relative flex size-3.5 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors",
-                    autoMergeEnabled ? "border-foreground" : "border-input",
-                  )}
-                >
-                  {autoMergeEnabled && <span className="size-1.5 rounded-full bg-foreground" />}
-                </span>
+                <AutoMergeIcon aria-hidden="true" className={cn("size-3 shrink-0", autoMergeEnabled ? "text-foreground" : "text-muted-foreground")} />
                 <span>{t(($) => $.detail.git_auto_merge)}</span>
               </button>
+            )}
+            {pendingPush && (
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                aria-label={tp(($) => $.resources.branch_push_to, { remote: pendingPush.target.branch })}
+                aria-busy={pushing || undefined}
+                disabled={pushing}
+                onClick={() => void pushMergedBranch()}
+              >
+                {pushing ? <Spinner className="size-3.5" aria-hidden="true" /> : <Upload className="size-3.5" aria-hidden="true" />}
+                <span>{tp(($) => $.resources.branch_push_to, { remote: pendingPush.target.branch })}</span>
+              </Button>
             )}
             <IconButton
               label={t(($) => $.detail.branches_refresh)}
@@ -252,6 +342,25 @@ export function IssueBranchesSection({
           </>
         }
       />
+      {pushConflict && (
+        <div className="mx-2 mb-1 flex flex-col gap-1 rounded-md border border-warning/30 bg-warning/5 px-2.5 py-2">
+          <p role="alert" className="text-micro text-warning">{t(($) => $.detail.git_push_conflict)}</p>
+          {pushConflictAgent && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="self-start"
+              disabled={askingBranch === pushConflict.sourceBranch}
+              aria-busy={askingBranch === pushConflict.sourceBranch || undefined}
+              onClick={askAgentToResolvePush}
+            >
+              {askingBranch === pushConflict.sourceBranch ? <Spinner className="size-3" aria-hidden="true" /> : <Bot aria-hidden="true" />}
+              {tp(($) => $.resources.branches_ask_agent, { name: pushConflictAgent.name })}
+            </Button>
+          )}
+        </div>
+      )}
       <IssueSidebarCollapsible open={open}>
         <ul className="flex flex-col gap-0.5 pb-1">
           {shown.map((row) => (

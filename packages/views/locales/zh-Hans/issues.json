@@ -540,6 +540,8 @@
     "complete_only": "仅标记完成",
     "branches_refresh": "刷新分支状态",
     "branches_agent_instruction": "请在独立工作树中解决 {{branch}} 与 {{target}} 的冲突，验证结果后回复。不要推送。",
+    "git_push_conflict": "推送未完成，目标分支已经发生变化。",
+    "git_push_conflict_instruction": "请先拉取 {{target}} 的最新提交，解决 {{branch}} 与 {{target}} 的冲突，验证结果后提交并推送到远端，完成后回复。",
     "branches_agent_asked": "已交给 {{name}}，运行结果会出现在这条任务的动态里。",
     "branches_agent_ask_failed": "没能把这次合并交给 Agent。",
     "section_metadata": "元数据",

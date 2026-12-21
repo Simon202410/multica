@@ -548,6 +548,8 @@
     "complete_only": "Marquer seulement comme terminé",
     "branches_refresh": "Actualiser l'état des branches",
     "branches_agent_instruction": "Résous les conflits entre {{branch}} et {{target}} dans ton worktree, vérifie le résultat et réponds. Ne pousse rien.",
+    "git_push_conflict": "L’envoi a échoué car la branche cible a changé.",
+    "git_push_conflict_instruction": "Récupère les dernières modifications de {{target}}, résous le conflit avec {{branch}}, vérifie le résultat, puis commit et pousse vers le dépôt distant. Réponds une fois terminé.",
     "branches_agent_asked": "Fusion confiée à {{name}} ; le résultat apparaîtra dans l'activité de cette tâche.",
     "branches_agent_ask_failed": "Impossible de confier la fusion à l'agent.",
     "section_metadata": "Métadonnées",

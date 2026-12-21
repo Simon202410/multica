@@ -125,6 +125,7 @@ Object.assign(DRAWINGS, {
   Info: `${ring}<path d="M12 11v5.25"/>${dot(12, 7.9)}`,
   CircleHelp: `${ring}<path d="M9.6 9.6a2.45 2.45 0 1 1 3.42 2.25c-.6.27-1.02.85-1.02 1.5v.4"/>${dot(12, 16.75)}`,
   CircleDot: `${ring}${dot(12, 12, 2.25)}`,
+  CircleInsetFilled: `${ring}${dot(12, 12, 5.5)}`,
   CircleDashed: `<circle cx="12" cy="12" r="9.25" stroke-dasharray="2.4 4.865"/>`,
   CircleSlash: `${ring}<path d="m9 15 6-6"/>`,
   CircleEqual: `${ring}<path d="M8.5 10h7M8.5 14h7"/>`,

@@ -420,6 +420,20 @@ it("has no `/` picker when the caller passes no skills (Agent Builder)", () => {
   expect(editorProps.last?.enableSlashCommands).toBe(false);
 });
 
+describe("ChatInput prompt suggestion", () => {
+  it("shows the ghost prompt and fills it with Tab", () => {
+    const suggestion = "请继续检查这个任务的风险";
+    renderInput({ promptSuggestion: suggestion });
+
+    expect(document.querySelector('[data-slot="chat-prompt-suggestion"]')).toHaveTextContent(suggestion);
+    expect(editorProps.last?.placeholder).toBe("");
+
+    expect(fireEvent.keyDown(screen.getByTestId("editor"), { key: "Tab" })).toBe(false);
+    expect(editorState.adopted).toEqual([suggestion]);
+    expect(document.querySelector('[data-slot="chat-prompt-suggestion"]')).toBeNull();
+  });
+});
+
 describe("ChatInput annotations", () => {
   const key = "chat:session-1" as const;
   const annotation = {
@@ -1696,13 +1710,9 @@ describe("ChatInput attachment wiring", () => {
   it("does not render the file upload button when uploads are disabled", () => {
     renderInput({ uploadEnabled: false });
     // The ChatAddMenu "+" (which hosts file upload) only mounts when upload
-    // wiring is present — without it the chat input falls back to "submit +
-    // extras" only. Probe by counting buttons: with no upload, only the
-    // submit button is in the action row.
+    // wiring is present. The prompt-library button remains available.
     const buttons = screen.getAllByRole("button");
-    // The agent picker may render zero buttons
-    // in this test (no leftAdornment passed). So a single button = submit.
-    expect(buttons.length).toBe(1);
+    expect(buttons.length).toBe(2);
   });
 });
 

@@ -73,6 +73,7 @@ export const CircleDashed = /* @__PURE__ */ createIcon("CircleDashed", glyph.Cir
 export const CircleDot = /* @__PURE__ */ createIcon("CircleDot", glyph.CircleDot);
 export const CircleEqual = /* @__PURE__ */ createIcon("CircleEqual", glyph.CircleEqual);
 export const CircleHelp = /* @__PURE__ */ createIcon("CircleHelp", glyph.CircleHelp);
+export const CircleInsetFilled = /* @__PURE__ */ createIcon("CircleInsetFilled", glyph.CircleInsetFilled);
 export const CircleOff = /* @__PURE__ */ createIcon("CircleOff", glyph.CircleOff);
 export const CirclePause = /* @__PURE__ */ createIcon("CirclePause", glyph.CirclePause);
 export const CircleSlash = /* @__PURE__ */ createIcon("CircleSlash", glyph.CircleSlash);

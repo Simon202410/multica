@@ -5,8 +5,10 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, 
 import { AnimatePresence, motion } from "motion/react";
 import { useReducedMotion } from "@multica/core/appearance";
 import { UI_EASE_IN, UI_EASE_OUT, UI_MOTION_DURATION } from "@multica/ui/lib/motion";
-import { ArrowUp, ListEnd, Scan, TriangleAlert, X } from "@multica/ui/icons";
+import { ArrowUp, Bookmark, ListEnd, Pin, PinOff, Pencil, Plus, Scan, Tag, Trash2, TriangleAlert, X } from "@multica/ui/icons";
 import { IconButton } from "@multica/ui/components/common/icon-button";
+import { Input } from "@multica/ui/components/ui/input";
+import { Textarea } from "@multica/ui/components/ui/textarea";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -14,6 +16,7 @@ import {
   ContextMenuShortcut,
   ContextMenuTrigger,
 } from "@multica/ui/components/ui/context-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@multica/ui/components/ui/popover";
 import { toast } from "sonner";
 import { cn } from "@multica/ui/lib/utils";
 import {
@@ -60,6 +63,14 @@ import { useCommentDraftStore, useCommentComposerStore, type RunningAgentReply }
 import { composeAnnotatedReply, EMPTY_REPLY_ANNOTATIONS, hasReplyIntent } from "@multica/core/drafts/reply-annotation";
 import { ReplyAnnotations } from "../../issues/components/reply-annotations";
 import type { ChatAnnotations } from "./use-chat-annotations";
+import {
+  addChatPrompt,
+  deleteChatPrompt,
+  toggleChatPromptPinned,
+  updateChatPrompt,
+  useChatPrompts,
+  type ChatPrompt,
+} from "./chat-prompt-store";
 
 const logger = createLogger("chat.ui");
 const EMPTY_UPLOADS: DraftUpload[] = [];
@@ -210,6 +221,8 @@ interface ChatInputProps {
   hidden?: boolean;
   /** Saved quotes from this session's replies, sent ahead of the typed text. */
   annotations?: Pick<ChatAnnotations, "draftKey" | "composer" | "editAnnotation">;
+  /** The latest assistant follow-up prompt, shown as a non-editable hint. */
+  promptSuggestion?: string | null;
 }
 
 const PAGE_CONTEXT_SHORTCUT = {
@@ -255,6 +268,7 @@ export function ChatInput({
   editorKeyOverride,
   hidden = false,
   annotations: annotationSlot,
+  promptSuggestion = null,
 }: ChatInputProps) {
   const { t } = useT("chat");
   const { t: tEditor } = useT("editor");
@@ -311,6 +325,12 @@ export function ChatInput({
   const setInputDraftAttachments = useChatStore((s) => s.setInputDraftAttachments);
   const clearInputDraft = useChatStore((s) => s.clearInputDraft);
   const [isEmpty, setIsEmpty] = useState(!inputDraft.trim());
+  const [dismissedPromptSuggestion, setDismissedPromptSuggestion] = useState<string | null>(null);
+  useEffect(() => {
+    if (dismissedPromptSuggestion && dismissedPromptSuggestion !== promptSuggestion) {
+      setDismissedPromptSuggestion(null);
+    }
+  }, [dismissedPromptSuggestion, promptSuggestion]);
   // `isEmpty` tracks the LIVE editor, which the persisted draft lags by a
   // debounce, so the send affordance cannot be derived from `inputDraft` alone.
   // But `isEmpty` is never re-derived when the composer switches draft slots
@@ -666,6 +686,7 @@ export function ChatInput({
       const forcedMode = submitModeOverrideRef.current;
       submitModeOverrideRef.current = null;
       editorScrubbedRef.current = false;
+      if (promptSuggestion) setDismissedPromptSuggestion(promptSuggestion);
       // Same tick as `normalize`, so this is exactly what `content` quotes.
       const annotationKeyAtSend = annotationDraftKey;
       const sentAnnotationIds = annotationKeyAtSend
@@ -947,6 +968,32 @@ export function ChatInput({
   const sendButtonRef = useRef<HTMLDivElement>(null);
   const [sendMenuOpen, setSendMenuOpen] = useState(false);
   const canOfferAlternate = canChooseRunMode && !hasNothingToSend && !submitting && !gate.uploading;
+  const insertPrompt = useCallback((content: string) => {
+    if (disabled || noAgent || editorDraftKeyRef.current !== draftKey) return;
+    if (editorRef.current?.hasActiveUploads()) {
+      toast.info(tEditor(($) => $.upload.in_progress));
+      return;
+    }
+    commitDraft(draftKey, content);
+    editorRef.current?.adoptContent(content);
+    setIsEmpty(!content.trim());
+    editorRef.current?.focus("end");
+  }, [commitDraft, disabled, draftKey, noAgent, tEditor]);
+  const showPromptSuggestion = !!promptSuggestion &&
+    promptSuggestion !== dismissedPromptSuggestion &&
+    isEmpty &&
+    !inputDraft.trim() &&
+    draftAttachments.length === 0 &&
+    annotations.length === 0 &&
+    !submitting &&
+    !gate.uploading &&
+    !disabled &&
+    !noAgent;
+  const acceptPromptSuggestion = useCallback(() => {
+    if (!showPromptSuggestion || !promptSuggestion) return;
+    setDismissedPromptSuggestion(promptSuggestion);
+    insertPrompt(promptSuggestion);
+  }, [insertPrompt, promptSuggestion, showPromptSuggestion]);
   if (sendMenuOpen && !canOfferAlternate) setSendMenuOpen(false);
   const voice = useComposerVoice({
     insert: (text) => editorRef.current?.insertText(text) ?? false,
@@ -1014,12 +1061,18 @@ export function ChatInput({
         onKeyDown={(event) => {
           // Tab is the editor's when it wants it (list indent, the @ and /
           // pickers): those handle the key first and prevent its default.
-          // Only an unclaimed Tab typed in the editor toggles the page.
           if (
             event.key !== "Tab" || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey ||
-            event.defaultPrevented || event.nativeEvent.isComposing || !pageContext ||
+            event.defaultPrevented || event.nativeEvent.isComposing ||
             !(event.target instanceof Node) || !editorAreaRef.current?.contains(event.target)
           ) return;
+          if (showPromptSuggestion) {
+            event.preventDefault();
+            acceptPromptSuggestion();
+            return;
+          }
+          // Only an unclaimed Tab typed in the editor toggles the page.
+          if (!pageContext) return;
           event.preventDefault();
           togglePageContext();
         }}
@@ -1084,14 +1137,24 @@ export function ChatInput({
             )}
           </div>
         )}
-        <div ref={editorAreaRef} className="flex-1 min-h-0 overflow-y-auto px-3 py-2">
+        <div ref={editorAreaRef} className="relative flex-1 min-h-0 overflow-y-auto px-3 py-2">
+          {showPromptSuggestion && (
+            <div
+              data-slot="chat-prompt-suggestion"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex min-w-0 items-center gap-2 text-muted-foreground/70"
+            >
+              <span className="min-w-0 truncate">{promptSuggestion}</span>
+              <kbd className="shrink-0 rounded border border-surface-border px-1.5 py-0.5 text-micro text-muted-foreground">Tab</kbd>
+            </div>
+          )}
           <ContentEditor
             // See the editorKey / draftKey split note above — editor identity
             // intentionally tracks neither the session nor the agent.
             key={editorKey}
             ref={editorRef}
             value={inputDraft}
-            placeholder={placeholder}
+            placeholder={showPromptSuggestion ? "" : placeholder}
             onUpdate={(md) => {
               setIsEmpty(!md.trim());
               // The LOADED key, not the selected one: while an upload pins the
@@ -1148,6 +1211,10 @@ export function ChatInput({
               voice.showStrip && "pointer-events-none opacity-0",
             )}
           >
+            <ChatPromptPicker
+              disabled={!!disabled || !!noAgent}
+              onSelect={insertPrompt}
+            />
             {(uploadEnabled || projectSelectionEnabled) && (
               <div className="shrink-0">
                 <ChatAddMenu
@@ -1327,5 +1394,198 @@ function ChatInputVoiceOverlay({ voice }: { voice: ComposerVoice }) {
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+function ChatPromptPicker({
+  disabled,
+  onSelect,
+}: {
+  disabled: boolean;
+  onSelect: (content: string) => void;
+}) {
+  const { t } = useT("chat");
+  const prompts = useChatPrompts();
+  const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [tags, setTags] = useState("");
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
+
+  const beginNew = () => {
+    setEditingId("");
+    setTitle("");
+    setContent("");
+    setTags("");
+  };
+  const beginEdit = (prompt: ChatPrompt) => {
+    setEditingId(prompt.id);
+    setTitle(prompt.title);
+    setContent(prompt.content);
+    setTags(prompt.tags.join(", "));
+  };
+  const cancelEdit = () => setEditingId(null);
+  const saveEdit = () => {
+    const nextContent = content.trim();
+    if (!nextContent) return;
+    const nextTitle = title.trim() || nextContent.split("\n")[0]!.slice(0, 80);
+    const nextTags = Array.from(new Set(tags.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean))).slice(0, 10);
+    const value = { title: nextTitle, content: nextContent, tags: nextTags, pinned: false };
+    if (editingId) {
+      const existing = prompts.find((prompt) => prompt.id === editingId);
+      updateChatPrompt(editingId, { ...value, pinned: existing?.pinned ?? false });
+    } else {
+      addChatPrompt(value);
+    }
+    setEditingId(null);
+  };
+  const allTags = Array.from(new Set(prompts.flatMap((prompt) => prompt.tags))).sort();
+  const visible = prompts
+    .filter((prompt) => !tagFilter || prompt.tags.includes(tagFilter))
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
+
+  return (
+    <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) cancelEdit(); }}>
+      <PopoverTrigger render={<span />}>
+        <IconButton
+          type="button"
+          label={t(($) => $.input.prompt_button)}
+          disabled={disabled}
+          className="text-muted-foreground"
+        >
+          <Bookmark />
+        </IconButton>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="start"
+        sideOffset={8}
+        className="w-[min(23rem,calc(100vw-2rem))] p-3"
+      >
+        {editingId !== null ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-title-sm font-semibold">
+                {editingId ? t(($) => $.input.prompt_edit) : t(($) => $.input.prompt_new)}
+              </h3>
+              <button type="button" onClick={cancelEdit} className="text-caption text-muted-foreground hover:text-foreground">
+                {t(($) => $.input.prompt_cancel)}
+              </button>
+            </div>
+            <Input
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder={t(($) => $.input.prompt_title_placeholder)}
+              aria-label={t(($) => $.input.prompt_title_placeholder)}
+              autoFocus
+            />
+            <Textarea
+              value={content}
+              onChange={(event) => setContent(event.target.value)}
+              placeholder={t(($) => $.input.prompt_content_placeholder)}
+              aria-label={t(($) => $.input.prompt_content)}
+              rows={5}
+              className="max-h-40 resize-y"
+            />
+            <div className="relative">
+              <Tag aria-hidden className="pointer-events-none absolute left-2 top-2 size-3.5 text-muted-foreground" />
+              <Input
+                value={tags}
+                onChange={(event) => setTags(event.target.value)}
+                placeholder={t(($) => $.input.prompt_tags_placeholder)}
+                aria-label={t(($) => $.input.prompt_tags)}
+                className="pl-7"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={saveEdit}
+              disabled={!content.trim()}
+              className="h-8 rounded-input bg-brand px-3 text-body font-medium text-brand-foreground hover:bg-brand/90 disabled:pointer-events-none disabled:opacity-50"
+            >
+              {t(($) => $.input.prompt_save)}
+            </button>
+          </div>
+        ) : (
+          <div className="flex max-h-[min(28rem,70vh)] flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-title-sm font-semibold">{t(($) => $.input.prompt_manage)}</h3>
+              <button
+                type="button"
+                onClick={beginNew}
+                className="inline-flex h-7 items-center gap-1 rounded-input px-2 text-caption font-medium text-brand hover:bg-surface-hover"
+              >
+                <Plus className="size-3.5" />
+                {t(($) => $.input.prompt_add)}
+              </button>
+            </div>
+            {allTags.length > 0 && (
+              <div className="flex max-w-full gap-1 overflow-x-auto pb-0.5" aria-label={t(($) => $.input.prompt_tags)}>
+                <button
+                  type="button"
+                  onClick={() => setTagFilter(null)}
+                  className={cn("shrink-0 rounded-md px-2 py-0.5 text-micro", !tagFilter ? "bg-accent text-foreground" : "bg-surface-hover text-muted-foreground")}
+                >
+                  {t(($) => $.input.prompt_all_tags)}
+                </button>
+                {allTags.map((tag) => (
+                  <button
+                    type="button"
+                    key={tag}
+                    onClick={() => setTagFilter(tagFilter === tag ? null : tag)}
+                    className={cn("shrink-0 rounded-md px-2 py-0.5 text-micro", tagFilter === tag ? "bg-accent text-foreground" : "bg-surface-hover text-muted-foreground")}
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="min-h-0 space-y-1 overflow-y-auto">
+              {visible.length === 0 ? (
+                <p className="px-2 py-5 text-center text-caption text-muted-foreground">
+                  {prompts.length === 0 ? t(($) => $.input.prompt_empty) : t(($) => $.input.prompt_no_match)}
+                </p>
+              ) : visible.map((prompt) => (
+                <div key={prompt.id} className="group flex min-w-0 items-start gap-1 rounded-md px-1 py-1 hover:bg-surface-hover">
+                  <button
+                    type="button"
+                    onClick={() => { onSelect(prompt.content); setOpen(false); }}
+                    className="min-w-0 flex-1 rounded-sm px-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <div className="flex min-w-0 items-center gap-1 text-body font-medium">
+                      {prompt.pinned && <Pin aria-hidden className="size-3 shrink-0 text-brand" />}
+                      <span className="truncate">{prompt.title}</span>
+                    </div>
+                    <p className="mt-0.5 line-clamp-2 whitespace-pre-wrap text-caption text-muted-foreground">{prompt.content}</p>
+                    {prompt.tags.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {prompt.tags.map((tag) => <span key={tag} className="rounded-md bg-surface-raised px-1.5 py-0.5 text-micro text-muted-foreground ring-1 ring-surface-border">{tag}</span>)}
+                      </div>
+                    )}
+                  </button>
+                  <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                    <IconButton
+                      type="button"
+                      size="icon-xs"
+                      label={prompt.pinned ? t(($) => $.input.prompt_unpin) : t(($) => $.input.prompt_pin)}
+                      onClick={() => toggleChatPromptPinned(prompt.id)}
+                    >
+                      {prompt.pinned ? <PinOff /> : <Pin />}
+                    </IconButton>
+                    <IconButton type="button" size="icon-xs" label={t(($) => $.input.prompt_edit)} onClick={() => beginEdit(prompt)}>
+                      <Pencil />
+                    </IconButton>
+                    <IconButton type="button" size="icon-xs" label={t(($) => $.input.prompt_delete)} onClick={() => deleteChatPrompt(prompt.id)}>
+                      <Trash2 />
+                    </IconButton>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }

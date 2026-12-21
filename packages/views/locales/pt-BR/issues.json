@@ -548,6 +548,8 @@
     "complete_only": "Apenas marcar como concluída",
     "branches_refresh": "Atualizar o estado das branches",
     "branches_agent_instruction": "Resolva os conflitos de {{branch}} com {{target}} no seu worktree, verifique o resultado e responda. Não faça push.",
+    "git_push_conflict": "O push não pôde ser concluído porque a branch de destino mudou.",
+    "git_push_conflict_instruction": "Baixe as alterações mais recentes de {{target}}, resolva o conflito com {{branch}}, verifique o resultado e depois faça commit e push para o remoto. Responda quando concluir.",
     "branches_agent_asked": "Mesclagem entregue a {{name}}; o resultado aparece na atividade desta tarefa.",
     "branches_agent_ask_failed": "Não foi possível entregar a mesclagem ao agente.",
     "section_metadata": "Metadados",

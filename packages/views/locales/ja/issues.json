@@ -540,6 +540,8 @@
     "complete_only": "完了のみにする",
     "branches_refresh": "ブランチの状態を更新",
     "branches_agent_instruction": "作業ツリーで {{branch}} と {{target}} の競合を解決し、検証結果を報告してください。プッシュしないでください。",
+    "git_push_conflict": "対象ブランチが変更されたため、プッシュを完了できませんでした。",
+    "git_push_conflict_instruction": "{{target}} の最新変更を取得し、{{branch}} との競合を解決して結果を確認した後、コミットしてリモートへプッシュしてください。完了したら報告してください。",
     "branches_agent_asked": "{{name}} に渡しました。実行結果はこのタスクのアクティビティに表示されます。",
     "branches_agent_ask_failed": "マージをエージェントに渡せませんでした。",
     "section_metadata": "メタデータ",

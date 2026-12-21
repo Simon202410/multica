@@ -79,12 +79,13 @@ export function useAskAgentOnIssue(issueId: string | undefined) {
     branch: string,
     target: string,
     diagnostics: string,
+    instruction?: string,
   ) => {
     if (!issueId || askingBranch) return;
     setAskingBranch(branch);
     const content = formatBranchConflictComment(
       agent,
-      t(($) => $.detail.branches_agent_instruction, { branch, target }),
+      instruction ?? t(($) => $.detail.branches_agent_instruction, { branch, target }),
       diagnostics,
     );
     // Unmount-safe: cards, dialogs, and popovers can unmount before the POST settles.

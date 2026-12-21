@@ -540,6 +540,8 @@
     "complete_only": "僅標記完成",
     "branches_refresh": "重新整理分支狀態",
     "branches_agent_instruction": "請在獨立工作樹中解決 {{branch}} 與 {{target}} 的衝突，驗證結果後回覆。不要推送。",
+    "git_push_conflict": "推送未完成，目標分支已經發生變化。",
+    "git_push_conflict_instruction": "請先拉取 {{target}} 的最新提交，解決 {{branch}} 與 {{target}} 的衝突，驗證結果後提交並推送到遠端，完成後回覆。",
     "branches_agent_asked": "已交給 {{name}}，執行結果會出現在這條任務的動態裡。",
     "branches_agent_ask_failed": "沒能把這次合併交給 Agent。",
     "section_metadata": "後設資料",

@@ -63,6 +63,7 @@ export const CircleDashed: IconNode = [["circle",{"cx":"12","cy":"12","r":"9.25"
 export const CircleDot: IconNode = [["circle",{"cx":"12","cy":"12","r":"9.25","className":"icon-body"}],["circle",{"fill":"currentColor","stroke":"none","cx":"12","cy":"12","r":"2.25"}]];
 export const CircleEqual: IconNode = [["circle",{"cx":"12","cy":"12","r":"9.25","className":"icon-body"}],["path",{"d":"M8.5 10h7M8.5 14h7"}]];
 export const CircleHelp: IconNode = [["circle",{"cx":"12","cy":"12","r":"9.25","className":"icon-body"}],["path",{"d":"M9.6 9.6a2.45 2.45 0 1 1 3.42 2.25c-.6.27-1.02.85-1.02 1.5v.4"}],["circle",{"fill":"currentColor","stroke":"none","cx":"12","cy":"16.75","r":"1.15"}]];
+export const CircleInsetFilled: IconNode = [["circle",{"cx":"12","cy":"12","r":"9.25","className":"icon-body"}],["circle",{"fill":"currentColor","stroke":"none","cx":"12","cy":"12","r":"5.5"}]];
 export const CircleOff: IconNode = [["circle",{"cx":"12","cy":"12","r":"9.25","className":"icon-body"}],["path",{"d":"m3 3 18 18"}]];
 export const CirclePause: IconNode = [["circle",{"cx":"12","cy":"12","r":"9.25","className":"icon-body"}],["path",{"d":"M10 9v6M14 9v6"}]];
 export const CircleSlash: IconNode = [["circle",{"cx":"12","cy":"12","r":"9.25","className":"icon-body"}],["path",{"d":"m9 15 6-6"}]];
