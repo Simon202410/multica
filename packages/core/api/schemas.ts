@@ -44,6 +44,9 @@ import type {
   WorkspaceFeatures,
   MemberLimit,
   GuestLimit,
+  StorageCleanupOption,
+  StorageCleanupPreview,
+  StorageCleanupResult,
   StorageUsage,
   AppCallUsage,
   WorkspaceSubscriptionSummary,
@@ -2006,6 +2009,12 @@ export const ProjectSchema = z.object({
   chat_session_id: z.string().nullable().optional().catch(null),
   chat_session_owner_id: z.string().nullable().optional().catch(null),
   description_revision: z.number().optional().catch(0),
+  checkin_quiet_hours: z.object({
+    enabled: z.boolean(),
+    start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    end: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    timezone: z.string().min(1),
+  }).optional().catch(undefined),
   checkin_enabled: z.boolean().optional().catch(false),
   checkin_interval_seconds: z.number().optional().catch(14400),
   checkin_paused_reason: z.string().nullable().optional().catch(null),
@@ -2032,6 +2041,8 @@ export const ListProjectsResponseSchema = z.object({
 }).loose();
 
 export const ProjectCheckinStatusSchema = z.object({
+  quiet: z.boolean().optional().catch(undefined),
+  quiet_boundary: z.string().optional().catch(undefined),
   status: z.enum(["idle", "running", "silent", "reported", "failed", "timeout", "offline", "cancelled", "unknown"]).catch("unknown"),
   manual: z.boolean().catch(false),
   failure_reason: z.string().optional().catch(undefined),
@@ -4689,6 +4700,56 @@ export const GuestLimitSchema = z
             guests: value.guests ?? 0,
             pendingInvitations: value.pending_invitations ?? 0,
           },
+  );
+
+// A preview that cannot be read has no cutoff, and the dialog will not run a
+// cleanup without one.
+const StorageCleanupOptionSchema = z
+  .object({
+    older_than_days: z.number().int().nonnegative().catch(0).default(0),
+    attachment_count: z.number().int().nonnegative().catch(0).default(0),
+    issue_count: z.number().int().nonnegative().catch(0).default(0),
+    total_bytes: z.number().int().nonnegative().catch(0).default(0),
+  })
+  .loose()
+  .transform(
+    (value): StorageCleanupOption => ({
+      olderThanDays: value.older_than_days,
+      attachmentCount: value.attachment_count,
+      issueCount: value.issue_count,
+      totalBytes: value.total_bytes,
+    }),
+  );
+
+// A preview without an ID cannot be run.
+export const StorageCleanupPreviewSchema = z
+  .object({
+    preview_id: z.string().catch("").default(""),
+    options: z.array(StorageCleanupOptionSchema).catch([]).default([]),
+  })
+  .loose()
+  .transform(
+    (value): StorageCleanupPreview => ({
+      previewId: value.preview_id,
+      options: value.options,
+    }),
+  );
+
+export const StorageCleanupResultSchema = z
+  .object({
+    deleted_count: z.number().int().nonnegative().catch(0).default(0),
+    freed_bytes: z.number().int().nonnegative().catch(0).default(0),
+    has_more: z.boolean().catch(false).default(false),
+    remaining_count: z.number().int().nonnegative().catch(0).default(0),
+  })
+  .loose()
+  .transform(
+    (value): StorageCleanupResult => ({
+      deletedCount: value.deleted_count,
+      freedBytes: value.freed_bytes,
+      hasMore: value.has_more,
+      remainingCount: value.remaining_count,
+    }),
   );
 
 // Storage usage that cannot be read, or an action from a newer server, reads

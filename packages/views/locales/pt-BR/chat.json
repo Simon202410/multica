@@ -67,7 +67,9 @@
     "remove": "Remover mensagem na fila",
     "more": "Mais ações da fila",
     "fallback": "Mensagem na fila",
-    "action_failed_toast": "Não foi possível atualizar a mensagem na fila"
+    "action_failed_toast": "Não foi possível atualizar a mensagem na fila",
+    "finish_draft": "Envie ou limpe o rascunho antes de editar a mensagem na fila.",
+    "edit_waiting": "A mensagem na fila aparecerá aqui quando você enviar ou limpar o rascunho."
   },
   "message_list": {
     "jump_to_latest": "Ir para a mais recente",
@@ -118,9 +120,7 @@
     "quick_actions_heading": "Perguntas de acompanhamento",
     "quick_actions_aria": "Perguntas sugeridas",
     "quick_actions_regenerate": "Gerar novas sugestões",
-    "quick_actions_regenerate_failed": "Não foi possível atualizar as sugestões. Tente novamente.",
-    "quick_actions_edit": "Editar",
-    "quick_actions_send": "Enviar"
+    "quick_actions_regenerate_failed": "Não foi possível atualizar as sugestões. Tente novamente."
   },
   "session_history": {
     "untitled": "Sem título",

@@ -2012,6 +2012,7 @@ type Project struct {
 	CheckinLastActivityAt    pgtype.Timestamptz `json:"checkin_last_activity_at"`
 	CheckinLastOverviewHash  pgtype.Text        `json:"checkin_last_overview_hash"`
 	CheckinLastResourcesHash pgtype.Text        `json:"checkin_last_resources_hash"`
+	CheckinQuietHours        []byte             `json:"checkin_quiet_hours"`
 }
 
 type ProjectFolder struct {
@@ -2263,6 +2264,21 @@ type SquadMember struct {
 	MemberID   pgtype.UUID        `json:"member_id"`
 	Role       string             `json:"role"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
+type StorageCleanupPreview struct {
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	ID          pgtype.UUID        `json:"id"`
+	CreatedBy   pgtype.UUID        `json:"created_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type StorageCleanupPreviewAttachment struct {
+	WorkspaceID  pgtype.UUID `json:"workspace_id"`
+	PreviewID    pgtype.UUID `json:"preview_id"`
+	AttachmentID pgtype.UUID `json:"attachment_id"`
+	IssueID      pgtype.UUID `json:"issue_id"`
+	CommentID    pgtype.UUID `json:"comment_id"`
 }
 
 type SysCronExecution struct {

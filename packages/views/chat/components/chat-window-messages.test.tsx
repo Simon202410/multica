@@ -7,7 +7,6 @@ import type { ChatMessage } from "@multica/core/types";
 import { ChatWindowMessages } from "./chat-window-messages";
 
 const fetchMessages = vi.hoisted(() => vi.fn());
-const fetchMessages = vi.hoisted(() => vi.fn());
 const fetchTaskMessages = vi.hoisted(() => vi.fn());
 vi.mock("@multica/core/api", () => ({
   api: {
