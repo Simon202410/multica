@@ -27,6 +27,9 @@ interface Props {
   currentAgentId: string | null;
   onPick: (agent: Agent) => void;
   onClose: () => void;
+  title?: string;
+  subtitle?: string;
+  allowUnbound?: boolean;
 }
 
 export function AgentPickerSheet({
@@ -35,6 +38,9 @@ export function AgentPickerSheet({
   currentAgentId,
   onPick,
   onClose,
+  title,
+  subtitle,
+  allowUnbound = false,
 }: Props) {
   const { t } = useT("chat");
   const insets = useSafeAreaInsets();
@@ -60,7 +66,12 @@ export function AgentPickerSheet({
           <View className="items-center pb-0.5 pt-2.5">
             <View className="h-1 w-9 rounded-full bg-border-strong/50" />
           </View>
-          <SheetHeader title={t("picker.title")} onClose={onClose} />
+          <SheetHeader title={title ?? t("picker.title")} onClose={onClose} />
+          {subtitle ? (
+            <Text className="px-4 pb-1 text-footnote text-tertiary">
+              {subtitle}
+            </Text>
+          ) : null}
 
           <ScrollView
             className="flex-shrink"
@@ -76,10 +87,11 @@ export function AgentPickerSheet({
               agents.map((agent) => {
                 const selected = agent.id === currentAgentId;
                 const runtimeBound = isAgentRuntimeBound(agent);
+                const disabled = !allowUnbound && !runtimeBound;
                 return (
                   <Pressable
                     key={agent.id}
-                    disabled={!runtimeBound}
+                    disabled={disabled}
                     onPress={() => {
                       onPick(agent);
                       onClose();
@@ -87,7 +99,7 @@ export function AgentPickerSheet({
                     className={cn(
                       "min-h-[64px] flex-row items-center gap-3 border-b border-border/50 px-4 py-2.5 active:bg-secondary/60",
                       selected && "bg-secondary/45",
-                      !runtimeBound && "opacity-50",
+                      disabled && "opacity-50",
                     )}
                   >
                     <ActorAvatar

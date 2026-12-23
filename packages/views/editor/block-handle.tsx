@@ -9,7 +9,7 @@ import {
 } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useReducedMotion } from "@multica/core/appearance";
-import { useIssueImageLayoutStore } from "@multica/core/issues/stores";
+import { useImageLayout } from "./image-layout-context";
 import { UI_EASE_IN, UI_EASE_OUT, UI_MOTION_DURATION } from "@multica/ui/lib/motion";
 import type { Editor } from "@tiptap/core";
 import type { EditorView } from "@tiptap/pm/view";
@@ -173,7 +173,7 @@ export function BlockHandle({
 }) {
   const { t } = useT("editor");
   const reduceMotion = useReducedMotion();
-  const imageLayout = useIssueImageLayoutStore((state) => state.layout);
+  const { layout: imageLayout } = useImageLayout();
   const [position, setPosition] = useState<HandlePosition | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const gripRef = useRef<HTMLButtonElement>(null);

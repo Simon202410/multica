@@ -71,7 +71,10 @@ import {
 } from "../editor/utils/link-handler";
 import { preprocessMarkdown } from "../editor/utils/preprocess";
 import { highlightToHtml } from "../editor/utils/highlight-markdown";
+import { RICH_LINK_TARGET_ATTRIBUTE, RichLinkContext } from "./link-context";
+import { rehypeHeadingSlugs } from "./heading-slugs";
 import { AttachmentDownloadProvider } from "../editor/attachment-download-context";
+import { ImageLayoutScope, useImageLayoutController } from "../editor/image-layout-context";
 import { useOpenAttachmentLink } from "../editor/use-open-attachment-link";
 import { Attachment as AttachmentRenderer } from "../editor/attachment";
 import {
@@ -79,6 +82,7 @@ import {
   trimTrailingPendingFenceOpener,
   type FenceInfo,
 } from "./streaming-fence";
+import { splitMarkdownBlocks } from "./streaming-blocks";
 import { remarkRepairCjkStrongTrailingWhitespace } from "./cjk-emphasis";
 import {
   CodeBlockShell,
@@ -267,7 +271,31 @@ function RichLink({ href, children, node }: { href?: string; children?: ReactNod
   // (web), modified clicks are left to the browser — the only way to get a
   // real background tab.
   const desktopTabs = !!useOptionalNavigation()?.openInNewTab;
-
+  const resolveRichLink = useContext(RichLinkContext);
+  const onActivate = href ? resolveRichLink?.(href) : null;
+  if (onActivate) {
+    return (
+      <a
+        role="link"
+        tabIndex={0}
+        {...{ [RICH_LINK_TARGET_ATTRIBUTE]: href }}
+        className="cursor-pointer"
+        onClick={(event) => {
+          event.preventDefault();
+          if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onActivate();
+        }}
+        onAuxClick={(event) => event.preventDefault()}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            onActivate();
+          }
+        }}
+      >
+        {children}
+      </a>
+    );
+  }
   if (href?.startsWith("slash://skill/")) {
     const rawLabel = (childrenToLabel(children) ?? "").replace(/^[/$]/, "");
     return <span className="slash-command">${rawLabel || "?"}</span>;
@@ -472,7 +500,13 @@ function RichCode({ className, children, node, ...props }: RichCodeProps) {
     return <code {...props}>{children}</code>;
   }
 
-  return <StaticCodeBody language={language} body={codeChildrenToText(children)} />;
+  return (
+    <StaticCodeBody
+      language={language}
+      body={codeChildrenToText(children)}
+      cacheHighlight={!(phase === "streaming" && !fence?.closed)}
+    />
+  );
 }
 
 /**
@@ -626,12 +660,89 @@ function RichListItem({
   );
 }
 
+function isImageOnlyParagraph(node: ExtraProps["node"]): boolean {
+  const children = node?.children;
+  if (!children?.length) return false;
+  let hasImage = false;
+  for (const child of children) {
+    if (child.type === "element" && child.tagName === "img") {
+      hasImage = true;
+      continue;
+    }
+    if (child.type === "element" && child.tagName === "br") continue;
+    if (child.type === "text" && !child.value.trim()) continue;
+    return false;
+  }
+  return hasImage;
+}
+
+function isWhitespaceChild(child: ReactNode): boolean {
+  return typeof child === "string" && !child.trim();
+}
+
+function RichImage({ src, alt, title, width }: ComponentPropsWithoutRef<"img"> & ExtraProps) {
+  const parsedWidth =
+    typeof width === "number"
+      ? width
+      : typeof width === "string"
+        ? parseInt(width, 10)
+        : NaN;
+  const displayWidth =
+    Number.isFinite(parsedWidth) && parsedWidth > 0 ? parsedWidth : undefined;
+  return (
+    <AttachmentRenderer
+      attachment={{
+        kind: "url",
+        url: typeof src === "string" ? src : "",
+        filename: alt ?? "",
+        displayWidth,
+        caption: typeof title === "string" && title.trim() ? title : undefined,
+        forceKind: "image",
+      }}
+    />
+  );
+}
+
+function markAdjacentImageBreaks(children: ReactNode): ReactNode {
+  if (!Array.isArray(children) || children.length < 3) return children;
+  let changed = false;
+  const result = children.map((child, i) => {
+    if (!isValidElement(child) || child.type !== "br") return child;
+    let prev = i - 1;
+    while (prev >= 0 && isWhitespaceChild(children[prev])) prev--;
+    let next = i + 1;
+    while (next < children.length && isWhitespaceChild(children[next])) next++;
+    const prevChild = prev >= 0 ? children[prev] : null;
+    const nextChild = next < children.length ? children[next] : null;
+    if (
+      isValidElement(prevChild) &&
+      prevChild.type === RichImage &&
+      isValidElement(nextChild) &&
+      nextChild.type === RichImage
+    ) {
+      changed = true;
+      return <br key={child.key} data-image-break="" />;
+    }
+    return child;
+  });
+  return changed ? result : children;
+}
+
+function RichParagraph({ node, children, ...props }: ComponentPropsWithoutRef<"p"> & ExtraProps) {
+  return (
+    <p {...props} data-image-only={isImageOnlyParagraph(node) ? "" : undefined}>
+      {markAdjacentImageBreaks(children)}
+    </p>
+  );
+}
+
 // The components map is module-level and static: it never depends on density,
 // phase or the fence gate, so its identity is stable for the lifetime of the
 // app and react-markdown can bail out of unchanged subtrees.
 const COMPONENTS: Partial<Components> = {
   a: RichLink,
   li: RichListItem,
+  p: RichParagraph,
 
   // Images — unified through <Attachment>. The resolver context provided by
   // AttachmentDownloadProvider turns a CDN URL into a full record when
@@ -639,28 +750,7 @@ const COMPONENTS: Partial<Components> = {
   // -modal. forceKind is mandatory: markdown `![]()` carries no content-type
   // and alt is commonly empty, so without it images fall through to file-card
   // chrome.
-  img: ({ src, alt, title, width }) => {
-    const parsedWidth =
-      typeof width === "number"
-        ? width
-        : typeof width === "string"
-          ? parseInt(width, 10)
-          : NaN;
-    const displayWidth =
-      Number.isFinite(parsedWidth) && parsedWidth > 0 ? parsedWidth : undefined;
-    return (
-      <AttachmentRenderer
-        attachment={{
-          kind: "url",
-          url: typeof src === "string" ? src : "",
-          filename: alt ?? "",
-          displayWidth,
-          caption: typeof title === "string" && title.trim() ? title : undefined,
-          forceKind: "image",
-        }}
-      />
-    );
-  },
+  img: RichImage,
 
   // FileCard & Callout — intercept <div data-type="...">
   div: ({ node, children, ...props }) => {
@@ -723,6 +813,7 @@ const REMARK_PLUGINS = [
 const REHYPE_PLUGINS = [
   rehypeRaw,
   [rehypeSanitize, markdownSanitizeSchema],
+  rehypeHeadingSlugs,
   rehypeKatex,
 ] satisfies NonNullable<ReactMarkdownOptions["rehypePlugins"]>;
 
@@ -865,16 +956,15 @@ function PlainTextContent(props: RichContentProps) {
   );
 }
 
-function MarkdownContent(props: RichContentProps) {
-  const { content, attachments, attachmentsLoading = false, phase = "settled" } = props;
-  // Subscribed, not read once. The CDN config is fetched asynchronously after
-  // auth, so content that renders first would otherwise keep its legacy CDN
-  // links as plain anchors permanently — the preprocess step that turns them
-  // into file cards had already run against an empty domain and nothing would
-  // re-run it. Subscribing puts the value in the memo dependencies below, so a
-  // late config arrival reprocesses exactly once.
-  const cdnDomain = useConfigStore((s) => s.cdnDomain);
-
+const MemoizedMarkdownBlock = memo(function MemoizedMarkdownBlock({
+  content,
+  cdnDomain,
+  phase,
+}: {
+  content: string;
+  cdnDomain: string;
+  phase: RichContentPhase;
+}) {
   const settled = phase === "settled";
   const { processed, fences, element } = useMemo(
     () =>
@@ -886,17 +976,7 @@ function MarkdownContent(props: RichContentProps) {
   const tableSource = useMemo(() => ({ source: content, rendered: processed }), [content, processed]);
   const fenceGate = useMemo<FenceGateContextValue>(() => ({ fences, phase }), [fences, phase]);
 
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const hover = useLinkHover(wrapperRef);
-
-  // Memoize the react-markdown subtree on its only real inputs. Unrelated
-  // parent re-renders (a sibling agent task streaming over WebSocket fires one
-  // every ~100ms) would otherwise re-run react-markdown, which hands `<code>` a
-  // fresh `dangerouslySetInnerHTML` object each time; React then rewrites the
-  // highlighted innerHTML even though the string is byte-identical, tearing
-  // down every hljs <span> and collapsing any active text selection inside a
-  // code block (MUL-3621). A stable element reference lets React bail out.
-  const markdown = useMemo(
+  return useMemo(
     () => (
       <FenceGateContext.Provider value={fenceGate}>
         <RichTableSourceContext.Provider value={tableSource}>
@@ -906,13 +986,98 @@ function MarkdownContent(props: RichContentProps) {
     ),
     [element, fenceGate, tableSource],
   );
+});
+
+function MarkdownContent(props: RichContentProps) {
+  const { content, attachments, attachmentsLoading = false, phase = "settled" } = props;
+  // Subscribed, not read once. The CDN config is fetched asynchronously after
+  // auth, so content that renders first would otherwise keep its legacy CDN
+  // links as plain anchors permanently — the preprocess step that turns them
+  // into file cards had already run against an empty domain and nothing would
+  // re-run it. Subscribing puts the value in the memo dependencies below, so a
+  // late config arrival reprocesses exactly once.
+  const cdnDomain = useConfigStore((s) => s.cdnDomain);
+
+  // Latch whether this mounted instance ever streamed. While streaming we
+  // split into independent top-level blocks so completed prefix blocks stay
+  // frozen (O(1) per token instead of O(N^2)). When the same mounted instance
+  // transitions from streaming → settled, keep the block tree intact so
+  // prefix DOM nodes and active text selections never tear down on completion.
+  const hasStreamedRef = useRef(phase === "streaming");
+  if (phase === "streaming") hasStreamedRef.current = true;
+  const useBlockMode = hasStreamedRef.current;
+
+  const blocks = useMemo(
+    () => (useBlockMode ? splitMarkdownBlocks(content) : null),
+    [content, useBlockMode],
+  );
+
+  const settled = phase === "settled";
+  const singlePass = useMemo(
+    () =>
+      useBlockMode
+        ? null
+        : settled
+          ? cachedRenderMarkdown(content, cdnDomain)
+          : renderMarkdown(content, cdnDomain, true),
+    [content, cdnDomain, settled, useBlockMode],
+  );
+  const tableSource = useMemo(
+    () => (singlePass ? { source: content, rendered: singlePass.processed } : null),
+    [content, singlePass],
+  );
+  const fenceGate = useMemo<FenceGateContextValue | null>(
+    () => (singlePass ? { fences: singlePass.fences, phase } : null),
+    [singlePass, phase],
+  );
+
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const hover = useLinkHover(wrapperRef);
+  const imageLayout = useImageLayoutController();
+
+  // Memoize the react-markdown subtree on its only real inputs. Unrelated
+  // parent re-renders (a sibling agent task streaming over WebSocket fires one
+  // every ~100ms) would otherwise re-run react-markdown, which hands `<code>` a
+  // fresh `dangerouslySetInnerHTML` object each time; React then rewrites the
+  // highlighted innerHTML even though the string is byte-identical, tearing
+  // down every hljs <span> and collapsing any active text selection inside a
+  // code block (MUL-3621). A stable element reference lets React bail out.
+  const markdown = useMemo(() => {
+    if (blocks) {
+      return blocks.map((block, index) => {
+        const isTail = index === blocks.length - 1;
+        return (
+          <MemoizedMarkdownBlock
+            key={index}
+            content={block}
+            cdnDomain={cdnDomain}
+            phase={isTail ? phase : "settled"}
+          />
+        );
+      });
+    }
+    if (!singlePass || !fenceGate || !tableSource) return null;
+    return (
+      <FenceGateContext.Provider value={fenceGate}>
+        <RichTableSourceContext.Provider value={tableSource}>
+          {singlePass.element}
+        </RichTableSourceContext.Provider>
+      </FenceGateContext.Provider>
+    );
+  }, [blocks, cdnDomain, fenceGate, phase, singlePass, tableSource]);
 
   return (
     <AttachmentDownloadProvider attachments={attachments} loading={attachmentsLoading}>
-      <div ref={wrapperRef} {...contentWrapperProps(props)}>
-        {markdown}
-        <LinkHoverCard {...hover} />
-      </div>
+      <ImageLayoutScope value={imageLayout}>
+        <div
+          ref={wrapperRef}
+          {...contentWrapperProps(props)}
+          data-image-layout={imageLayout.enabled ? imageLayout.layout : undefined}
+        >
+          {markdown}
+          <LinkHoverCard {...hover} />
+        </div>
+      </ImageLayoutScope>
     </AttachmentDownloadProvider>
   );
 }

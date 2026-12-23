@@ -30,10 +30,12 @@ import type {
   ChatMessage,
   ChatDraftRestoresResponse,
   ChatPendingTask,
+  ChatQueuedTask,
   ChatSession,
   ChatWakeup,
   PrioritizeQueuedChatTaskResponse,
   RetryChatTaskResponse,
+  ReorderQueuedChatTasksResponse,
   SendChatMessageResponse,
   StartMikaOnboardingResponse,
   Comment,
@@ -90,7 +92,6 @@ import type {
   IssueUnread,
   Label,
   Project,
-  ProjectProgressDetail,
   ProjectActivityPage,
   ListProjectsResponse,
   MemberWithUser,
@@ -937,6 +938,58 @@ export const SidebarProjectPrefsDocSchema = z.object({
 
 export type SidebarProjectPrefsDoc = z.infer<typeof SidebarProjectPrefsDocSchema>;
 
+/**
+ * The `v1_sidebar` preference document (Multica 1.0 single sidebar). Lenient
+ * on unknown/missing fields so older and newer Web/Desktop clients coexist
+ * cleanly across rolling deploys.
+ */
+export const V1SidebarPrefsDocSchema = z.object({
+  pinnedAgentKeys: z
+    .array(z.unknown())
+    .catch([])
+    .transform((keys) => keys.filter((k): k is string => typeof k === "string")),
+  dismissedAgents: z
+    .record(z.string(), z.unknown())
+    .catch({})
+    .transform((map) => {
+      const clean: Record<string, number> = {};
+      for (const [key, value] of Object.entries(map)) {
+        if (typeof value === "number" && Number.isFinite(value)) clean[key] = value;
+      }
+      return clean;
+    }),
+  addedProjectIds: z
+    .array(z.unknown())
+    .catch([])
+    .transform((ids) => ids.filter((id): id is string => typeof id === "string")),
+  removedProjectIds: z
+    .array(z.unknown())
+    .catch([])
+    .transform((ids) => ids.filter((id): id is string => typeof id === "string")),
+  projectOrder: z
+    .array(z.unknown())
+    .catch([])
+    .transform((ids) => ids.filter((id): id is string => typeof id === "string")),
+  agentsCollapsed: z.boolean().optional().catch(undefined),
+  projectsCollapsed: z.boolean().optional().catch(undefined),
+  issuesCollapsed: z.boolean().optional().catch(undefined),
+  inboxWorkingCollapsed: z.boolean().optional().catch(undefined),
+  showDocs: z.boolean().optional().catch(undefined),
+  showAutomation: z.boolean().optional().catch(undefined),
+  hiddenSections: z
+    .array(z.unknown())
+    .optional()
+    .catch(undefined)
+    .transform((keys) => keys?.filter((k): k is string => typeof k === "string")),
+  sectionOrder: z
+    .array(z.unknown())
+    .optional()
+    .catch(undefined)
+    .transform((keys) => keys?.filter((k): k is string => typeof k === "string")),
+});
+
+export type V1SidebarPrefsDoc = z.infer<typeof V1SidebarPrefsDocSchema>;
+
 export interface CreateIssueViewRequest {
   name: string;
   scope_type: "workspace" | "my" | "project";
@@ -1198,6 +1251,7 @@ export const ChatMessageSchema = z.object({
   role: z.enum(["user", "assistant"]).catch("assistant"),
   content: z.string().default(""),
   task_id: z.string().nullable().default(null),
+  input_task_id: z.string().nullish().catch(undefined),
   created_at: z.string().default(""),
   attachments: z.array(AttachmentSchema).optional(),
   failure_reason: z.string().nullable().optional(),
@@ -1347,11 +1401,47 @@ const AgentQuestionAnswerSchema = z.object({
   })),
 }).nullable().optional().catch(undefined);
 
+const CommentReplyActionItemSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("set_status"), status: z.string().min(1) }),
+  z.object({
+    type: z.literal("mark_duplicate"),
+    duplicate_of_issue_id: z.string().min(1),
+    duplicate_of_identifier: z.string().optional().catch(undefined),
+  }),
+  z.object({
+    type: z.literal("assign"),
+    assignee_type: z.string().optional().catch(undefined),
+    assignee_id: z.string().optional().catch(undefined),
+  }),
+  z.object({
+    type: z.literal("set_priority"),
+    priority: z.enum(["urgent", "high", "medium", "low", "none"]),
+  }),
+  z.object({ type: z.literal("resolve_thread") }),
+]);
+
+// Lenient per-item parse: a future action type from a newer server drops just
+// that item instead of blanking the whole comment or timeline.
+const CommentReplyActionsSchema = z
+  .array(z.unknown())
+  .transform((items) =>
+    items.flatMap((item) => {
+      const parsed = CommentReplyActionItemSchema.safeParse(item);
+      return parsed.success ? [parsed.data] : [];
+    }),
+  )
+  .nullable()
+  .optional()
+  .catch(undefined);
+
 const agentQuestionFields = {
   question: AgentQuestionSchema,
   question_answer: AgentQuestionAnswerSchema,
   question_answered_at: z.string().nullable().optional().catch(undefined),
   question_answer_comment_id: z.string().nullable().optional().catch(undefined),
+  question_dismissed: z.boolean().optional().catch(undefined),
+  reply_actions: CommentReplyActionsSchema,
+  reply_actions_text: z.string().nullable().optional().catch(undefined),
 };
 
 const TimelineEntrySchema = z.object({
@@ -2063,42 +2153,6 @@ export const ProjectCheckinStatusSchema = z.object({
   overdue: z.boolean().catch(false),
 });
 
-export const ProjectProgressDetailSchema = z.object({
-  progress: ProjectProgressSchema,
-  by_assignee: z.array(z.object({
-    assignee_type: z.enum(["member", "agent", "squad"]).nullable().catch(null),
-    assignee_id: z.string().nullable().default(null),
-    scope: z.number().default(0),
-    completed: z.number().default(0),
-    started: z.number().default(0),
-  }).loose()).default([]),
-  // Older servers omit it; the label breakdown then has nothing to show.
-  by_label: z.array(z.object({
-    label_id: z.string().nullable().default(null),
-    scope: z.number().default(0),
-    completed: z.number().default(0),
-    started: z.number().default(0),
-  }).loose()).default([]).catch([]),
-  history: z.array(z.object({
-    date: z.string(),
-    scope: z.number().default(0),
-    started: z.number().default(0),
-    completed: z.number().default(0),
-  }).loose()).default([]),
-  forecast: z.object({
-    completion_date: z.string(),
-    weekly_velocity: z.number(),
-  }).loose().nullable().default(null).catch(null),
-}).loose();
-
-export const EMPTY_PROJECT_PROGRESS_DETAIL: ProjectProgressDetail = {
-  progress: { unit: "issues", scope: 0, completed: 0, started: 0, unstarted: 0, cancelled: 0, percent: 0 },
-  by_assignee: [],
-  by_label: [],
-  history: [],
-  forecast: null,
-};
-
 export const ProjectBranchIssuesSchema = z.array(z.object({
   stage: z.number().int().positive().nullish().catch(undefined),
   assignee_type: z.string().nullish().catch(undefined),
@@ -2109,7 +2163,6 @@ export const ProjectBranchIssuesSchema = z.array(z.object({
   title: z.string().default(""),
   status: z.string().default(""),
 }));
-
 export const ProjectActivityPageSchema = z.object({
   entries: z.array(z.object({
     id: z.string(),
@@ -2365,6 +2418,39 @@ export const SubscribersListSchema = z.array(SubscriberSchema);
 export const ChildIssuesResponseSchema = z.object({
   issues: z.array(IssueSchema).default([]),
 }).loose();
+
+export const IssueTreeNodeSchema = z
+  .object({
+    id: z.string(),
+    workspace_id: z.string(),
+    number: z.number(),
+    identifier: z.string(),
+    title: z.string(),
+    status: z.string(),
+    status_category: z
+      .string()
+      .transform((value) => normalizeIssueStatusCategory(value) ?? value)
+      .optional(),
+    status_name: z.string().optional().catch(undefined),
+    priority: z.string().default("none").catch("none"),
+    assignee_type: z.string().nullable().default(null).catch(null),
+    assignee_id: z.string().nullable().default(null).catch(null),
+    parent_issue_id: z.string().nullable().default(null).catch(null),
+    project_id: z.string().nullable().default(null).catch(null),
+    stage: z.number().nullable().default(null).catch(null),
+  })
+  .loose();
+
+export const IssueTreeResponseSchema = z
+  .object({
+    root_id: z.string().min(1),
+    current_id: z.string().min(1),
+    nodes: z.array(IssueTreeNodeSchema).default([]),
+    truncated: z.boolean().default(false),
+    truncated_reason: z.string().optional().catch(undefined),
+    max_depth: z.number().int().positive().optional().catch(undefined),
+  })
+  .loose();
 
 export const IssueDuplicatesResponseSchema = z.object({
   duplicate_of: IssueSchema.nullable().default(null),
@@ -2796,6 +2882,23 @@ export const AgentActivityBucketListSchema = z.array(z.object({
 
 export const AgentTaskListSchema = z.array(AgentTaskSchema);
 
+// Working-agent summary rows power live status chips across issue headers and
+// the project chat running-agents pill. Malformed optional fields (such as a
+// null `issue_ids` array) degrade per-field rather than throwing at render
+// time; a non-array response degrades to `[]` via `parseWithFallback`.
+export const WorkspaceWorkingAgentSchema = z.object({
+  id: z.string(),
+  name: z.string().catch(""),
+  avatar_url: z.string().nullable().optional().transform((v) => v ?? null).catch(null),
+  running_task_count: z.number().int().nonnegative().catch(0),
+  issue_ids: z
+    .array(z.unknown())
+    .transform((arr) => arr.filter((v): v is string => typeof v === "string" && v.length > 0))
+    .catch([]),
+}).loose();
+
+export const WorkspaceWorkingAgentListSchema = z.array(WorkspaceWorkingAgentSchema);
+
 export const ReassignTaskResponseSchema = z.object({
   cancelled_task: AgentTaskSchema,
   task: AgentTaskSchema,
@@ -2987,7 +3090,7 @@ export const ChatDraftRestoresResponseSchema = z.object({
   restores: z.array(ChatDraftRestoreSchema).default([]),
 }).loose();
 
-const ChatQueuedTaskSchema = z.object({
+export const ChatQueuedTaskSchema: z.ZodType<ChatQueuedTask> = z.object({
   queue_after_task_id: z.string().optional().catch(undefined),
   task_id: z.string(),
   status: z.string().default("queued"),
@@ -3006,6 +3109,12 @@ const ChatQueuedTaskSchema = z.object({
   content: z.string().optional(),
   wakeup_id: z.string().optional().catch(undefined),
 }).loose();
+
+export const EMPTY_CHAT_QUEUED_TASK: ChatQueuedTask = {
+  task_id: "",
+  status: "queued",
+  created_at: "",
+};
 
 const ChatQueuedTasksSchema = z.array(z.unknown()).transform((tasks) =>
   tasks.flatMap((task) => {
@@ -3123,6 +3232,14 @@ export const PrioritizeQueuedChatTaskResponseSchema:
 
 export const EMPTY_PRIORITIZE_QUEUED_CHAT_TASK_RESPONSE:
   PrioritizeQueuedChatTaskResponse = { task_id: "" };
+
+export const ReorderQueuedChatTasksResponseSchema:
+  z.ZodType<ReorderQueuedChatTasksResponse> = z.object({
+    queued_tasks: ChatQueuedTasksSchema,
+  }).loose();
+
+export const EMPTY_REORDER_QUEUED_CHAT_TASKS_RESPONSE:
+  ReorderQueuedChatTasksResponse = { queued_tasks: [] };
 
 export const EMPTY_CHAT_DRAFT_RESTORES: ChatDraftRestoresResponse = {
   restores: [],
@@ -4142,7 +4259,7 @@ export const EMPTY_CREATE_BILLING_PORTAL_SESSION_RESPONSE: CreateBillingPortalSe
 //     surface as unknown rather than be coerced into a known one.
 
 const WorkspaceSubscriptionIntervalSchema = z.enum(["month", "year"]);
-const WorkspaceSubscriptionPaidPlanSchema = z.enum(["pro", "business"]);
+const WorkspaceSubscriptionPaidPlanSchema = z.enum(["pro", "business", "scale"]);
 
 // Stripe hosts Checkout and Portal, so those URLs leave the app. `z.string()
 // .url()` is not enough on its own — `new URL("javascript:...")` parses — and
@@ -4220,6 +4337,13 @@ export const WorkspaceSubscriptionSummarySchema = z
     entitlement: WorkspaceSubscriptionEntitlementsSchema,
     billing_interval: WorkspaceSubscriptionIntervalSchema.nullable(),
     human_members: z.number().int().nonnegative(),
+    storage_upgrade: z.object({
+      seats: z.number().int().positive(),
+      pro_bytes: z.number().int().positive(),
+      business_bytes: z.number().int().positive(),
+      scale_bytes: z.number().int().positive().nullish().catch(undefined),
+      trial_bytes: z.number().int().positive().nullish(),
+    }).loose().nullish().catch(null),
     seat_capacity: z
       .object({
         purchased: z.number().int().positive(),
@@ -4307,6 +4431,17 @@ export const WorkspaceSubscriptionSummarySchema = z
       entitlement: value.entitlement,
       billingInterval: value.billing_interval,
       humanMembers: value.human_members,
+      storageUpgrade: value.storage_upgrade
+        ? {
+            seats: value.storage_upgrade.seats,
+            proBytes: value.storage_upgrade.pro_bytes,
+            businessBytes: value.storage_upgrade.business_bytes,
+            ...(value.storage_upgrade.scale_bytes != null
+              ? { scaleBytes: value.storage_upgrade.scale_bytes }
+              : {}),
+            trialBytes: value.storage_upgrade.trial_bytes ?? null,
+          }
+        : null,
       seatCapacity: value.seat_capacity
         ? {
             purchased: value.seat_capacity.purchased,
@@ -4533,11 +4668,22 @@ const WorkspaceAutopilotAddonPriceSchema = z
 // number: the plan labels it feeds are hints, and a wrong one would point a
 // user at the wrong plan.
 const PlanDaysSchema = z.number().int().positive().nullable().catch(null).default(null);
+const OptionalPlanQuotaSchema = z.number().int().positive().optional().catch(undefined);
 
 const WorkspacePlanLimitSchema = z
-  .object({ dashboard_history_days: PlanDaysSchema })
+  .object({
+    dashboard_history_days: PlanDaysSchema,
+    autopilot_runs: OptionalPlanQuotaSchema,
+    app_tool_calls: OptionalPlanQuotaSchema,
+    storage_bytes: OptionalPlanQuotaSchema,
+  })
   .loose()
-  .transform((value) => ({ dashboardHistoryDays: value.dashboard_history_days }));
+  .transform((value) => ({
+    dashboardHistoryDays: value.dashboard_history_days,
+    ...(value.autopilot_runs !== undefined ? { autopilotRuns: value.autopilot_runs } : {}),
+    ...(value.app_tool_calls !== undefined ? { appToolCalls: value.app_tool_calls } : {}),
+    ...(value.storage_bytes !== undefined ? { storageBytes: value.storage_bytes } : {}),
+  }));
 
 // Plan limits are optional: an older Cloud does not send them, and a malformed
 // block reads as absent rather than failing the prices themselves.
@@ -4546,14 +4692,23 @@ const WorkspacePlanLimitsSchema = z
     free: WorkspacePlanLimitSchema,
     pro: WorkspacePlanLimitSchema,
     business: WorkspacePlanLimitSchema,
+    scale: WorkspacePlanLimitSchema.optional().catch(undefined),
   })
   .loose()
   .transform(
-    (value): WorkspacePlanLimits => ({
-      free: value.free,
-      pro: value.pro,
-      business: value.business,
-    }),
+    (value): WorkspacePlanLimits =>
+      value.scale !== undefined
+        ? {
+            free: value.free,
+            pro: value.pro,
+            business: value.business,
+            scale: value.scale,
+          }
+        : {
+            free: value.free,
+            pro: value.pro,
+            business: value.business,
+          },
   )
   .nullable()
   .catch(null)
@@ -4584,6 +4739,9 @@ export const WorkspaceSubscriptionPricesSchema = z
   .object({
     pro: WorkspaceSubscriptionPlanPricesSchema,
     business: WorkspaceSubscriptionPlanPricesSchema,
+    scale: WorkspaceSubscriptionPlanPricesSchema.nullable()
+      .optional()
+      .catch(null),
     autopilot_addon: WorkspaceAutopilotAddonPriceSchema.nullable()
       .optional()
       .catch(null),
@@ -4595,6 +4753,7 @@ export const WorkspaceSubscriptionPricesSchema = z
     (value): WorkspaceSubscriptionPrices => ({
       pro: value.pro,
       business: value.business,
+      scale: value.scale ?? null,
       autopilotAddon: value.autopilot_addon ?? null,
       launchDiscount: value.launch_discount ?? null,
       planLimits: value.plan_limits,
