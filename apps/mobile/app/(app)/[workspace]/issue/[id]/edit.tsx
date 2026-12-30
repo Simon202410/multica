@@ -40,6 +40,8 @@ import { buildIssueTextUpdate } from "@/data/issue-edit";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { useT } from "@/lib/i18n";
 import { useMentionInput } from "@/lib/use-mention-input";
+import { appendAttachmentsToMarkdown } from "@/lib/attachment-markdown";
+import { useAttachmentPicker } from "@/lib/use-attachment-picker";
 import { useColorScheme } from "@/lib/use-color-scheme";
 import { THEME } from "@/lib/theme";
 
@@ -55,6 +57,15 @@ export default function EditIssue() {
   const [initialTitle, setInitialTitle] = useState("");
   const [initialDescription, setInitialDescription] = useState("");
   const description = useMentionInput();
+  const {
+    attachments,
+    completedAttachments,
+    hasInFlightUpload,
+    pickImages,
+    pickFiles,
+    removeAttachment,
+    retryAttachment,
+  } = useAttachmentPicker({ uploadContext: id ? { issueId: id } : undefined });
   const [seeded, setSeeded] = useState(false);
   // Seed once when data arrives, before committing the form. Background
   // refetches must not overwrite edits already in progress.
@@ -76,12 +87,25 @@ export default function EditIssue() {
     return (
       title.trim() !== initialTitle ||
       currentDescription.trim() !==
-        stripChannelMediaMarkers(initialDescription).trim()
+        stripChannelMediaMarkers(initialDescription).trim() ||
+      completedAttachments.length > 0
     );
-  }, [detail.data, seeded, title, initialTitle, currentDescription, initialDescription]);
+  }, [
+    detail.data,
+    seeded,
+    title,
+    initialTitle,
+    currentDescription,
+    initialDescription,
+    completedAttachments.length,
+  ]);
 
   const canSave =
-    seeded && title.trim().length > 0 && dirty && !update.isPending;
+    seeded &&
+    title.trim().length > 0 &&
+    dirty &&
+    !hasInFlightUpload &&
+    !update.isPending;
 
   const onCancel = useCallback(() => {
     if (!dirty) {
@@ -110,7 +134,14 @@ export default function EditIssue() {
     // text baselines until this screen has a conflict reconciliation flow;
     // otherwise a real 409 would leave the draft in an unrecoverable retry
     // loop. Web/desktop keep baseline protection with their compare UI.
-    const patch = buildIssueTextUpdate(title, currentDescription);
+    const finalDescription = appendAttachmentsToMarkdown(
+      currentDescription,
+      completedAttachments,
+    );
+    const attachmentIds = completedAttachments
+      .map((a) => a.id)
+      .filter((attId): attId is string => !!attId);
+    const patch = buildIssueTextUpdate(title, finalDescription, attachmentIds);
     update.mutate(patch, {
       onSuccess: () => router.back(),
       onError: (err) => {
@@ -120,7 +151,7 @@ export default function EditIssue() {
         );
       },
     });
-  }, [canSave, title, currentDescription, update, t]);
+  }, [canSave, title, currentDescription, completedAttachments, update, t]);
 
   const headerLeft = useCallback(
     () => (
@@ -180,6 +211,13 @@ export default function EditIssue() {
                 <DescriptionField
                   description={description}
                   disabled={update.isPending}
+                  attachments={{
+                    items: attachments,
+                    onPickImages: () => void pickImages(),
+                    onPickFiles: () => void pickFiles(),
+                    onRemove: removeAttachment,
+                    onRetry: retryAttachment,
+                  }}
                 />
               </Field>
             </>

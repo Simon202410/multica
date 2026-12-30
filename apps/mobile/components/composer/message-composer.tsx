@@ -16,7 +16,6 @@ import {
 } from "react";
 import {
   ActionSheetIOS,
-  Alert,
   Keyboard,
   Pressable,
   TextInput,
@@ -27,12 +26,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router, type Href } from "expo-router";
 import * as Haptics from "expo-haptics";
-import * as ImagePicker from "expo-image-picker";
-import * as DocumentPicker from "expo-document-picker";
-import { api, MAX_FILE_SIZE } from "@/data/api";
 import { useMentionDraftStore } from "@/data/stores/mention-draft-store";
 import { useColorScheme } from "@/lib/use-color-scheme";
 import { composerActions, type RunningReplyMode } from "@/lib/composer-actions";
+import { appendAttachmentsToMarkdown } from "@/lib/attachment-markdown";
+import { useAttachmentPicker } from "@/lib/use-attachment-picker";
 import { stripMarkdown } from "@/lib/strip-markdown";
 import { THEME } from "@/lib/theme";
 import { continuousCorners } from "@/lib/radius";
@@ -40,12 +38,10 @@ import { Text } from "@/components/ui/text";
 import { IconButton } from "@/components/ui/icon-button";
 import {
   ComposerAttachmentRow,
-  type ComposerAttachmentItem,
   type MentionChip,
 } from "@/components/issue/composer-attachment-row";
 import { GlassSurface } from "@/components/ui/glass-surface";
 import { useT } from "@/lib/i18n";
-import { isStorageLimitReached } from "@/lib/upload-error";
 import { cn } from "@/lib/utils";
 
 export interface MessageComposerReplyTarget {
@@ -140,10 +136,6 @@ interface Props {
   surface?: "page" | "floating";
 }
 
-function makeLocalId(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
 /** Serialises mention chips into the markdown link form the backend
  *  regex parser recognises. The string lands at the START of the
  *  outgoing content; mobile can't position mentions inline because the
@@ -195,8 +187,24 @@ export function MessageComposer({
   const inputRef = useRef<TextInput>(null);
   const [expanded, setExpanded] = useState(false);
   const [internalText, setInternalText] = useState("");
-  const [attachments, setAttachments] = useState<ComposerAttachmentItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
+
+  const onAssetsAdded = useCallback(() => {
+    setExpanded(true);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, []);
+
+  const {
+    attachments,
+    setAttachments,
+    completedAttachments,
+    hasInFlightUpload,
+    isPickingRef,
+    pickImages: onImagePress,
+    pickFiles: onFilePress,
+    removeAttachment: onRemoveAttachment,
+    retryAttachment: onRetryAttachment,
+  } = useAttachmentPicker({ uploadContext, onAssetsAdded });
 
   // Hybrid controlled / uncontrolled pattern (React-canonical). Chat
   // passes `value`/`onChangeText` for cross-session draft persistence;
@@ -251,8 +259,11 @@ export function MessageComposer({
     defaultReplyMode,
     hasStop: !!renderStop,
     hasQueueAction: !!queueAction,
-    hasContent: text.trim().length > 0 || mentions.length > 0,
-    hasInFlightUpload: attachments.some((a) => a.status === "uploading"),
+    hasContent:
+      text.trim().length > 0 ||
+      mentions.length > 0 ||
+      completedAttachments.length > 0,
+    hasInFlightUpload,
     submitting,
     disabled,
   });
@@ -276,14 +287,15 @@ export function MessageComposer({
 
     const mentionMd = serializeMentions(mentionsSnap);
     const trimmed = textSnap.trim();
-    const content = mentionMd
+    const baseContent = mentionMd
       ? trimmed
         ? `${mentionMd} ${trimmed}`
         : mentionMd
       : trimmed;
 
-    const activeIds = attachmentsSnap
-      .filter((a) => a.status === "completed")
+    const completed = attachmentsSnap.filter((a) => a.status === "completed");
+    const content = appendAttachmentsToMarkdown(baseContent, completed);
+    const activeIds = completed
       .map((a) => a.id)
       .filter((id): id is string => !!id);
 
@@ -324,6 +336,7 @@ export function MessageComposer({
     mentions,
     attachments,
     setText,
+    setAttachments,
     clearMentions,
     onSubmit,
   ]);
@@ -348,142 +361,6 @@ export function MessageComposer({
     );
   }, [offersAlternate, queueAction, canSend, alternateQueues, handleSubmit]);
 
-  /** Streams a picked asset to /api/upload-file, updating the matching
-   *  thumbnail's status as it goes. Pulled out so retry can call it
-   *  again without re-opening the picker. */
-  const startUpload = useCallback(
-    async (
-      localId: string,
-      asset: { uri: string; name: string; type: string },
-    ) => {
-      try {
-        const result = await api.uploadFile(asset, uploadContext);
-        setAttachments((prev) =>
-          prev.map((it) =>
-            it.localId === localId
-              ? {
-                  ...it,
-                  status: "completed",
-                  id: result.id,
-                  url: result.url,
-                  downloadUrl: result.download_url,
-                }
-              : it,
-          ),
-        );
-      } catch (err) {
-        const message = isStorageLimitReached(err)
-          ? t("editor:upload.storage_full_title")
-          : err instanceof Error
-            ? err.message
-            : t("common:states.error");
-        setAttachments((prev) =>
-          prev.map((it) =>
-            it.localId === localId
-              ? { ...it, status: "failed", error: message }
-              : it,
-          ),
-        );
-      }
-    },
-    [uploadContext, t, setAttachments],
-  );
-
-  const onImagePress = useCallback(async () => {
-    const picker = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 1,
-    });
-    if (picker.canceled) return;
-    const picked = picker.assets[0];
-    if (!picked) return;
-    if (picked.fileSize != null && picked.fileSize > MAX_FILE_SIZE) {
-      Alert.alert(
-        t("composer.file_too_large_title"),
-        t("composer.file_too_large_message"),
-      );
-      return;
-    }
-    const filename = picked.fileName ?? `image-${Date.now()}.jpg`;
-    const mimeType = picked.mimeType ?? "image/jpeg";
-    const localId = makeLocalId();
-    setAttachments((prev) => [
-      ...prev,
-      {
-        localId,
-        localUri: picked.uri,
-        filename,
-        mimeType,
-        status: "uploading",
-      },
-    ]);
-    requestAnimationFrame(() => inputRef.current?.focus());
-    await startUpload(localId, {
-      uri: picked.uri,
-      name: filename,
-      type: mimeType,
-    });
-  }, [startUpload, t]);
-
-  const onFilePress = useCallback(async () => {
-    const picker = await DocumentPicker.getDocumentAsync({
-      type: "*/*",
-      copyToCacheDirectory: true,
-    });
-    if (picker.canceled) return;
-    const picked = picker.assets[0];
-    if (!picked) return;
-    if (picked.size != null && picked.size > MAX_FILE_SIZE) {
-      Alert.alert(
-        t("composer.file_too_large_title"),
-        t("composer.file_too_large_message"),
-      );
-      return;
-    }
-    const mimeType = picked.mimeType ?? "application/octet-stream";
-    const localId = makeLocalId();
-    setAttachments((prev) => [
-      ...prev,
-      {
-        localId,
-        localUri: picked.uri,
-        filename: picked.name,
-        mimeType,
-        status: "uploading",
-      },
-    ]);
-    requestAnimationFrame(() => inputRef.current?.focus());
-    await startUpload(localId, {
-      uri: picked.uri,
-      name: picked.name,
-      type: mimeType,
-    });
-  }, [startUpload, t]);
-
-  const onRemoveAttachment = useCallback((localId: string) => {
-    setAttachments((prev) => prev.filter((it) => it.localId !== localId));
-  }, [setAttachments]);
-
-  const onRetryAttachment = useCallback(
-    (localId: string) => {
-      const item = attachments.find((it) => it.localId === localId);
-      if (!item) return;
-      setAttachments((prev) =>
-        prev.map((it) =>
-          it.localId === localId
-            ? { ...it, status: "uploading", error: undefined }
-            : it,
-        ),
-      );
-      void startUpload(localId, {
-        uri: item.localUri,
-        name: item.filename,
-        type: item.mimeType,
-      });
-    },
-    [attachments, startUpload, setAttachments],
-  );
-
   const onAtPress = useCallback(() => {
     Haptics.selectionAsync().catch(() => {});
     router.push(mentionPickerPath);
@@ -492,9 +369,11 @@ export function MessageComposer({
   /** Auto-collapse to pill when input loses focus AND nothing's worth
    *  keeping the composer expanded for. Deferred one tick so a toolbar
    *  IconButton tap (which briefly resigns first responder) doesn't
-   *  trigger a collapse before its onPress runs. */
+   *  trigger a collapse before its onPress runs. Also stays expanded
+   *  while a native photo/document picker modal is open. */
   const onBlur = useCallback(() => {
     setTimeout(() => {
+      if (isPickingRef.current) return;
       const empty =
         text.trim().length === 0 &&
         attachments.length === 0 &&
@@ -504,7 +383,7 @@ export function MessageComposer({
         onClearReplyTarget?.();
       }
     }, 80);
-  }, [text, attachments.length, mentions.length, onClearReplyTarget]);
+  }, [isPickingRef, text, attachments.length, mentions.length, onClearReplyTarget]);
 
   const floatingSurface = {
     ...continuousCorners,
@@ -515,10 +394,15 @@ export function MessageComposer({
     elevation: 2,
   };
   // One-line preview of a draft kept while collapsed (a picked suggestion,
-  // or a stored draft after remount). Whitespace runs, including newlines,
-  // collapse to single spaces so a draft that starts with a blank line
-  // still shows its text.
-  const draftPreview = disabled ? "" : text.trim().replace(/\s+/g, " ");
+  // attachments, or a stored draft after remount). Whitespace runs, including
+  // newlines, collapse to single spaces so a draft that starts with a blank
+  // line still shows its text.
+  const trimmedDraft = disabled ? "" : text.trim().replace(/\s+/g, " ");
+  const draftPreview =
+    trimmedDraft ||
+    (!disabled && attachments.length > 0
+      ? t("composer.attachments_draft", { count: attachments.length })
+      : "");
   const pillText =
     disabled && disabledReason ? disabledReason : resolvedPillLabel;
 

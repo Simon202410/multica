@@ -31,6 +31,7 @@ import type { FileAsset } from "@/data/api";
 import { useT } from "@/lib/i18n";
 import { isStorageLimitReached } from "@/lib/upload-error";
 import { resolveAttachmentUrl } from "@/lib/attachment-url";
+import { prepareImageForUpload } from "@/lib/prepare-image-upload";
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // 5 MB — matches what's reasonable on cellular.
 
@@ -111,6 +112,7 @@ export default function ProfileSettingsScreen() {
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.8,
+      base64: true,
     });
     if (!result.canceled) await uploadAvatar(result.assets[0]);
   };
@@ -121,25 +123,39 @@ export default function ProfileSettingsScreen() {
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.8,
+      preferredAssetRepresentationMode:
+        ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+      shouldDownloadFromNetwork: true,
+      base64: true,
     });
     if (!result.canceled) await uploadAvatar(result.assets[0]);
   };
 
   const uploadAvatar = async (asset: ImagePicker.ImagePickerAsset) => {
-    if (asset.fileSize && asset.fileSize > MAX_AVATAR_BYTES) {
-      Alert.alert(t("avatar.too_large_title"), t("avatar.too_large_message"));
-      return;
-    }
-    const fileAsset: FileAsset = {
-      uri: asset.uri,
-      // expo-image-picker doesn't always supply a fileName (camera captures);
-      // fabricate one from the URI so the multipart upload has a stable name.
-      name: asset.fileName ?? `avatar-${Date.now()}.jpg`,
-      type: asset.mimeType ?? "image/jpeg",
-    };
-
     setUploading(true);
     try {
+      const prepared = prepareImageForUpload(
+        {
+          uri: asset.uri,
+          width: asset.width,
+          height: asset.height,
+          fileSize: asset.fileSize,
+          mimeType: asset.mimeType,
+          fileName: asset.fileName,
+          base64: asset.base64,
+        },
+        { fallbackPrefix: "avatar" },
+      );
+      if (prepared.fileSize && prepared.fileSize > MAX_AVATAR_BYTES) {
+        Alert.alert(t("avatar.too_large_title"), t("avatar.too_large_message"));
+        return;
+      }
+      const fileAsset: FileAsset = {
+        uri: prepared.uri,
+        name: prepared.name,
+        type: prepared.type,
+        ...(prepared.bytes ? { bytes: prepared.bytes } : {}),
+      };
       const attachment = await api.uploadFile(fileAsset);
       const updated = await api.updateMe({ avatar_url: attachment.url });
       setUser(updated);

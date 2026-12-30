@@ -144,6 +144,7 @@ import { APP_VERSION } from "@/lib/app-version";
 import { getApiToken, setApiToken } from "./auth-token";
 import { parseWithFallback } from "@/lib/parse-response";
 import { encodeMultipartFormData } from "@/lib/multipart";
+import { readLocalFileBytes } from "@/lib/read-local-file";
 import { createRequestId } from "@/lib/request-id";
 import { buildCommentUpdateBody } from "./revision";
 
@@ -169,6 +170,10 @@ export interface FileAsset {
   uri: string;
   name: string;
   type: string;
+  /** Optional in-memory bytes (e.g. compressed JPEG decoded from
+   *  `expo-image-picker`'s `base64` output). When provided, skips re-reading
+   *  `uri` from disk. */
+  bytes?: Uint8Array<ArrayBuffer>;
 }
 
 /** Mirrors `packages/core/constants/upload.ts` locally for mobile. */
@@ -1381,30 +1386,45 @@ class ApiClient {
    * mobile `FileAsset` (`file://` URI from `expo-image-picker` or
    * `expo-document-picker`).
    *
-   * Reads the local file bytes via `fetch(fileUri)` (Expo 57's native
-   * `URLSession` handles `file://` URIs zero-copy via `arrayBuffer()`) and
-   * encodes an RFC 7578 `multipart/form-data` `Uint8Array` body directly.
-   * Expo 57's `expo/fetch` passes `Uint8Array` straight through to native
-   * `Data`, avoiding its `FormData` part-type restriction on `{ uri, name, type }`
-   * objects while keeping `chat_session_id` / `issue_id` / `comment_id` and
+   * Reads the local file bytes via `readLocalFileBytes` (using React Native's
+   * built-in `XMLHttpRequest` -> `RCTFileRequestHandler` on native to avoid
+   * Expo 57's `expo/fetch` `file://` URLSession state-machine race, falling
+   * back to `fetch` on web/Node) — or uses pre-compressed `asset.bytes`
+   * directly — and encodes an RFC 7578 `multipart/form-data` `Uint8Array`
+   * body. Expo 57's `expo/fetch` passes `Uint8Array` straight through to
+   * native `Data`, keeping `chat_session_id` / `issue_id` / `comment_id` and
    * UTF-8 filenames intact.
    */
   async uploadFile(
     asset: FileAsset,
     opts?: { issueId?: string; commentId?: string; chatSessionId?: string },
   ): Promise<Attachment> {
-    if (!asset.uri) {
+    if (!asset.uri && !asset.bytes) {
       throw new ApiError("Missing local file URI", 0);
     }
 
-    const localUrl = asset.uri.startsWith("/") ? `file://${asset.uri}` : asset.uri;
-    const localRes = await fetch(localUrl);
-    if (!localRes.ok) {
-      throw new ApiError(`Failed to read local file: ${localRes.status}`, localRes.status);
-    }
-    const bytes = new Uint8Array(await localRes.arrayBuffer());
-    if (bytes.byteLength > MAX_FILE_SIZE) {
-      throw new ApiError("File exceeds maximum upload size", 413);
+    let bytes: Uint8Array<ArrayBuffer>;
+    if (asset.bytes) {
+      if (asset.bytes.byteLength > MAX_FILE_SIZE) {
+        throw new ApiError("File exceeds maximum upload size", 413);
+      }
+      bytes = asset.bytes;
+    } else {
+      try {
+        bytes = await readLocalFileBytes(asset.uri, MAX_FILE_SIZE);
+      } catch (err) {
+        if (err instanceof ApiError) throw err;
+        const status =
+          typeof err === "object" &&
+          err !== null &&
+          "status" in err &&
+          typeof (err as { status?: unknown }).status === "number"
+            ? (err as { status: number }).status
+            : 0;
+        const message =
+          err instanceof Error ? err.message : "Failed to read local file";
+        throw new ApiError(message, status);
+      }
     }
 
     const fields = [

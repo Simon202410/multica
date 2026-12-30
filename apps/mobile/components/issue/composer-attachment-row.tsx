@@ -74,6 +74,9 @@ export interface ComposerAttachmentItem {
   /** Populated when status === "completed" — signed HTTPS link to open in
    *  Safari for file chips. Mirrors web's "download" path. */
   downloadUrl?: string;
+  /** Populated when status === "completed" — durable per-attachment markdown
+   *  URL (`/api/attachments/<id>/download`) embedded in submitted content. */
+  markdownUrl?: string;
   /** Populated when status === "failed" — short human-readable error. */
   error?: string;
 }
@@ -93,31 +96,46 @@ export function ComposerAttachmentRow({
   onRemoveAttachment,
   onRetryAttachment,
 }: Props) {
+  const { t } = useT("chat");
   if (mentions.length === 0 && attachments.length === 0) return null;
 
+  const firstFailed = attachments.find(
+    (a) => a.status === "failed" && a.error,
+  );
+
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ gap: 6, paddingHorizontal: 2, paddingVertical: 2 }}
-      keyboardShouldPersistTaps="handled"
-    >
-      {mentions.map((m) => (
-        <MentionChipView
-          key={`m:${m.type}:${m.id}`}
-          mention={m}
-          onRemove={onRemoveMention}
-        />
-      ))}
-      {attachments.map((a) => (
-        <AttachmentChipView
-          key={a.localId}
-          item={a}
-          onRemove={onRemoveAttachment}
-          onRetry={onRetryAttachment}
-        />
-      ))}
-    </ScrollView>
+    <View className="gap-1">
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 6, paddingHorizontal: 2, paddingVertical: 2 }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {mentions.map((m) => (
+          <MentionChipView
+            key={`m:${m.type}:${m.id}`}
+            mention={m}
+            onRemove={onRemoveMention}
+          />
+        ))}
+        {attachments.map((a) => (
+          <AttachmentChipView
+            key={a.localId}
+            item={a}
+            onRemove={onRemoveAttachment}
+            onRetry={onRetryAttachment}
+          />
+        ))}
+      </ScrollView>
+      {firstFailed?.error ? (
+        <Text
+          className="px-1 text-xs text-destructive"
+          numberOfLines={1}
+        >
+          {t("composer.upload_failed_hint", { error: firstFailed.error })}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 

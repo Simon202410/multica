@@ -6,9 +6,9 @@
  * toolbar. Property chips are part of the form, not pinned above keyboard.
  * MentionSuggestionBar floats above keyboard only when the user is mid-@.
  *
- * No markdown toolbar / upload buttons in v1: mobile users creating an
- * issue rarely format markdown, and attachment upload is deferred to a
- * later release (see plan-issue-majestic-rabin.md "skip uploads").
+ * Description supports @-mentions (`useMentionInput`) as well as local image
+ * and file uploads (`useAttachmentPicker`), appending durable Markdown links
+ * and passing `attachment_ids` atomically to `POST /api/issues`.
  *
  * Mention pipeline shares `useMentionInput` with `issue/[id]/new-comment.tsx`
  * — both surfaces produce canonical `[@name](mention://type/id)` markdown
@@ -38,12 +38,23 @@ import { useIssueStatuses } from "@/lib/use-issue-statuses";
 import { useColorScheme } from "@/lib/use-color-scheme";
 import { THEME } from "@/lib/theme";
 import { useMentionInput } from "@/lib/use-mention-input";
+import { appendAttachmentsToMarkdown } from "@/lib/attachment-markdown";
+import { useAttachmentPicker } from "@/lib/use-attachment-picker";
 import { useT } from "@/lib/i18n";
 
 export default function NewIssueModal() {
   const { t } = useT("issues");
   const [title, setTitle] = useState("");
   const description = useMentionInput();
+  const {
+    attachments,
+    completedAttachments,
+    hasInFlightUpload,
+    pickImages,
+    pickFiles,
+    removeAttachment,
+    retryAttachment,
+  } = useAttachmentPicker();
   // Attribute chips (status / priority / assignee / due date / project)
   // live in `useNewIssueDraftStore` so the new-issue-picker/* formSheet
   // routes can read and write the same values without a parent-child
@@ -74,12 +85,20 @@ export default function NewIssueModal() {
   const createIssue = useCreateIssue();
   const isSubmitting = createIssue.isPending;
 
-  const canSubmit = !isSubmitting && title.trim().length > 0;
+  const canSubmit =
+    !isSubmitting && !hasInFlightUpload && title.trim().length > 0;
 
   const onSubmit = useCallback(async () => {
     const trimmedTitle = title.trim();
-    if (trimmedTitle.length === 0) return;
-    const finalDescription = description.serialize().trim();
+    if (trimmedTitle.length === 0 || hasInFlightUpload) return;
+    const baseDescription = description.serialize().trim();
+    const finalDescription = appendAttachmentsToMarkdown(
+      baseDescription,
+      completedAttachments,
+    ).trim();
+    const attachmentIds = completedAttachments
+      .map((a) => a.id)
+      .filter((id): id is string => !!id);
     try {
       await createIssue.mutateAsync({
         title: trimmedTitle,
@@ -91,6 +110,7 @@ export default function NewIssueModal() {
           : {}),
         ...(dueDate ? { due_date: dueDate } : {}),
         ...(project ? { project_id: project.id } : {}),
+        ...(attachmentIds.length > 0 ? { attachment_ids: attachmentIds } : {}),
         ...(isParkedWithAgent ? { suppress_run: true } : {}),
       });
       router.back();
@@ -102,7 +122,9 @@ export default function NewIssueModal() {
     }
   }, [
     title,
+    hasInFlightUpload,
     description,
+    completedAttachments,
     status,
     priority,
     assignee,
@@ -172,6 +194,13 @@ export default function NewIssueModal() {
           <DescriptionField
             description={description}
             disabled={isSubmitting}
+            attachments={{
+              items: attachments,
+              onPickImages: () => void pickImages(),
+              onPickFiles: () => void pickFiles(),
+              onRemove: removeAttachment,
+              onRetry: retryAttachment,
+            }}
           />
           <CreateFormAttributeRow />
           {isParkedWithAgent && assignee && (

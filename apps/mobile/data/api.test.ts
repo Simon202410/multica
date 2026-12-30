@@ -329,6 +329,44 @@ describe("api.uploadFile (Expo 57 multipart encoding)", () => {
     expect(postAttempts).toBe(2);
   });
 
+  it("uploads pre-compressed in-memory bytes directly without re-reading the local URI", async () => {
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    api.setToken("jwt-upload-3");
+
+    const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+      expect(input).toBe("https://api.example.test/api/upload-file");
+      const headers = init?.headers as Record<string, string>;
+      const parsed = (await new Response(init?.body as Uint8Array<ArrayBuffer>, {
+        headers: { "Content-Type": headers["Content-Type"] },
+      }).formData()) as unknown as { get(name: string): string | File | null };
+      const uploaded = parsed.get("file") as File;
+      expect(uploaded.name).toBe("IMG_001.jpg");
+      expect(uploaded.type).toBe("image/jpeg");
+      expect(new Uint8Array(await uploaded.arrayBuffer())).toEqual(jpegBytes);
+
+      return Response.json({
+        id: ATT_ID,
+        filename: uploaded.name,
+        url: `/api/attachments/${ATT_ID}/download`,
+        download_url: `/api/attachments/${ATT_ID}/download`,
+        markdown_url: `/api/attachments/${ATT_ID}/download`,
+        content_type: "image/jpeg",
+        size_bytes: jpegBytes.byteLength,
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await api.uploadFile({
+      uri: "file:///var/mobile/Caches/IMG_001.HEIC",
+      name: "IMG_001.jpg",
+      type: "image/jpeg",
+      bytes: jpegBytes,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(res.id).toBe(ATT_ID);
+  });
+
   it("fails cleanly when the local file cannot be read without sending an upload request", async () => {
     const fetchMock = vi.fn(async (input: string) => {
       expect(input).toBe("file:///missing.png");

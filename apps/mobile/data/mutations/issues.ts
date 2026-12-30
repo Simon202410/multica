@@ -562,6 +562,7 @@ export function useUpdateIssue(issueId: string) {
           expected_revision: _expectedRevision,
           blocked_by: _blockedBy,
           remove_blocked_by: _removeBlockedBy,
+          attachment_ids: _attachmentIds,
           ...optimisticPatch
         } = patch;
         qc.setQueryData<Issue>(key, {
@@ -592,10 +593,13 @@ export function useUpdateIssue(issueId: string) {
         );
       }
     },
-    onSettled: () => {
+    onSettled: (_data, _err, patch) => {
       qc.invalidateQueries({ queryKey: issueKeys.detail(wsId, issueId) });
       qc.invalidateQueries({ queryKey: issueKeys.myAll(wsId) });
       qc.invalidateQueries({ queryKey: issueKeys.list(wsId) });
+      if (patch.attachment_ids && patch.attachment_ids.length > 0) {
+        qc.invalidateQueries({ queryKey: issueKeys.attachments(wsId, issueId) });
+      }
     },
   });
 }

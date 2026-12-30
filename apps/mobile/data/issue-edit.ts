@@ -8,9 +8,13 @@ import type { UpdateIssueRequest } from "@multica/core/types";
 export function buildIssueTextUpdate(
   title: string,
   description: string,
+  attachmentIds?: string[],
 ): UpdateIssueRequest {
   return {
     title: title.trim(),
     description: description.trim(),
+    ...(attachmentIds && attachmentIds.length > 0
+      ? { attachment_ids: attachmentIds }
+      : {}),
   };
 }
