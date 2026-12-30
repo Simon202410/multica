@@ -18,6 +18,7 @@ import {
   projectStatusLabel,
 } from "@/lib/project-status";
 import { timeAgo } from "@/lib/time-ago";
+import { TABULAR_NUMS } from "@/lib/typography";
 
 interface Props {
   project: Project;
@@ -41,15 +42,15 @@ export function ProjectRow({ project, onPress }: Props) {
           >
             {project.title}
           </Text>
-          <View className="flex-row items-center gap-3">
-            <View className="flex-row items-center gap-1.5">
+          <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+            <View className="flex-row items-center gap-1.5 shrink-0">
               <ProjectStatusIcon status={project.status} size={12} />
               <Text className="text-footnote text-tertiary">
                 {projectStatusLabel(project.status)}
               </Text>
             </View>
             {project.priority !== "none" ? (
-              <View className="flex-row items-center gap-1.5">
+              <View className="flex-row items-center gap-1.5 shrink-0">
                 <ProjectPriorityIcon priority={project.priority} size={12} />
                 <Text className="text-footnote text-tertiary">
                   {projectPriorityLabel(project.priority)}
@@ -58,7 +59,7 @@ export function ProjectRow({ project, onPress }: Props) {
             ) : null}
           </View>
         </View>
-        <View className="items-end gap-1">
+        <View className="items-end gap-1 shrink-0">
           {showCount ? (
             <Text className="text-caption tabular-nums text-tertiary">
               {project.done_count}/{totalIssues}

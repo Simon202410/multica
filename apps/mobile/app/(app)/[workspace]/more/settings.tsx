@@ -374,7 +374,7 @@ function WorkspaceRow({
     <Pressable
       onPress={onPress}
       disabled={isActive}
-      className="flex-row items-center px-4 py-3.5 active:bg-secondary"
+      className="flex-row items-center gap-3 px-4 py-3.5 active:bg-secondary"
     >
       <View className="flex-1">
         <Text className="text-body-sm font-medium text-foreground">{name}</Text>

@@ -13,7 +13,7 @@
  * change via the shared `useClearFiltersOnWorkspaceChange` hook.
  */
 import { useMemo } from "react";
-import { Pressable, SectionList, View } from "react-native";
+import { Pressable, ScrollView, SectionList, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { router, useIsFocused } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";

@@ -86,6 +86,7 @@ export function InboxRow({ item, onPress }: Props) {
               />
             </View>
             <Text
+              numberOfLines={1}
               className={cn(
                 "shrink-0 text-caption",
                 isUnread

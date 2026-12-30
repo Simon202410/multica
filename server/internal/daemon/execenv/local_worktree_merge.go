@@ -29,11 +29,11 @@ func AutoMergeTaskBranch(ctx context.Context, repoPath, source, sourceCommit, ta
 	if err != nil {
 		return gitbranch.Result{Reason: gitbranch.ReasonPathMissing, Message: err.Error()}
 	}
-	unlock, err := lockGitRoot(root, nil)
+	lease, err := lockGitRoot(root, gitSection{Op: "merge"}, nil)
 	if err != nil {
 		return gitbranch.Result{Reason: gitbranch.ReasonBusy, Message: err.Error()}
 	}
-	defer unlock()
+	defer lease.unlock()
 
 	target = strings.TrimSpace(target)
 	if target == "" {

@@ -10,6 +10,7 @@ import { StatusIcon } from "@/components/ui/status-icon";
 import { SectionHeader } from "@/components/ui/section-header";
 import { IssueRow } from "@/components/issue/issue-row";
 import { IssuesLoading } from "@/components/issue/issues-loading";
+import { StatusSectionHeader } from "@/components/issue/status-section-header";
 import { projectIssuesOptions } from "@/data/queries/projects";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { groupIssuesByStatus } from "@/lib/group-issues-by-status";

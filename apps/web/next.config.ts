@@ -68,6 +68,21 @@ const nextConfig: NextConfig = {
       { pathname: "/usecases/**", search: "" },
     ],
   },
+  async redirects() {
+    return [
+      {
+        // Some daemons were set up with the website as their server URL. Send
+        // them to the API origin at the edge instead of proxying every
+        // heartbeat and poll. Only the hosted production site matches; other
+        // deployments keep the rewrites below, with their own API origin.
+        // Temporary, so clients never cache it.
+        source: "/api/daemon/:path*",
+        has: [{ type: "host", value: "multica\\.ai" }],
+        destination: "https://api.multica.ai/api/daemon/:path*",
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     return {
       // Run before file-system routes so /docs isn't shadowed by the
@@ -91,8 +106,14 @@ const nextConfig: NextConfig = {
               destination: `${remoteApiUrl}/v1/:path*`,
             },
             {
-              source: "/api/:path*",
-              destination: `${remoteApiUrl}/api/:path*`,
+              source: "/api",
+              destination: `${remoteApiUrl}/api`,
+            },
+            {
+              // Exclude `/api/relay` so the first-party PostHog reverse proxy
+              // App Router catch-all runs even when REMOTE_API_URL is set at build time.
+              source: "/api/:path((?!relay(?:/|$)).*)",
+              destination: `${remoteApiUrl}/api/:path`,
             },
             {
               source: "/ws",

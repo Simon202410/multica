@@ -60,7 +60,7 @@ export function ProjectPropertiesSection({
         onPress={onPressStatus}
         left={<ProjectStatusIcon status={project.status} size={16} />}
         right={
-          <Text className="text-sm text-foreground">
+          <Text className="flex-1 text-sm text-foreground" numberOfLines={1}>
             {projectStatusLabel(project.status)}
           </Text>
         }
@@ -71,7 +71,7 @@ export function ProjectPropertiesSection({
         onPress={onPressPriority}
         left={<ProjectPriorityIcon priority={project.priority} size={16} />}
         right={
-          <Text className="text-sm text-foreground">
+          <Text className="flex-1 text-sm text-foreground" numberOfLines={1}>
             {projectPriorityLabel(project.priority)}
           </Text>
         }
@@ -94,10 +94,11 @@ export function ProjectPropertiesSection({
         }
         right={
           <Text
+            numberOfLines={1}
             className={
               leadName
-                ? "text-sm text-foreground"
-                : "text-sm text-muted-foreground"
+                ? "flex-1 text-sm text-foreground"
+                : "flex-1 text-sm text-muted-foreground"
             }
           >
             {leadName ?? t("properties.unassigned")}
@@ -120,7 +121,7 @@ export function ProjectPropertiesSection({
               />
             }
             right={
-              <Text className="text-sm text-foreground" numberOfLines={1}>
+              <Text className="flex-1 text-sm text-foreground" numberOfLines={1}>
                 {leadAgentName ?? t("chat.lead_agent")}
               </Text>
             }

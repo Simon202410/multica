@@ -57,6 +57,7 @@ import { useWorkspaceStore } from "@/data/workspace-store";
 import type { ImageSequenceBlock } from "@multica/core/attachments/image-sequence";
 import { useColorScheme } from "@/lib/use-color-scheme";
 import { THEME } from "@/lib/theme";
+import { TABULAR_NUMS } from "@/lib/typography";
 import { useT } from "@/lib/i18n";
 import { useCommentSelectStore } from "@/data/comment-select-store";
 import { resolveTimelineHighlight } from "@/lib/inbox-display";
@@ -721,7 +722,10 @@ function UnreadDivider() {
   return (
     <View className="flex-row items-center gap-2 px-4">
       <View className="flex-1 h-px bg-destructive/40" />
-      <Text className="text-[10px] uppercase tracking-wider font-medium text-destructive">
+      <Text
+        className="text-[10px] uppercase tracking-wider font-medium text-destructive shrink-0"
+        numberOfLines={1}
+      >
         {t("new_badge")}
       </Text>
       <View className="flex-1 h-px bg-destructive/40" />
@@ -753,7 +757,7 @@ function NewCommentChip({
   return (
     <Pressable
       onPress={onPress}
-      className="absolute bottom-3 self-center px-3.5 py-1.5 rounded-full bg-primary active:opacity-80 flex-row items-center gap-1.5"
+      className="absolute bottom-3 self-center max-w-[90%] px-3.5 py-1.5 rounded-full bg-primary active:opacity-80 flex-row items-center gap-1.5"
       accessibilityRole="button"
       accessibilityLabel={t("jump_a11y", { count })}
       style={{
@@ -767,7 +771,11 @@ function NewCommentChip({
       }}
     >
       <Ionicons name="arrow-down" size={14} color={fg} />
-      <Text className="text-xs font-semibold text-primary-foreground">
+      <Text
+        className="text-xs font-semibold text-primary-foreground shrink"
+        numberOfLines={1}
+        style={TABULAR_NUMS}
+      >
         {t("jump_new", { count })}
       </Text>
     </Pressable>

@@ -37,6 +37,7 @@ import { PriorityIcon } from "@/components/ui/priority-icon";
 import { StatusIcon } from "@/components/ui/status-icon";
 import { CustomStatusChip } from "@/components/issue/custom-status-chip";
 import { issueColumnCategory } from "@/lib/issue-status";
+import { TABULAR_NUMS } from "@/lib/typography";
 import { useIssueStatuses } from "@/lib/use-issue-statuses";
 
 interface Props {

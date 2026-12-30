@@ -169,7 +169,7 @@ export default function NewProject() {
       <Pressable
         onPress={onCreate}
         disabled={!canCreate}
-        className={canCreate ? "px-1 py-1" : "px-1 py-1 opacity-40"}
+        className={canCreate ? "px-1 py-1 shrink-0" : "px-1 py-1 shrink-0 opacity-40"}
       >
         <Text className="text-base font-semibold text-brand-text">
           {create.isPending ? t("actions.creating") : t("common:actions.create")}
@@ -224,27 +224,33 @@ export default function NewProject() {
           </Field>
 
           <View className="flex-row gap-2">
-            <View className="flex-1">
+            <View className="flex-1 min-w-0">
               <Field label={t("properties.status")}>
                 <Pressable
                   onPress={() => openPicker("status")}
                   className="min-h-12 flex-row items-center gap-2 rounded-2xl border border-border/60 bg-card px-3 py-2.5"
                 >
                   <ProjectStatusIcon status={status} size={16} />
-                  <Text className="text-sm text-foreground flex-1">
+                  <Text
+                    className="text-sm text-foreground flex-1"
+                    numberOfLines={1}
+                  >
                     {projectStatusLabel(status)}
                   </Text>
                 </Pressable>
               </Field>
             </View>
-            <View className="flex-1">
+            <View className="flex-1 min-w-0">
               <Field label={t("properties.priority")}>
                 <Pressable
                   onPress={() => openPicker("priority")}
                   className="min-h-12 flex-row items-center gap-2 rounded-2xl border border-border/60 bg-card px-3 py-2.5"
                 >
                   <ProjectPriorityIcon priority={priority} size={16} />
-                  <Text className="text-sm text-foreground flex-1">
+                  <Text
+                    className="text-sm text-foreground flex-1"
+                    numberOfLines={1}
+                  >
                     {projectPriorityLabel(priority)}
                   </Text>
                 </Pressable>

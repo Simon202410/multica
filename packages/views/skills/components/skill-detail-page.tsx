@@ -349,7 +349,7 @@ function SupportingFileList({
             key={path}
             type="button"
             onClick={() => onOpen(path)}
-            className="group/file flex h-10 w-full items-center gap-2.5 px-3 text-left text-body transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none"
+            className="group/file flex h-10 w-full items-center gap-2 px-3 text-left text-body transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none"
           >
             <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             <span className="min-w-0 flex-1 truncate font-mono text-caption">

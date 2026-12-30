@@ -136,7 +136,7 @@ export default function EditIssue() {
       <Pressable
         onPress={onSave}
         disabled={!canSave}
-        className={canSave ? "px-1 py-1" : "px-1 py-1 opacity-40"}
+        className={canSave ? "px-1 py-1 shrink-0" : "px-1 py-1 shrink-0 opacity-40"}
       >
         <Text className="text-base font-semibold text-brand-text">
           {update.isPending ? t("edit.saving") : t("edit.save")}

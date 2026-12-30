@@ -21,7 +21,7 @@
  * after the parity-critical scope tabs land.
  */
 import { useMemo } from "react";
-import { Pressable, SectionList, View } from "react-native";
+import { Pressable, ScrollView, SectionList, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -34,12 +34,12 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState, ListSkeleton } from "@/components/ui/state-view";
 import { SectionHeader } from "@/components/ui/section-header";
+import { StatusIcon } from "@/components/ui/status-icon";
 import { IssueScopeTabs } from "@/components/issue/issue-scope-tabs";
 // Header chrome (back + "Issues" title) comes from the parent Stack
 // (`apps/mobile/app/(app)/[workspace]/_layout.tsx:269`). The Filter
 // affordance now lives in <ScopeToolbar> below, matching web's
 // IssuesHeader pattern (scope + filter share a row).
-import { StatusIcon } from "@/components/ui/status-icon";
 import { IssueRow } from "@/components/issue/issue-row";
 import { issueListOptions } from "@/data/queries/issues";
 import { useWorkspaceStore } from "@/data/workspace-store";

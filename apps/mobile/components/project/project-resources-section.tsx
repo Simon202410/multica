@@ -141,13 +141,16 @@ function ResourceRow({
             takes the first slot, and this is the one project setting that
             silently changes what every task starts from. */}
         {checkoutRefOf(resource) ? (
-          <View className="flex-row items-center gap-1">
+          <View className="flex-row items-center gap-1 min-w-0">
             <Ionicons
               name="git-branch-outline"
               size={11}
               color={THEME[colorScheme].mutedForeground}
             />
-            <Text className="text-xs text-muted-foreground" numberOfLines={1}>
+            <Text
+              className="flex-1 text-xs text-muted-foreground"
+              numberOfLines={1}
+            >
               {checkoutRefOf(resource)}
             </Text>
           </View>

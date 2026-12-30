@@ -127,6 +127,7 @@ export function IssuePeekHost({
   linkIssues = false,
   scopeIcon,
   highlightStepMention = false,
+  onPeekOpen,
 }: {
   children: ReactNode;
   scopeLabel?: string;
@@ -134,6 +135,8 @@ export function IssuePeekHost({
   scopeIcon?: ReactNode;
   /** When true, stepping via J / K or the header arrows highlights the target issue's first mention chip in the host content. */
   highlightStepMention?: boolean;
+  /** Fired whenever an issue peek opens inside this host (e.g. so an enclosing drawer can yield). */
+  onPeekOpen?: () => void;
 }) {
   const isCompact = useIsCompact();
   const [peek, setPeek] = useState<IssuePeekState | null>(null);
@@ -178,6 +181,11 @@ export function IssuePeekHost({
     [showDetails],
   );
   const openId = peekId;
+  const onPeekOpenRef = useRef(onPeekOpen);
+  onPeekOpenRef.current = onPeekOpen;
+  useEffect(() => {
+    if (openId) onPeekOpenRef.current?.();
+  }, [openId]);
   const visiblePeekId = peekHidden ? null : openId;
   const visibleAnchorId = peekHidden ? null : peekAnchorId;
   // A dock needs room for both columns; in a narrower host the panel becomes
