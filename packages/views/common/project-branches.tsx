@@ -7,7 +7,7 @@ import { chatSessionsOptions } from "@multica/core/chat/queries";
 import { issueRouteRef, useWorkspacePaths } from "@multica/core/paths";
 import { AppLink } from "../navigation";
 import { issueListOptions } from "@multica/core/issues/queries";
-import { projectResourceBranchIssuesOptions, projectResourcesOptions } from "@multica/core/projects";
+import { projectResourcesOptions } from "@multica/core/projects";
 import { useActorName } from "@multica/core/workspace/hooks";
 import { useWorkspaceId } from "@multica/core/hooks";
 import type { LocalDirectoryResourceRef, ProjectResource } from "@multica/core/types";
@@ -57,7 +57,7 @@ export function ProjectBranches(props: BranchViewProps) {
         return <section key={folder.id} className={inline ? undefined : "space-y-4"}>
           {!inline && <h3 className="flex items-center gap-2 text-title font-semibold"><FolderGit className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />{folder.label || folder.resource_ref.local_path.split(/[/\\]/).filter(Boolean).at(-1)}</h3>}
           {local && !inline && <UpstreamCard projectId={props.projectId} path={folder.resource_ref.local_path} />}
-          {local ? <FolderBranches {...props} resourceId={folder.id} path={folder.resource_ref.local_path} /> : <p className="text-caption text-muted-foreground">{t(($) => $.resources.branches_state_elsewhere)}</p>}
+          {local ? <FolderBranches {...props} path={folder.resource_ref.local_path} /> : <p className="text-caption text-muted-foreground">{t(($) => $.resources.branches_state_elsewhere)}</p>}
         </section>;
       })}
       </div>
@@ -65,7 +65,7 @@ export function ProjectBranches(props: BranchViewProps) {
   );
 }
 
-function FolderBranches({ projectId, resourceId, path, conversationId, taskId, onAskAgent }: BranchViewProps & { path: string; resourceId: string }) {
+function FolderBranches({ projectId, path, conversationId, taskId, onAskAgent }: BranchViewProps & { path: string }) {
   const wsId = useWorkspaceId();
   const { t } = useT("projects");
   const qc = useQueryClient();
@@ -75,7 +75,6 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
   const [bulkTarget, setBulkTarget] = useState("main");
   const [pushing, setPushing] = useState<LocalPushTarget | null>(null);
   const branches = useQuery({ queryKey: ["local-branches", path], queryFn: () => listLocalBranches(path), refetchOnMount: "always" });
-  const deliveries = useQuery(projectResourceBranchIssuesOptions(wsId, projectId, resourceId));
   const issues = useQuery({ ...issueListOptions(wsId), enabled: !conversationId });
   const chats = useQuery({ ...chatSessionsOptions(wsId), enabled: !conversationId });
   const refresh = () => qc.invalidateQueries({ queryKey: ["local-branches", path] });
@@ -102,11 +101,9 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
   const rows = branches.data.branches.filter((row) => row.workspace_id === wsId && (!conversationId || (row.conversation_id === conversationId && (!row.task_id || row.task_id === taskId))));
   if (rows.length === 0) return conversationId ? null : <p className="text-caption text-muted-foreground">{t(($) => $.resources.branches_empty)}</p>;
   if (conversationId) {
-    const activeBranches = new Set(deliveries.data?.filter((linked) => linked.status === "in_progress").map((linked) => linked.branch));
     return <ul className="space-y-2">{rows.map((row) => (
       <li key={row.branch}>
-        <LocalBranchRow projectId={projectId} path={path} branch={row} mergeDisabled={deliveries.isPending || activeBranches.has(row.branch)}
-          mergeHint={activeBranches.has(row.branch) ? t(($) => $.resources.branch_task_in_progress) : undefined} onMerged={refresh} askingAgent={asking}
+        <LocalBranchRow projectId={projectId} path={path} branch={row} onMerged={refresh} askingAgent={asking}
           allowCreateTask={false}
           agentName={onAskAgent ? t(($) => $.resources.branch_agent) : undefined}
           onAskAgent={onAskAgent ? async (target, diagnostics) => {
@@ -144,11 +141,10 @@ function FolderBranches({ projectId, resourceId, path, conversationId, taskId, o
         {group.rows.sort((left, right) => (Date.parse(right.delivered_at ?? "") || 0) - (Date.parse(left.delivered_at ?? "") || 0)).map((row) => {
           const issue = issues.data?.find((item) => item.id === row.conversation_id && item.project_id === projectId);
           const chat = chats.data?.find((item) => item.id === row.conversation_id && item.project_id === projectId);
-          const linked = deliveries.data?.filter((delivery) => delivery.branch === row.branch) ?? [];
-          const related = issue && !linked.some((delivery) => delivery.id === issue.id) ? [...linked, issue] : linked;
+          const related = issue ? [issue] : [];
           const source = chat ? { title: chat.title || row.branch, href: paths.chat() + "?session=" + encodeURIComponent(chat.id) } : undefined;
           return <li key={row.branch}>
-            <ProjectBranchCard projectId={projectId} checkingIssues={deliveries.isPending}
+            <ProjectBranchCard projectId={projectId} checkingIssues={issues.isPending}
               selection={{ selected: selections[row.branch] ?? "", select: (target) => setSelections((prev) => ({ ...prev, [row.branch]: target })) }}
               branch={row} path={path} issues={related} chat={source} onMerged={refresh} pushing={pushing} onPush={(destination) => void push(row, destination)}>
               {related.length > 0 && <RelatedBranchIssues issues={related} />}

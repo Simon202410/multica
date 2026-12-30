@@ -560,15 +560,11 @@ func buildPromptBodyWithOptions(task Task, provider string, opts promptOpts) str
 	// Assignment handoff is run-scoped data from legacy clients. Keep it in the
 	// per-turn prompt rather than the cached runtime brief (MUL-5377).
 	if task.HandoffNote != "" {
-		if isRecoveryContextNote(task.HandoffNote) {
-			writeRecoveryContextBlock(&b, task.HandoffNote)
-		} else {
-			b.WriteString("You were handed this issue with a handoff note. Treat it as the assigner's scoping instruction for this run; follow it before doing anything broader, and do not reply to it as if it were a comment:\n\n")
-			for _, line := range strings.Split(strings.TrimSpace(task.HandoffNote), "\n") {
-				fmt.Fprintf(&b, "> %s\n", line)
-			}
-			b.WriteString("\n")
+		b.WriteString("You were handed this issue with a handoff note. Treat it as the assigner's scoping instruction for this run; follow it before doing anything broader, and do not reply to it as if it were a comment:\n\n")
+		for _, line := range strings.Split(strings.TrimSpace(task.HandoffNote), "\n") {
+			fmt.Fprintf(&b, "> %s\n", line)
 		}
+		b.WriteString("\n")
 	}
 	// The claim already answered both opening reads (MUL-11514): the server
 	// rendered the issue as this agent would read it and found no comments.
@@ -695,9 +691,6 @@ func buildCommentPromptWithOptions(task Task, provider string, opts promptOpts) 
 	var b strings.Builder
 	b.WriteString("You are running as a local coding agent for a Multica workspace.\n\n")
 	fmt.Fprintf(&b, "Your assigned issue ID is: %s\n\n", task.IssueID)
-	if isRecoveryContextNote(task.HandoffNote) {
-		writeRecoveryContextBlock(&b, task.HandoffNote)
-	}
 	// A real resume: the latest turn's session comes back. Shared by the
 	// edited-comment notes (MUL-8218) and the reading pointers below.
 	resumed := task.PriorSessionID != "" && !task.PriorSessionResumeUnavailable

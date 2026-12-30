@@ -390,6 +390,8 @@ const desktopAPI = {
     ipcRenderer.invoke("local-branches:pull", path, branch, upstream, localCommit, commit),
   listLocalBranches: (path: string, branch?: string, target?: string) =>
     ipcRenderer.invoke("local-branches:list", path, branch, target),
+  setLocalBranchAutoMerge: (path: string, enabled: boolean) =>
+    ipcRenderer.invoke("local-branches:set-auto-merge", path, enabled),
   /** Merge one of them into the branch the folder is checked out on. */
   mergeLocalBranch: (path: string, branch: string, target: string, commit: string, targetCommit?: string, title?: string) =>
     ipcRenderer.invoke("local-branches:merge", path, branch, target, commit, targetCommit, title),

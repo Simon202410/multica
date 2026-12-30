@@ -71,7 +71,7 @@ export interface LocalBranch {
 }
 
 export type LocalBranchesResult =
-  | { ok: true; branches: LocalBranch[] }
+  | { ok: true; branches: LocalBranch[]; autoMerge?: boolean }
   | { ok: false; branches: []; reason: "unsupported" | "failed"; error?: string };
 
 /** Same vocabulary the CLI reports; the UI translates each one. */
@@ -119,7 +119,8 @@ export interface Upstream {
 interface DesktopLocalBranchesAPI {
   inspectUpstream?: (path: string) => Promise<{ ok: boolean; upstream?: Upstream | null }>;
   pullUpstream?: (path: string, branch: string, upstream: string, localCommit: string, commit: string) => Promise<LocalBranchMergeResult>;
-  listLocalBranches?: (path: string, branch?: string, target?: string) => Promise<{ ok: boolean; targets?: string[]; branches: LocalBranch[]; error?: string }>;
+  listLocalBranches?: (path: string, branch?: string, target?: string) => Promise<{ ok: boolean; auto_merge?: boolean; targets?: string[]; branches: LocalBranch[]; error?: string }>;
+  setLocalBranchAutoMerge?: (path: string, enabled: boolean) => Promise<{ ok: boolean; auto_merge?: boolean; error?: string }>;
   pushLocalBranch?: (path: string, branch: string, commit: string, target: LocalPushTarget) => Promise<{ ok: boolean; reason?: string; message?: string; hygiene?: LocalBranchHygieneReport }>;
   mergeLocalBranch?: (
     path: string,
@@ -160,7 +161,11 @@ export async function listLocalBranches(path: string, branch?: string, target?: 
     if (!result.ok) {
       return { ok: false, branches: [], reason: "failed", error: result.error };
     }
-    return { ok: true, branches: (result.branches ?? []).map((row) => ({ ...row, targets: result.targets })) };
+    return {
+      ok: true,
+      autoMerge: result.auto_merge,
+      branches: (result.branches ?? []).map((row) => ({ ...row, targets: result.targets })),
+    };
   } catch (err) {
     return {
       ok: false,
@@ -168,6 +173,20 @@ export async function listLocalBranches(path: string, branch?: string, target?: 
       reason: "failed",
       error: err instanceof Error ? err.message : String(err),
     };
+  }
+}
+
+export async function setLocalBranchAutoMerge(
+  path: string,
+  enabled: boolean,
+): Promise<{ ok: boolean; autoMerge?: boolean; error?: string }> {
+  const call = api()?.setLocalBranchAutoMerge;
+  if (!call) return { ok: false, error: "unsupported" };
+  try {
+    const result = await call(path, enabled);
+    return { ok: result.ok, autoMerge: result.auto_merge, error: result.error };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
 

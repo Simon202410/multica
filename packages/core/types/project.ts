@@ -254,7 +254,7 @@ export interface ListProjectsResponse {
 // Known types (UI must default-case unknown server-side additions):
 //   - github_repo: cloud-side git checkout, ref = { url, ref?, default_branch_hint?, sparse_paths? }
 //   - local_directory: agent execution on a specific daemon,
-//     ref = { local_path, daemon_id, label?, execution_mode?, auto_merge? }
+//     ref = { local_path, daemon_id, label?, execution_mode? }
 export type ProjectResourceType = "github_repo" | "local_directory";
 
 export interface GithubRepoResourceRef {
@@ -289,25 +289,12 @@ export interface LocalDirectoryResourceRef {
   daemon_id: string;
   label?: string;
   execution_mode?: LocalDirectoryExecutionMode;
-  /** Whether successful worktree runs merge into the current local branch. */
-  auto_merge?: boolean;
 }
 
 export type ProjectResourceRef =
   | GithubRepoResourceRef
   | LocalDirectoryResourceRef
   | Record<string, unknown>;
-
-export interface ProjectBranchIssue {
-  stage?: number | null;
-  assignee_type?: string | null;
-  assignee_id?: string | null;
-  branch: string;
-  id: string;
-  identifier: string;
-  title: string;
-  status: string;
-}
 
 export interface ProjectResource {
   id: string;
@@ -341,4 +328,3 @@ export interface ListProjectResourcesResponse {
   resources: ProjectResource[];
   total: number;
 }
-

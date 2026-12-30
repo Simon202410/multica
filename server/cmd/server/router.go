@@ -2641,10 +2641,6 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 				})
 			})
 
-			// Branch-name lookup over the mirrored pull requests: a local folder
-			// asks which of its still-unmerged branches already landed upstream.
-			r.Get("/api/pull-requests/merged", h.ListMergedPullRequestBranches)
-
 			// Task messages (user-facing, not daemon auth)
 			r.Get("/api/tasks/{taskId}/messages", h.ListTaskMessagesByUser)
 			r.With(handler.RequireHumanActor).Delete("/api/tasks/{taskId}/messages", h.PurgeTaskTranscript)
@@ -2788,7 +2784,6 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 					r.Put("/subscription", h.SubscribeToProject)
 					r.Delete("/subscription", h.UnsubscribeFromProject)
 					r.Get("/resources", h.ListProjectResources)
-					r.Get("/resources/{resourceId}/branch-issues", h.ListProjectResourceBranchIssues)
 					r.Post("/resources", h.CreateProjectResource)
 					r.Put("/resources/{resourceId}", h.UpdateProjectResource)
 					r.Delete("/resources/{resourceId}", h.DeleteProjectResource)

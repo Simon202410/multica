@@ -10,7 +10,6 @@ import { Spinner } from "@multica/ui/components/ui/spinner";
 import { IconButton } from "@multica/ui/components/common/icon-button";
 import { copyText } from "@multica/ui/lib/clipboard";
 import { cn } from "@multica/ui/lib/utils";
-import type { MergedPullRequestBranch } from "@multica/core/types";
 import { useT } from "../i18n";
 import {
   mergeLocalBranch,
@@ -174,7 +173,6 @@ export function LocalBranchRow({
   projectId,
   path,
   branch: delivered,
-  upstream,
   onMerged,
   onComplete,
   mergeDisabled = false,
@@ -188,8 +186,6 @@ export function LocalBranchRow({
   /** The folder holding the branch, as this computer sees it. */
   path: string;
   branch: LocalBranchRowBranch;
-  /** The merged PR that already carried this branch upstream, when one exists. */
-  upstream?: MergedPullRequestBranch;
   onMerged: () => void;
   onComplete?: () => void;
   mergeDisabled?: boolean;
@@ -216,7 +212,7 @@ export function LocalBranchRow({
   const deletions = branch.deletions ?? 0;
   const mergedLabel = t(($) => $.resources.branch_merged_into, { branch: choice.mergedTargets.join(", ") || branch.merged_into || branch.branch });
   const mergedPicker = branch.state === "merged" && delivered.targets?.some((name) => name !== branch.branch);
-  const mergeable = branch.state === "pending" && !!branch.target && !!branch.commit && (!upstream || !!choice.selected);
+  const mergeable = branch.state === "pending" && !!branch.target && !!branch.commit;
 
 
   return (
@@ -311,28 +307,6 @@ export function LocalBranchRow({
             added: additions,
             removed: deletions,
           })}
-        </div>
-      )}
-
-      {upstream && branch.state !== "merged" && (
-        <div className="pl-[22px] text-micro">
-          {upstream.html_url ? (
-            <a
-              href={upstream.html_url}
-              target="_blank"
-              rel="noreferrer noopener"
-              title={upstream.title}
-              className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-            >
-              {t(($) => $.resources.branches_upstream_merged, { number: upstream.number })}
-            </a>
-          ) : (
-            // A mirrored PR without a URL still says the work landed upstream; a
-            // link to nowhere would look broken instead.
-            <span className="text-muted-foreground">
-              {t(($) => $.resources.branches_upstream_merged, { number: upstream.number })}
-            </span>
-          )}
         </div>
       )}
 

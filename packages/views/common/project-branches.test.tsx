@@ -5,8 +5,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderWithI18n } from "../test/i18n";
 import { ProjectBranches } from "./project-branches";
 
-const mocks = vi.hoisted(() => ({ upstream: vi.fn(), pull: vi.fn(), list: vi.fn(), merge: vi.fn(), push: vi.fn(), deliveries: vi.fn(), createComment: vi.fn() }));
-vi.mock("@multica/core/workspace/hooks", () => ({ useActorName: () => ({ getActorName: (_type: string, id: string) => "Name " + id, getActorAvatarUrl: (_type: string, id: string) => "https://example.test/avatars/" + id, getActorInitials: () => "A" }) }));
+const mocks = vi.hoisted(() => ({ upstream: vi.fn(), pull: vi.fn(), list: vi.fn(), merge: vi.fn(), push: vi.fn(), issues: vi.fn(), createComment: vi.fn() }));
+vi.mock("@multica/core/workspace/hooks", () => ({ useActorName: () => ({ getActorName: (_type: string, id: string) => "Name " + id, getActorAvatarUrl: (_type: string, id: string) => "https://example.test/avatars/" + id, getActorInitials: () => "A", getActorModelProvider: () => null, hasActor: () => true }) }));
+vi.mock("@multica/core/permissions", () => ({ useCurrentMember: () => ({ role: "member" }) }));
 vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "space" }));
 vi.mock("@multica/core/issues/mutations", () => ({
   useCreateComment: (issueId: string) => ({
@@ -15,20 +16,25 @@ vi.mock("@multica/core/issues/mutations", () => ({
 }));
 vi.mock("@multica/core/paths", async (original) => ({ ...await original<typeof import("@multica/core/paths")>(), useWorkspacePaths: () => ({ chat: () => "/chat", issueDetail: (ref: string) => "/issues/" + ref }) }));
 vi.mock("@multica/core/chat/queries", () => ({ chatSessionsOptions: () => ({ queryKey: ["chats"], queryFn: async () => [] }) }));
-vi.mock("@multica/core/issues/queries", () => ({ issueListOptions: () => ({ queryKey: ["issues"], queryFn: async () => [{ id: "first", project_id: "project", title: "First change", identifier: "DEV-1", status: "done" }] }) }));
+vi.mock("@multica/core/issues/queries", () => ({ issueListOptions: () => ({ queryKey: ["issues"], queryFn: mocks.issues }) }));
 vi.mock("../navigation", () => ({ AppLink: (props: React.ComponentProps<"a">) => <a {...props} /> }));
 vi.mock("@multica/core/issue-statuses/hooks", () => ({ useIssueStatuses: () => ({ categoryOf: () => "started", iconOf: () => null, colorOf: () => null }) }));
 vi.mock("../issues/utils/status-label", () => ({ useStatusLabel: () => (status: string) => status }));
 vi.mock("../platform", () => ({ useLocalDaemonStatus: () => ({ daemonId: "local" }) }));
 vi.mock("../platform/local-branches", () => ({ inspectUpstream: mocks.upstream, pullUpstream: mocks.pull, canInspectLocalBranches: () => true, listLocalBranches: mocks.list, mergeLocalBranch: mocks.merge, pushLocalBranch: mocks.push }));
-vi.mock("@multica/core/projects", () => ({ projectResourceBranchIssuesOptions: () => ({ queryKey: ["branch-issues"], queryFn: mocks.deliveries }), projectResourcesOptions: () => ({ queryKey: ["folders"], queryFn: async () => [
+vi.mock("@multica/core/projects", () => ({ projectResourcesOptions: () => ({ queryKey: ["folders"], queryFn: async () => [
   { id: "folder", resource_type: "local_directory", resource_ref: { local_path: "/repo", daemon_id: "local" } },
   { id: "remote", resource_type: "local_directory", resource_ref: { local_path: "/other", daemon_id: "other" } },
 ] }) }));
 
 describe("chat branch delivery", () => {
   const branch = { branch: "agent/chat", workspace_id: "space", conversation_id: "chat", task_id: "latest", state: "pending", commit: "abc", target: "release" };
-  beforeEach(() => { vi.clearAllMocks(); mocks.upstream.mockResolvedValue(null); mocks.deliveries.mockResolvedValue([]); mocks.createComment.mockResolvedValue({}); });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.upstream.mockResolvedValue(null);
+    mocks.issues.mockResolvedValue([{ id: "first", project_id: "project", title: "First change", identifier: "DEV-1", status: "done" }]);
+    mocks.createComment.mockResolvedValue({});
+  });
   function renderTurn() {
     return renderWithI18n(<QueryClientProvider client={new QueryClient()}><ProjectBranches projectId="project" conversationId="chat" taskId="latest" /></QueryClientProvider>);
   }
@@ -41,52 +47,45 @@ describe("chat branch delivery", () => {
     expect(mocks.list).not.toHaveBeenCalledWith("/other");
     expect(screen.queryByText("previous")).not.toBeInTheDocument();
   });
-  it("expands distinct related issues into links to their own details", async () => {
-    mocks.list.mockResolvedValue({ ok: true, branches: [{ ...branch, conversation_id: "first" }] });
-    mocks.deliveries.mockResolvedValue([
-      { branch: branch.branch, id: "first", identifier: "DEV-1", title: "First change", status: "done" },
-      { branch: branch.branch, id: "second", identifier: "DEV-2", title: "Second change", status: "in_review", stage: 2, assignee_type: "agent", assignee_id: "Reviewer" },
-      { branch: "another", id: "third", identifier: "DEV-3", title: "Unrelated", status: "done" },
+  it("expands related issue into a link to its own detail", async () => {
+    mocks.list.mockResolvedValue({ ok: true, branches: [{ ...branch, conversation_id: "second" }] });
+    mocks.issues.mockResolvedValue([
+      { id: "second", project_id: "project", identifier: "DEV-2", title: "Second change", status: "in_review", stage: 2, assignee_type: "agent", assignee_id: "Reviewer" },
+      { id: "third", project_id: "project", identifier: "DEV-3", title: "Unrelated", status: "done" },
     ]);
     renderWithI18n(<QueryClientProvider client={new QueryClient()}><ProjectBranches projectId="project" /></QueryClientProvider>);
-    const trigger = await screen.findByRole("button", { name: "Related issues (2)" });
+    const trigger = await screen.findByRole("button", { name: "Related issues (1)" });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(trigger);
-    expect(await screen.findByRole("link", { name: /First change/ })).toHaveAttribute("href", "/issues/DEV-1");
-    expect(screen.getByRole("link", { name: /Second change/ })).toHaveAttribute("href", "/issues/DEV-2");
+    expect(await screen.findByRole("link", { name: /Second change/ })).toHaveAttribute("href", "/issues/DEV-2");
     expect(within(screen.getByRole("link", { name: /Second change/ })).getByText("Stage 2")).toBeInTheDocument();
     expect(within(screen.getByRole("link", { name: /Second change/ })).getByText("Name Reviewer")).toBeInTheDocument();
     expect(screen.queryByText("Unrelated")).not.toBeInTheDocument();
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
-  it("groups deliveries by state and shows their actual agent, task owners and delivery time", async () => {
+  it("groups deliveries by state and shows their actual agent, task owner and delivery time", async () => {
     const name = "agent/worktree/keep-drafts-when-reconnecting-to-a-project";
     mocks.list.mockResolvedValue({ ok: true, branches: [
       { ...branch, branch: "agent/editor/restore-tabs", state: "merged", merged_into: "main", delivered_at: "2026-12-09T08:15:00Z", agent_id: "Editor" },
-      { ...branch, branch: name, target: "main", delivered_at: "2026-12-11T03:00:00Z", agent_id: "Editor", files_total: 2, files: [{ path: "src/drafts.ts", status: "modified" }, { path: "src/drafts.test.ts", status: "added" }], additions: 18, deletions: 4 },
+      { ...branch, branch: name, conversation_id: "drafts", target: "main", delivered_at: "2026-12-11T03:00:00Z", agent_id: "Editor", files_total: 2, files: [{ path: "src/drafts.ts", status: "modified" }, { path: "src/drafts.test.ts", status: "added" }], additions: 18, deletions: 4 },
       { ...branch, branch: "agent/editor/recovered", state: "missing" },
     ] });
-    mocks.deliveries.mockResolvedValue([
-      { branch: name, id: "drafts", title: "Restore drafts after reconnecting", identifier: "DEV-4", status: "in_review", assignee_type: "member", assignee_id: "Alex" },
-      { branch: name, id: "draft-tests", title: "Cover draft recovery", identifier: "DEV-5", status: "todo", assignee_type: "member", assignee_id: "Sam" },
+    mocks.issues.mockResolvedValue([
+      { id: "drafts", project_id: "project", title: "Restore drafts after reconnecting", identifier: "DEV-4", status: "in_review", assignee_type: "member", assignee_id: "Alex" },
     ]);
     renderWithI18n(<QueryClientProvider client={new QueryClient()}><ProjectBranches projectId="project" /></QueryClientProvider>);
     await screen.findByText("Name Alex");
-    expect(screen.getByText("Name Sam")).toBeInTheDocument();
     const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
     expect(headings).toEqual(["Unmerged", "Needs review", "Merged"]);
     expect(screen.getAllByRole("article")).toHaveLength(3);
     expect(screen.getAllByText("Name Editor")).toHaveLength(2);
     expect(document.querySelector('time[datetime="2026-12-11T03:00:00Z"]')).not.toBeNull();
   });
-  it("blocks a shared branch until its last in-progress issue moves to review", async () => {
-    mocks.list.mockResolvedValue({ ok: true, branches: [branch] });
-    const linked = [
-      { branch: branch.branch, id: "first", identifier: "DEV-1", title: "First change", status: "done" },
-      { branch: branch.branch, id: "second", identifier: "DEV-2", title: "Second change", status: "in_progress" },
-    ];
-    mocks.deliveries.mockResolvedValue(linked);
+  it("blocks a branch while its owning issue is in progress", async () => {
+    mocks.list.mockResolvedValue({ ok: true, branches: [{ ...branch, conversation_id: "second" }] });
+    const issue = { id: "second", project_id: "project", identifier: "DEV-2", title: "Second change", status: "in_progress" };
+    mocks.issues.mockResolvedValue([issue]);
     const client = new QueryClient();
     renderWithI18n(<QueryClientProvider client={client}><ProjectBranches projectId="project" /></QueryClientProvider>);
     await screen.findByText("A related issue is in progress.");
@@ -94,15 +93,15 @@ describe("chat branch delivery", () => {
     expect(merge).toBeDisabled();
     fireEvent.click(merge);
     expect(mocks.merge).not.toHaveBeenCalled();
-    mocks.deliveries.mockResolvedValue(linked.map((issue) => ({ ...issue, status: "in_review" })));
-    await client.invalidateQueries({ queryKey: ["branch-issues"] });
+    mocks.issues.mockResolvedValue([{ ...issue, status: "in_review" }]);
+    await client.invalidateQueries({ queryKey: ["issues"] });
     await waitFor(() => expect(merge).toBeEnabled());
     expect(screen.queryByText("A related issue is in progress.")).not.toBeInTheDocument();
   });
   it("appends conflict resolution to the original issue instead of opening a new task", async () => {
     mocks.list.mockResolvedValue({ ok: true, branches: [{ ...branch, conversation_id: "first", agent_id: "editor" }] });
-    mocks.deliveries.mockResolvedValue([
-      { branch: branch.branch, id: "first", identifier: "DEV-1", title: "First change", status: "in_review", assignee_type: "agent", assignee_id: "editor" },
+    mocks.issues.mockResolvedValue([
+      { id: "first", project_id: "project", identifier: "DEV-1", title: "First change", status: "in_review", assignee_type: "agent", assignee_id: "editor" },
     ]);
     mocks.merge.mockResolvedValue({ ok: false, reason: "conflict", message: "CONFLICT (content)", paths: ["draft.ts"] });
     const open = vi.spyOn(useModalStore.getState(), "open").mockImplementation(() => {});

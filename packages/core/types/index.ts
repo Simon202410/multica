@@ -279,7 +279,6 @@ export type {
   CreateProjectResourceRequest,
   UpdateProjectResourceRequest,
   ListProjectResourcesResponse,
-  ProjectBranchIssue,
 } from "./project";
 export type { PinnedItem, PinnedItemType, CreatePinRequest, ReorderPinsRequest } from "./pin";
 export type {
@@ -294,8 +293,6 @@ export type {
   IssuePullRequestsResponse,
   IssuePullRequestSummary,
   IssuePullRequestSummariesResponse,
-  MergedPullRequestBranch,
-  MergedPullRequestBranchesResponse,
   PRAutoComplete,
   PRAutoCompleteState,
   PRAutoLink,

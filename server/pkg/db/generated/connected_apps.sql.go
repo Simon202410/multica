@@ -20,7 +20,7 @@ SET handoff_note = CASE
     -- A decision that was not made in a verified session takes back the run's
     -- two-step verification release.
     context = CASE WHEN $3::bool THEN context ELSE context - 'two_factor_release' END
-WHERE id = $1 AND status IN ('queued', 'deferred')
+WHERE id = $1 AND status = 'queued'
 `
 
 type AppendQueuedTaskHandoffNoteParams struct {

@@ -1777,9 +1777,6 @@ export function useRealtimeSync(
       }
       const wsId = getCurrentWsId();
       if (wsId) {
-        if (payload.status_changed && issue.project_id) {
-          void qc.invalidateQueries({ queryKey: projectResourceKeys.branchIssues(wsId, issue.project_id) });
-        }
         // The sub-issue rule counts the parent's open sub-issues and names its
         // assignee; neither change writes wakeup activity.
         if (payload.status_changed || payload.stage_changed || payload.parent_changed) {

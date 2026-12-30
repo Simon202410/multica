@@ -2,7 +2,6 @@
 
 import { type ReactNode } from "react";
 import { useActorName } from "@multica/core/workspace/hooks";
-import type { ProjectBranchIssue } from "@multica/core/types";
 import { ArrowRight, Check, ChevronRight, Clock, Copy, GitBranch, GitMerge, CircleHelp } from "@multica/ui/icons";
 import { IconButton } from "@multica/ui/components/common/icon-button";
 import { Button } from "@multica/ui/components/ui/button";
@@ -18,7 +17,13 @@ import { resolveBranchAgent, useAskAgentOnIssue } from "./branch-conflict-handof
 
 const fileStatusLetters: Record<string, string> = { added: "A", modified: "M", deleted: "D", renamed: "R" };
 
-type BranchIssue = Pick<ProjectBranchIssue, "id" | "assignee_type" | "assignee_id" | "title" | "status">;
+interface BranchIssue {
+  id: string;
+  assignee_type?: string | null;
+  assignee_id?: string | null;
+  title: string;
+  status: string;
+}
 
 export function cardPushTarget(row: LocalBranch, selected: string) {
   const targets = row.push_targets ?? [];

@@ -132,8 +132,7 @@ const (
 	localDirectoryModeInPlace = "in_place"
 	// localDirectoryModeWorktree runs each task in its own git worktree of
 	// the user's repo, created inside the daemon's env root. Tasks on the
-	// same directory run concurrently and can automatically merge successful
-	// work, retaining the task branch when delivery needs attention.
+	// same directory run concurrently and deliver their work as a branch.
 	// Only valid when the directory is a git working tree — the daemon
 	// verifies that at task time, since the server can't see the filesystem.
 	localDirectoryModeWorktree = "worktree"
@@ -154,7 +153,6 @@ type localDirectoryRef struct {
 	DaemonID      string `json:"daemon_id"`
 	Label         string `json:"label,omitempty"`
 	ExecutionMode string `json:"execution_mode,omitempty"`
-	AutoMerge     *bool  `json:"auto_merge,omitempty"`
 }
 
 // requireWorktreeCapableDaemon rejects saving a local_directory ref that asks
@@ -371,31 +369,6 @@ func localDirectoryRefDiffersOnlyByLabel(a, b json.RawMessage) bool {
 	return reflect.DeepEqual(left, right)
 }
 
-// localDirectoryExecutionTargetDiffers reports whether an update changes the
-// path, daemon, or execution mode. auto_merge is intentionally excluded: it is
-// a delivery preference and does not change where a task runs, so toggling it
-// must remain available when the daemon is temporarily offline.
-func localDirectoryExecutionTargetDiffers(a, b json.RawMessage) bool {
-	decode := func(raw json.RawMessage) (localDirectoryRef, bool) {
-		var ref localDirectoryRef
-		if err := json.Unmarshal(raw, &ref); err != nil {
-			return localDirectoryRef{}, false
-		}
-		ref.LocalPath = strings.TrimSpace(ref.LocalPath)
-		ref.DaemonID = strings.TrimSpace(ref.DaemonID)
-		ref.ExecutionMode = strings.TrimSpace(ref.ExecutionMode)
-		return ref, true
-	}
-	left, leftOK := decode(a)
-	right, rightOK := decode(b)
-	if !leftOK || !rightOK {
-		return true
-	}
-	return left.LocalPath != right.LocalPath ||
-		left.DaemonID != right.DaemonID ||
-		left.ExecutionMode != right.ExecutionMode
-}
-
 // withLocalDirectoryRefLabel returns ref with only its "label" key set (or
 // removed, when label is NULL) and every other key preserved.
 //
@@ -594,39 +567,6 @@ func (h *Handler) ListProjectResources(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"resources": resp, "total": len(resp)})
 }
 
-type projectBranchIssue struct {
-	Stage        *int32  `json:"stage,omitempty"`
-	AssigneeType *string `json:"assignee_type"`
-	AssigneeID   *string `json:"assignee_id"`
-	Branch       string  `json:"branch"`
-	ID           string  `json:"id"`
-	Identifier   string  `json:"identifier"`
-	Title        string  `json:"title"`
-	Status       string  `json:"status"`
-}
-
-func (h *Handler) ListProjectResourceBranchIssues(w http.ResponseWriter, r *http.Request) {
-	project, ok := h.loadProjectForResource(w, r, chi.URLParam(r, "id"))
-	if !ok {
-		return
-	}
-	resourceID, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "resourceId"), "resource id")
-	if !ok {
-		return
-	}
-	rows, err := h.Queries.ListProjectResourceBranchIssues(r.Context(), db.ListProjectResourceBranchIssuesParams{ProjectID: project.ID, WorkspaceID: project.WorkspaceID, ResourceID: resourceID})
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to list branch issues")
-		return
-	}
-	issues := make([]projectBranchIssue, 0, len(rows))
-	prefix := h.getIssuePrefix(r.Context(), project.WorkspaceID)
-	for _, row := range rows {
-		issues = append(issues, projectBranchIssue{Branch: row.BranchName.String, ID: uuidToString(row.ID), Identifier: fmt.Sprintf("%s-%d", prefix, row.Number), Title: row.Title, Status: row.Status, Stage: int4ToPtr(row.Stage), AssigneeType: textToPtr(row.AssigneeType), AssigneeID: uuidToPtr(row.AssigneeID)})
-	}
-	writeJSON(w, http.StatusOK, issues)
-}
-
 // CreateProjectResource attaches a new resource to a project.
 func (h *Handler) CreateProjectResource(w http.ResponseWriter, r *http.Request) {
 	project, ok := h.loadProjectForResource(w, r, chi.URLParam(r, "id"))
@@ -805,12 +745,12 @@ func (h *Handler) UpdateProjectResource(w http.ResponseWriter, r *http.Request) 
 		existing.ResourceType == "local_directory" &&
 		localDirectoryRefDiffersOnlyByLabel(nextRef, existing.ResourceRef)
 
-	// Gate only when the caller is changing the execution target. A label,
-	// position, or auto_merge update must not start failing because the daemon's
-	// registration drifted after the mode was legitimately saved. The claim gate
-	// is what stops a changed path, daemon, or worktree mode from running where
-	// it is unsupported.
-	if refProvided && !refRenameOnly && localDirectoryExecutionTargetDiffers(existing.ResourceRef, nextRef) {
+	// Gate only when the caller is actually changing what would run: a label or
+	// position update — including an old client's rename, which carries the ref
+	// along — must not start failing because the daemon's registration drifted
+	// after the mode was legitimately saved. The row already says worktree; the
+	// claim gate is what stops it from running somewhere that cannot.
+	if refProvided && !refRenameOnly {
 		if !requireWorktreeCapableDaemon(w, r, qtx, project.WorkspaceID, existing.ResourceType, nextRef) {
 			return
 		}

@@ -96,6 +96,23 @@ var pullCmd = &cobra.Command{
 	},
 }
 
+var branchAutoMergeCmd = &cobra.Command{
+	Use:   "auto-merge",
+	Short: "Set whether delivered worktree branches auto-merge for a folder",
+	Args:  cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		path, _ := cmd.Flags().GetString("path")
+		enabled, _ := cmd.Flags().GetBool("enabled")
+		ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Second)
+		defer cancel()
+		if err := gitbranch.SetAutoMerge(ctx, path, enabled); err != nil {
+			_ = cli.PrintJSON(cmd.OutOrStdout(), map[string]any{"ok": false, "error": err.Error()})
+			return err
+		}
+		return cli.PrintJSON(cmd.OutOrStdout(), map[string]any{"ok": true, "auto_merge": enabled})
+	},
+}
+
 func init() {
 	upstreamCmd.Flags().String("path", "", "Repository folder")
 	_ = upstreamCmd.MarkFlagRequired("path")
@@ -122,18 +139,24 @@ func init() {
 	branchMergeCmd.Flags().String("title", "", "Optional task title for the merge commit summary")
 	branchMergeCmd.Flags().String("output", "json", "Output format: table or json")
 
+	branchAutoMergeCmd.Flags().String("path", "", "Folder inside the repository (required)")
+	_ = branchAutoMergeCmd.MarkFlagRequired("path")
+	branchAutoMergeCmd.Flags().Bool("enabled", true, "Whether worktree deliveries auto-merge")
+
 	branchCmd.AddCommand(branchListCmd)
 	branchCmd.AddCommand(branchMergeCmd)
+	branchCmd.AddCommand(branchAutoMergeCmd)
 }
 
 // branchListResult is the CLI's JSON contract with the desktop app, which shells
 // out to this command rather than reimplementing the git checks.
 type branchListResult struct {
-	OK       bool               `json:"ok"`
-	Path     string             `json:"path"`
-	Targets  []string           `json:"targets,omitempty"`
-	Branches []gitbranch.Branch `json:"branches"`
-	Error    string             `json:"error,omitempty"`
+	OK        bool               `json:"ok"`
+	Path      string             `json:"path"`
+	AutoMerge bool               `json:"auto_merge"`
+	Targets   []string           `json:"targets,omitempty"`
+	Branches  []gitbranch.Branch `json:"branches"`
+	Error     string             `json:"error,omitempty"`
 }
 
 func runBranchList(cmd *cobra.Command, _ []string) error {
@@ -169,7 +192,13 @@ func runBranchList(cmd *cobra.Command, _ []string) error {
 		if err != nil {
 			return err
 		}
-		return cli.PrintJSON(os.Stdout, branchListResult{OK: true, Path: path, Branches: branches, Targets: targets})
+		return cli.PrintJSON(os.Stdout, branchListResult{
+			OK:        true,
+			Path:      path,
+			AutoMerge: gitbranch.AutoMergeEnabled(ctx, path),
+			Branches:  branches,
+			Targets:   targets,
+		})
 	}
 
 	rows := make([][]string, 0, len(branches))

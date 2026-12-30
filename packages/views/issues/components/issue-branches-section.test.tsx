@@ -11,18 +11,17 @@ import projectStrings from "../../locales/en/projects.json";
 const state = vi.hoisted(() => ({
   tasks: [] as unknown[],
   branches: { ok: true, branches: [] as unknown[] } as unknown,
-  mergedBranches: {} as Record<string, unknown>,
   resources: [] as unknown[],
   daemonId: "daemon-1",
   inspectable: true,
   mergeBranch: vi.fn(),
   pushBranch: vi.fn(),
+  setAutoMerge: vi.fn(),
   copyText: vi.fn(),
   toastWarning: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
   createComment: vi.fn(),
-  updateResource: vi.fn(),
   invalidateQueries: vi.fn(),
 }));
 
@@ -34,10 +33,8 @@ vi.mock("@tanstack/react-query", () => ({
         ? state.tasks
         : key === "local-branches"
           ? state.branches
-          : key === "github"
-            ? state.mergedBranches
-            : key === "folders"
-              ? state.resources
+          : key === "folders"
+            ? state.resources
             : undefined;
     // Apply `select` like the real hook, or a row would receive the raw answer
     // its caller expects to have shaped.
@@ -49,8 +46,6 @@ vi.mock("@tanstack/react-query", () => ({
 
 vi.mock("@multica/core/projects", () => ({
   projectResourcesOptions: () => ({ queryKey: ["folders"] }),
-  projectResourceBranchIssuesOptions: () => ({ queryKey: ["branch-issues"] }),
-  useUpdateProjectResource: () => ({ mutateAsync: state.updateResource, isPending: false }),
 }));
 vi.mock("../../platform/use-local-daemon-status", () => ({
   useLocalDaemonStatus: () => ({ daemonId: state.daemonId, deviceName: "Test Mac", running: true }),
@@ -71,6 +66,7 @@ vi.mock("../../platform/local-branches", () => ({
   listLocalBranches: vi.fn(),
   mergeLocalBranch: state.mergeBranch,
   pushLocalBranch: state.pushBranch,
+  setLocalBranchAutoMerge: state.setAutoMerge,
 }));
 vi.mock("sonner", () => ({
   toast: {
@@ -102,18 +98,17 @@ function task(overrides: Record<string, unknown>) {
 beforeEach(() => {
   state.tasks = [];
   state.branches = { ok: true, branches: [] };
-  state.mergedBranches = {};
   state.resources = [];
   state.daemonId = "daemon-1";
   state.inspectable = true;
   state.mergeBranch.mockReset().mockResolvedValue({ ok: true, reason: "merged" });
   state.pushBranch.mockReset().mockResolvedValue({ ok: true });
+  state.setAutoMerge.mockReset().mockResolvedValue({ ok: true });
   state.copyText.mockReset().mockResolvedValue(true);
   state.toastWarning.mockReset();
   state.toastSuccess.mockReset();
   state.toastInfo.mockReset();
   state.createComment.mockReset().mockResolvedValue({});
-  state.updateResource.mockReset().mockResolvedValue({});
   state.invalidateQueries.mockReset().mockResolvedValue(undefined);
 });
 
@@ -156,9 +151,12 @@ describe("IssueBranchesSection", () => {
         local_path: "/work/site",
         daemon_id: "daemon-1",
         execution_mode: executionMode,
-        ...(autoMerge === undefined ? {} : { auto_merge: autoMerge }),
       },
     }];
+    if (autoMerge !== undefined) {
+      const current = state.branches as { ok: true; branches: unknown[]; autoMerge?: boolean };
+      state.branches = { ...current, autoMerge };
+    }
     return renderWithI18n(<IssueBranchesSection issueId="issue-1" projectId="project-1" />);
   }
 
@@ -168,24 +166,14 @@ describe("IssueBranchesSection", () => {
     expect(screen.getByRole("checkbox", { name: detail.git_auto_merge }).getAttribute("aria-checked")).toBe("true");
   });
 
-  it("saves false when worktree auto merge is turned off", async () => {
+  it("saves false to local git config when worktree auto merge is turned off", async () => {
     renderWithLocalResource("worktree");
 
     fireEvent.click(screen.getByRole("checkbox", { name: detail.git_auto_merge }));
     expect(screen.getByRole("checkbox", { name: detail.git_auto_merge })).toHaveAttribute("aria-checked", "false");
 
     await waitFor(() =>
-      expect(state.updateResource).toHaveBeenCalledWith({
-        resourceId: "resource-1",
-        data: {
-          resource_ref: expect.objectContaining({
-            local_path: "/work/site",
-            daemon_id: "daemon-1",
-            execution_mode: "worktree",
-            auto_merge: false,
-          }),
-        },
-      }),
+      expect(state.setAutoMerge).toHaveBeenCalledWith("/work/site", false),
     );
   });
 
@@ -614,9 +602,6 @@ describe("IssueBranchesSection", () => {
     await waitFor(() =>
       expect(state.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["local-branches"] }),
     );
-    expect(state.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: ["github", "pull-requests", "merged-branches"],
-    });
   });
 
   it("stays out of the sidebar when no run delivered a branch", () => {

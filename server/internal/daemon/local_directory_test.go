@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/multica-ai/multica/server/internal/gitbranch"
 	"github.com/multica-ai/multica/server/pkg/taskfailure"
 )
 
@@ -1177,16 +1179,29 @@ func TestUsesWorktreeDefaultsToExclusive(t *testing.T) {
 func TestAutoMergeEnabledDefaultsOnForWorktreeOnly(t *testing.T) {
 	t.Parallel()
 
-	worktree := &localDirectoryAssignment{Ref: localDirectoryRef{ExecutionMode: localDirectoryModeWorktree}}
+	repo := t.TempDir()
+	cmd := exec.Command("git", "init", repo)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+
+	worktree := &localDirectoryAssignment{
+		AbsPath: repo,
+		Ref:     localDirectoryRef{ExecutionMode: localDirectoryModeWorktree},
+	}
 	if !worktree.AutoMergeEnabled() {
 		t.Fatal("worktree auto merge default = false, want true")
 	}
-	disabled := false
-	worktree.Ref.AutoMerge = &disabled
-	if worktree.AutoMergeEnabled() {
-		t.Fatal("worktree auto merge with auto_merge=false = true, want false")
+	if err := gitbranch.SetAutoMerge(context.Background(), repo, false); err != nil {
+		t.Fatalf("SetAutoMerge(false): %v", err)
 	}
-	inPlace := &localDirectoryAssignment{Ref: localDirectoryRef{ExecutionMode: localDirectoryModeInPlace}}
+	if worktree.AutoMergeEnabled() {
+		t.Fatal("worktree auto merge with local git config false = true, want false")
+	}
+	inPlace := &localDirectoryAssignment{
+		AbsPath: repo,
+		Ref:     localDirectoryRef{ExecutionMode: localDirectoryModeInPlace},
+	}
 	if inPlace.AutoMergeEnabled() {
 		t.Fatal("in_place auto merge = true, want false")
 	}

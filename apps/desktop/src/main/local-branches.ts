@@ -55,7 +55,14 @@ export interface LocalBranch {
 
 export interface LocalBranchListResult {
   ok: boolean;
+  auto_merge?: boolean;
   branches: LocalBranch[];
+  error?: string;
+}
+
+export interface LocalBranchAutoMergeResult {
+  ok: boolean;
+  auto_merge?: boolean;
   error?: string;
 }
 
@@ -92,6 +99,17 @@ export function setupLocalBranches(): void {
       ok: false,
       branches: [],
     });
+  });
+
+  ipcMain.handle("local-branches:set-auto-merge", (_event, path: unknown, enabled: unknown) => {
+    if (!isFolderArgument(path) || typeof enabled !== "boolean") {
+      return { ok: false, error: "invalid request" };
+    }
+    return runBranchCli<LocalBranchAutoMergeResult>(
+      ["auto-merge", "--path", path, `--enabled=${enabled ? "true" : "false"}`],
+      LIST_TIMEOUT_MS,
+      { ok: false },
+    );
   });
 
   ipcMain.handle("local-branches:push", (_event, path: unknown, branch: unknown, commit: unknown, target: unknown) => {

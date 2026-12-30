@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+
+	"github.com/multica-ai/multica/server/internal/gitbranch"
 )
 
 // localDirectoryResourceType is the project_resource discriminator the daemon
@@ -36,7 +38,6 @@ type localDirectoryRef struct {
 	DaemonID      string `json:"daemon_id"`
 	Label         string `json:"label,omitempty"`
 	ExecutionMode string `json:"execution_mode,omitempty"`
-	AutoMerge     *bool  `json:"auto_merge,omitempty"`
 }
 
 // localDirectoryAssignment is the resolved view of a task's local_directory
@@ -64,14 +65,14 @@ func (a *localDirectoryAssignment) UsesWorktree() bool {
 	return a != nil && strings.TrimSpace(a.Ref.ExecutionMode) == localDirectoryModeWorktree
 }
 
-// AutoMergeEnabled defaults to true for worktree resources created before the
-// setting existed. In-place resources never auto-merge because they do not
-// create a task branch.
+// AutoMergeEnabled reads this machine's per-repo git config (multica.autoMerge,
+// defaulting to true) for worktree resources. In-place resources never
+// auto-merge because they do not create a task branch.
 func (a *localDirectoryAssignment) AutoMergeEnabled() bool {
 	if a == nil || !a.UsesWorktree() {
 		return false
 	}
-	return a.Ref.AutoMerge == nil || *a.Ref.AutoMerge
+	return gitbranch.AutoMergeEnabled(context.Background(), a.AbsPath)
 }
 
 // DisplayName is the human-facing name for this directory, safe to render in

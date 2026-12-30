@@ -2,14 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MERGED_BRANCH_LOOKUP_MAX, mergedPullRequestBranchesOptions } from "@multica/core/github";
-import { projectResourcesOptions, projectResourceBranchIssuesOptions, useUpdateProjectResource } from "@multica/core/projects";
+import { projectResourcesOptions } from "@multica/core/projects";
 import { useLocalDaemonStatus } from "../../platform/use-local-daemon-status";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { issueTasksOptions } from "@multica/core/issues/queries";
-import type { AgentTask, LocalDirectoryResourceRef, MergedPullRequestBranch } from "@multica/core/types";
+import type { AgentTask, LocalDirectoryResourceRef } from "@multica/core/types";
 import { useT } from "../../i18n";
-import { canInspectLocalBranches, listLocalBranches, pushLocalBranch } from "../../platform/local-branches";
+import { canInspectLocalBranches, listLocalBranches, pushLocalBranch, setLocalBranchAutoMerge } from "../../platform/local-branches";
 import { LocalBranchRow, type LocalBranchRowBranch } from "../../common/local-branch-row";
 import {
   resolveBranchAgent,
@@ -122,43 +121,42 @@ export function IssueBranchesSection({
   const folderPath = folderRef && typeof folderRef.local_path === "string"
       ? folderRef.local_path
       : undefined;
-  const updateResource = useUpdateProjectResource(wsId, projectId ?? "");
-  const worktreeAutoMerge = folderRef?.execution_mode === "worktree";
-  const persistedAutoMergeEnabled = worktreeAutoMerge && folderRef.auto_merge !== false;
-  const [autoMergeOverride, setAutoMergeOverride] = useState<boolean | null>(null);
-  useEffect(() => {
-    setAutoMergeOverride(null);
-  }, [folder?.id, folderRef?.auto_merge, folderRef?.execution_mode]);
-  const autoMergeEnabled = autoMergeOverride ?? persistedAutoMergeEnabled;
-  const AutoMergeIcon = autoMergeEnabled ? CircleInsetFilled : Circle;
-  const setAutoMerge = async (checked: boolean) => {
-    if (!folder || !folderRef || !worktreeAutoMerge) return;
-    setAutoMergeOverride(checked);
-    try {
-      await updateResource.mutateAsync({
-        resourceId: folder.id,
-        data: { resource_ref: { ...folderRef, auto_merge: checked } },
-      });
-    } catch {
-      setAutoMergeOverride(autoMergeEnabled);
-      toast.error(t(($) => $.detail.git_auto_merge_update_failed));
-    }
-  };
   const localBranches = useQuery({
     queryKey: ["local-branches", folderPath],
     queryFn: () => listLocalBranches(folderPath!),
     enabled: !!folderPath && canInspectLocalBranches(),
     staleTime: 30_000,
   });
-  const deliveries = useQuery({ ...projectResourceBranchIssuesOptions(wsId, projectId ?? "", folder?.id ?? ""), enabled: !!folder });
-  // Work can land upstream before anyone merges locally; the merged PR is the
-  // only thing that says so, and it is one name lookup for the whole section.
-  const { data: upstreamMerged } = useQuery(
-    mergedPullRequestBranchesOptions(
-      wsId,
-      rows.slice(0, MERGED_BRANCH_LOOKUP_MAX).map((row) => row.branch),
-    ),
-  );
+  const worktreeAutoMerge = folderRef?.execution_mode === "worktree";
+  const persistedAutoMergeEnabled =
+    worktreeAutoMerge &&
+    (localBranches.data?.ok ? localBranches.data.autoMerge !== false : true);
+  const [autoMergeOverride, setAutoMergeOverride] = useState<boolean | null>(null);
+  const [savingAutoMerge, setSavingAutoMerge] = useState(false);
+  useEffect(() => {
+    setAutoMergeOverride(null);
+  }, [folderPath, localBranches.data?.ok ? localBranches.data.autoMerge : undefined, folderRef?.execution_mode]);
+  const autoMergeEnabled = autoMergeOverride ?? persistedAutoMergeEnabled;
+  const AutoMergeIcon = autoMergeEnabled ? CircleInsetFilled : Circle;
+  const setAutoMerge = async (checked: boolean) => {
+    if (!folderPath || !worktreeAutoMerge || savingAutoMerge) return;
+    setAutoMergeOverride(checked);
+    setSavingAutoMerge(true);
+    try {
+      const res = await setLocalBranchAutoMerge(folderPath, checked);
+      if (!res.ok) {
+        setAutoMergeOverride(autoMergeEnabled);
+        toast.error(t(($) => $.detail.git_auto_merge_update_failed));
+        return;
+      }
+      await qc.invalidateQueries({ queryKey: ["local-branches", folderPath] });
+    } catch {
+      setAutoMergeOverride(autoMergeEnabled);
+      toast.error(t(($) => $.detail.git_auto_merge_update_failed));
+    } finally {
+      setSavingAutoMerge(false);
+    }
+  };
   // A run that just finished may have moved a branch, and a merge done in a
   // terminal never announces itself. Ask git again when the runs change, and on
   // request: nothing here polls, because every answer is a git process.
@@ -214,10 +212,7 @@ export function IssueBranchesSection({
   const refresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["local-branches"] }),
-        qc.invalidateQueries({ queryKey: ["github", "pull-requests", "merged-branches"] }),
-      ]);
+      await qc.invalidateQueries({ queryKey: ["local-branches"] });
     } finally {
       setRefreshing(false);
     }
@@ -304,7 +299,7 @@ export function IssueBranchesSection({
                 role="checkbox"
                 aria-checked={autoMergeEnabled}
                 aria-label={t(($) => $.detail.git_auto_merge)}
-                disabled={updateResource.isPending}
+                disabled={savingAutoMerge}
                 onClick={() => void setAutoMerge(!autoMergeEnabled)}
                 className="group inline-flex shrink-0 items-center gap-1 rounded-sm text-label text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -376,10 +371,9 @@ export function IssueBranchesSection({
               <IssueBranchRow
                 projectId={projectId}
                 onComplete={rows.length === 1 ? onComplete : undefined}
-                inProgress={issueStatus === "in_progress" || (row.path === folderPath && !!deliveries.data?.some((linked) => linked.branch === row.branch && linked.status === "in_progress"))}
-                checkingIssues={!!projectId && (resources.isPending || (row.path === folderPath && deliveries.isPending))}
+                inProgress={issueStatus === "in_progress"}
+                checkingIssues={!!projectId && resources.isPending}
                 row={row}
-                upstream={upstreamMerged?.[row.branch]}
                 onMerged={() => qc.invalidateQueries({ queryKey: ["local-branches", row.path] })}
                 assigneeType={assigneeType}
                 assigneeId={assigneeId}
@@ -405,7 +399,6 @@ function IssueBranchRow({
   resultTaskId,
   onComplete,
   row,
-  upstream,
   onMerged,
   assigneeType,
   assigneeId,
@@ -420,7 +413,6 @@ function IssueBranchRow({
   inProgress: boolean;
   row: IssueDeliveredBranch;
   onComplete?: () => void;
-  upstream?: MergedPullRequestBranch;
   onMerged: () => void;
   assigneeType?: string | null;
   assigneeId?: string | null;
@@ -461,7 +453,6 @@ function IssueBranchRow({
       onComplete={onComplete}
       path={row.path}
       branch={branch ?? { branch: row.branch }}
-      upstream={upstream}
       onMerged={onMerged}
       agentName={resolvedAgent?.name}
       askingAgent={askingAgent}

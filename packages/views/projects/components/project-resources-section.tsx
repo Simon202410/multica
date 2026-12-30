@@ -20,16 +20,12 @@ import {
 import { toast } from "sonner";
 import {
   projectResourcesOptions,
-  projectResourceBranchIssuesOptions,
   useCreateProjectResource,
   useDeleteProjectResource,
   useUpdateProjectResource,
 } from "@multica/core/projects";
-import {
-  MERGED_BRANCH_LOOKUP_MAX,
-  mergedPullRequestBranchesOptions,
-  splitGithubUrlRef,
-} from "@multica/core/github";
+import { issueListOptions } from "@multica/core/issues/queries";
+import { splitGithubUrlRef } from "@multica/core/github";
 import { canInspectLocalBranches, listLocalBranches, type LocalBranch } from "../../platform/local-branches";
 import { LocalBranchRow } from "../../common/local-branch-row";
 import { resolveBranchAgent, useAskAgentOnIssue } from "../../common/branch-conflict-handoff";
@@ -39,10 +35,9 @@ import { useCurrentWorkspace } from "@multica/core/paths";
 import type {
   AgentRuntime,
   GithubRepoResourceRef,
+  Issue,
   LocalDirectoryExecutionMode,
   LocalDirectoryResourceRef,
-  MergedPullRequestBranch,
-  ProjectBranchIssue,
   ProjectResource,
 } from "@multica/core/types";
 import {
@@ -809,7 +804,7 @@ function LocalFolderRow({
               Web has neither, so it renders nothing rather than a count nobody
               could act on. */}
           {current && canInspectLocalBranches() && (
-            <BranchStatusChip projectId={resource.project_id} resourceId={resource.id} onShowBranches={onShowBranches} path={path} folderName={display} />
+            <BranchStatusChip projectId={resource.project_id} onShowBranches={onShowBranches} path={path} folderName={display} />
           )}
         </>
       }
@@ -1289,7 +1284,6 @@ const BRANCH_CHIP_MAX_ROWS = 12;
  */
 function BranchStatusChip({
   projectId,
-  resourceId,
   onShowBranches,
   path,
   folderName,
@@ -1297,7 +1291,6 @@ function BranchStatusChip({
   path: string;
   folderName: string;
   projectId: string;
-  resourceId: string;
   onShowBranches?: () => void;
 }) {
   const { t } = useT("projects");
@@ -1317,18 +1310,7 @@ function BranchStatusChip({
 
   const unmerged = branches.filter((b) => b.state === "pending");
   const wsId = useWorkspaceId();
-  const deliveries = useQuery({ ...projectResourceBranchIssuesOptions(wsId, projectId, resourceId), enabled: open });
-  const activeBranches = new Set(deliveries.data?.filter((issue) => issue.status === "in_progress").map((issue) => issue.branch));
-  // Work that already landed upstream still sits unmerged in this folder until
-  // someone pulls, and nothing about the repository says so: the merged PR does.
-  // Asking is a name lookup against what the workspace already mirrors, so the
-  // label costs no new state and no push.
-  const { data: upstreamMerged } = useQuery(
-    mergedPullRequestBranchesOptions(
-      wsId,
-      unmerged.slice(0, MERGED_BRANCH_LOOKUP_MAX).map((b) => b.branch),
-    ),
-  );
+  const issues = useQuery({ ...issueListOptions(wsId), enabled: open });
   // Not outstanding, but not provably merged either: a squash merge, or a branch
   // this folder no longer has. They ride along only when the popover is already
   // open for a real one.
@@ -1364,20 +1346,25 @@ function BranchStatusChip({
           {t(($) => $.resources.branches_hint)}
         </p>
         <ul className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
-          {visible.map((branch) => (
-            <li key={branch.branch}>
-              <FolderBranchPopoverRow
-                projectId={projectId}
-                path={path}
-                branch={branch}
-                deliveries={deliveries.data}
-                mergeDisabled={deliveries.isPending || activeBranches.has(branch.branch)}
-                mergeHint={activeBranches.has(branch.branch) ? t(($) => $.resources.branch_task_in_progress) : undefined}
-                upstream={upstreamMerged?.[branch.branch]}
-                onMerged={refresh}
-              />
-            </li>
-          ))}
+          {visible.map((branch) => {
+            const ownerIssue = issues.data?.find(
+              (item) => item.id === branch.conversation_id && item.project_id === projectId,
+            );
+            const inProgress = ownerIssue?.status === "in_progress";
+            return (
+              <li key={branch.branch}>
+                <FolderBranchPopoverRow
+                  projectId={projectId}
+                  path={path}
+                  branch={branch}
+                  ownerIssue={ownerIssue}
+                  mergeDisabled={issues.isPending || inProgress}
+                  mergeHint={inProgress ? t(($) => $.resources.branch_task_in_progress) : undefined}
+                  onMerged={refresh}
+                />
+              </li>
+            );
+          })}
         </ul>
         {onShowBranches && <Button size="xs" variant="ghost" onClick={onShowBranches}>{t(($) => $.detail.tab_branches)}</Button>}
         {hidden > 0 && (
@@ -1394,30 +1381,26 @@ function FolderBranchPopoverRow({
   projectId,
   path,
   branch,
-  deliveries,
+  ownerIssue,
   mergeDisabled,
   mergeHint,
-  upstream,
   onMerged,
 }: {
   projectId: string;
   path: string;
   branch: LocalBranch;
-  deliveries?: readonly ProjectBranchIssue[];
+  ownerIssue?: Issue;
   mergeDisabled: boolean;
   mergeHint?: string;
-  upstream?: MergedPullRequestBranch;
   onMerged: () => void;
 }) {
   const { getActorName } = useActorName();
-  const linked = deliveries?.filter((item) => item.branch === branch.branch) ?? [];
-  const primaryIssue = linked.find((item) => item.id === branch.conversation_id) ?? linked[0];
-  const { askAgent, askingBranch } = useAskAgentOnIssue(primaryIssue?.id);
-  const conflictAgent = primaryIssue
+  const { askAgent, askingBranch } = useAskAgentOnIssue(ownerIssue?.id);
+  const conflictAgent = ownerIssue
     ? resolveBranchAgent(
-        { type: primaryIssue.assignee_type, id: primaryIssue.assignee_id },
+        { type: ownerIssue.assignee_type, id: ownerIssue.assignee_id },
         branch.agent_id,
-        linked.map((item) => ({ type: item.assignee_type, id: item.assignee_id })),
+        undefined,
         getActorName,
       )
     : null;
@@ -1429,7 +1412,6 @@ function FolderBranchPopoverRow({
       branch={branch}
       mergeDisabled={mergeDisabled}
       mergeHint={mergeHint}
-      upstream={upstream}
       onMerged={onMerged}
       agentName={conflictAgent?.name}
       askingAgent={askingBranch === branch.branch}
@@ -1438,7 +1420,7 @@ function FolderBranchPopoverRow({
           ? (targetBranch, diagnostics) => askAgent(conflictAgent, branch.branch, targetBranch, diagnostics)
           : undefined
       }
-      allowCreateTask={!primaryIssue}
+      allowCreateTask={!ownerIssue}
     />
   );
 }
