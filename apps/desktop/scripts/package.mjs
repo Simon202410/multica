@@ -158,6 +158,14 @@ export function deriveVersion(cwd) {
   return normalizeGitVersion(git(DESCRIBE_ARGS, cwd));
 }
 
+export function hasMacNotarizeCredentials(env = process.env) {
+  return Boolean(
+    env.APPLE_TEAM_ID ||
+      env.APPLE_KEYCHAIN_PROFILE ||
+      (env.APPLE_API_KEY && env.APPLE_API_KEY_ID && env.APPLE_API_ISSUER),
+  );
+}
+
 function uniqueOrdered(values) {
   return [...new Set(values)];
 }
@@ -416,11 +424,11 @@ function main() {
     );
   }
 
-  const disableMacNotarize = !process.env.APPLE_TEAM_ID;
+  const disableMacNotarize = !hasMacNotarizeCredentials();
   if (disableMacNotarize) {
     console.warn(
-      "[package] APPLE_TEAM_ID not set — skipping notarization (local dev build). " +
-        "Set APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID for a release build.",
+      "[package] No Apple notarization credentials set — skipping notarization (local dev build). " +
+        "Set APPLE_KEYCHAIN_PROFILE or APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID for a release build.",
     );
   }
 

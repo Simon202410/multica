@@ -10,6 +10,7 @@ import {
   deriveVersion,
   DESCRIBE_ARGS,
   envWithLocalBins,
+  hasMacNotarizeCredentials,
   normalizeGitVersion,
   parsePackageArgs,
   resolveBuildMatrix,
@@ -398,6 +399,22 @@ describe("builderArgsForTarget", () => {
       "--publish",
       "never",
     ]);
+  });
+});
+
+describe("hasMacNotarizeCredentials", () => {
+  it("accepts APPLE_TEAM_ID, APPLE_KEYCHAIN_PROFILE, or API key credentials", () => {
+    expect(hasMacNotarizeCredentials({})).toBe(false);
+    expect(hasMacNotarizeCredentials({ APPLE_TEAM_ID: "RCGCA8B6C7" })).toBe(true);
+    expect(hasMacNotarizeCredentials({ APPLE_KEYCHAIN_PROFILE: "multica-notary" })).toBe(true);
+    expect(
+      hasMacNotarizeCredentials({
+        APPLE_API_KEY: "/path/key.p8",
+        APPLE_API_KEY_ID: "KEY123",
+        APPLE_API_ISSUER: "ISSUER123",
+      }),
+    ).toBe(true);
+    expect(hasMacNotarizeCredentials({ APPLE_API_KEY: "/path/key.p8" })).toBe(false);
   });
 });
 
