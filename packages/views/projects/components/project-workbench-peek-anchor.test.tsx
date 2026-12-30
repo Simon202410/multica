@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useEffect, type ReactNode, type Ref } from "react";
+import { useEffect, useState, type ReactNode, type Ref } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nProvider } from "@multica/core/i18n/react";
 import { issueListOptions } from "@multica/core/issues/queries";
@@ -19,7 +19,10 @@ import {
 import { useActiveIssueViewStore } from "@multica/core/issue-views/active-view-store";
 import { getIssueSurfaceViewStore } from "@multica/core/issues/stores/surface-view-store";
 import { SidebarProvider } from "@multica/ui/components/ui/sidebar";
-import { ProjectWorkbench } from "./project-workbench";
+import {
+  PROJECT_WORKBENCH_ISSUE_DETAIL_LAYOUT_ID,
+  ProjectWorkbench,
+} from "./project-workbench";
 
 const workbenchWidthState = vi.hoisted(() => ({ narrow: false }));
 const taskSurface = vi.hoisted(() => ({ isLoading: false, filterDependencyError: false }));
@@ -153,26 +156,46 @@ vi.mock("../../issues/components/issue-detail", () => ({
   IssueDetail: ({
     issueId,
     variant,
+    defaultSidebarOpen,
+    layoutId,
+    sidebarEnabled = true,
     leadingAction,
     trailingActions,
   }: {
     issueId: string;
     variant?: string;
+    defaultSidebarOpen?: boolean;
+    layoutId?: string;
+    sidebarEnabled?: boolean;
     leadingAction?: ReactNode;
-    trailingActions?: ReactNode;
+    trailingActions?:
+      | ReactNode
+      | ((controls: { open: boolean; available: boolean; toggle: () => void }) => ReactNode);
   }) => {
+    const [sidebarOpen, setSidebarOpen] = useState(Boolean(defaultSidebarOpen));
     useEffect(() => {
       detailMounts(issueId);
     }, [issueId]);
+    const resolvedTrailing =
+      typeof trailingActions === "function"
+        ? trailingActions({
+            open: sidebarOpen,
+            available: sidebarEnabled,
+            toggle: () => setSidebarOpen((open) => !open),
+          })
+        : trailingActions;
     return (
       <div
         data-testid="workbench-detail-body"
         data-issue-id={issueId}
         data-variant={variant}
-        data-has-trailing={trailingActions ? "true" : "false"}
+        data-default-sidebar-open={defaultSidebarOpen ? "true" : "false"}
+        data-layout-id={layoutId ?? ""}
+        data-sidebar-enabled={sidebarEnabled ? "true" : "false"}
+        data-sidebar-open={sidebarEnabled && sidebarOpen ? "true" : "false"}
       >
         {leadingAction}
-        {trailingActions}
+        {resolvedTrailing}
         <CurrentIssueRenderContextProvider value={{ id: issueId, identifier: "DEV-26" }}>
           <IssuePeekAnchorScope scope="detail">
             <IssueMentionCard issueId={issueId} fallbackLabel="DEV-26" anchorKey="0" />
@@ -502,7 +525,7 @@ describe("ProjectWorkbench single-point mention highlight", () => {
     expect(rightPane.parentElement).toHaveAttribute("inert");
   });
 
-  it("delegates opening the full issue page to IssueDetail's peek header instead of rendering a separate trailing icon button", () => {
+  it("delegates opening the full issue page to IssueDetail's peek header while exposing the right sidebar toggle with a dedicated layout", () => {
     renderWorkbench();
 
     const chatPane = screen.getByTestId("mock-chat-pane");
@@ -511,8 +534,88 @@ describe("ProjectWorkbench single-point mention highlight", () => {
 
     const detail = screen.getByTestId("workbench-detail-body");
     expect(detail).toHaveAttribute("data-variant", "peek");
-    expect(detail).toHaveAttribute("data-has-trailing", "false");
+    expect(detail).toHaveAttribute("data-default-sidebar-open", "true");
+    expect(detail).toHaveAttribute("data-layout-id", PROJECT_WORKBENCH_ISSUE_DETAIL_LAYOUT_ID);
+    expect(detail).toHaveAttribute("data-sidebar-enabled", "true");
+    expect(detail).toHaveAttribute("data-sidebar-open", "true");
     expect(screen.queryByRole("link", { name: projects.workbench.open_full_page })).toBeNull();
+
+    const toggle = screen.getByTestId("project-workbench-detail-sidebar-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(detail).toHaveAttribute("data-sidebar-open", "false");
+  });
+
+  it("auto-collapses the detail properties sidebar when the right pane narrows below 620px and restores it when widened", () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    const OriginalResizeObserver = globalThis.ResizeObserver;
+    let measuredWidth = 760;
+
+    class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        const width = this.getAttribute("data-testid") === "project-workbench-right" ? measuredWidth : 0;
+        return {
+          width,
+          height: 800,
+          top: 0,
+          left: 0,
+          bottom: 800,
+          right: width,
+          x: 0,
+          y: 0,
+          toJSON: () => {},
+        } as DOMRect;
+      });
+
+    try {
+      renderWorkbench();
+      const chatPane = screen.getByTestId("mock-chat-pane");
+      const [chip1] = Array.from(chatPane.querySelectorAll("a.issue-mention"));
+      fireEvent.click(chip1!);
+
+      const detail = screen.getByTestId("workbench-detail-body");
+      expect(detail).toHaveAttribute("data-sidebar-enabled", "true");
+      expect(screen.getByTestId("project-workbench-detail-sidebar-toggle")).toBeInTheDocument();
+
+      // Shrink right pane below 620px -> sidebar disables and toggle hides.
+      measuredWidth = 540;
+      act(() => {
+        for (const cb of callbacks) cb([], {} as ResizeObserver);
+      });
+      expect(detail).toHaveAttribute("data-sidebar-enabled", "false");
+      expect(screen.queryByTestId("project-workbench-detail-sidebar-toggle")).toBeNull();
+
+      // Widen back to >= 620px -> sidebar re-enables and toggle returns.
+      measuredWidth = 720;
+      act(() => {
+        for (const cb of callbacks) cb([], {} as ResizeObserver);
+      });
+      expect(detail).toHaveAttribute("data-sidebar-enabled", "true");
+      expect(screen.getByTestId("project-workbench-detail-sidebar-toggle")).toBeInTheDocument();
+    } finally {
+      rectSpy.mockRestore();
+      globalThis.ResizeObserver = OriginalResizeObserver;
+    }
+  });
+
+  it("keeps the properties sidebar disabled inside the narrow Tasks-mode drawer peek", () => {
+    renderWorkbench({ initialTasks: true, openPanel: "activity" });
+    fireEvent.click(screen.getByTestId("activity-open-issue-26"));
+    const detail = screen.getByTestId("workbench-detail-body");
+    expect(detail).toHaveAttribute("data-sidebar-enabled", "false");
+    expect(screen.queryByTestId("project-workbench-detail-sidebar-toggle")).toBeNull();
   });
 });
 

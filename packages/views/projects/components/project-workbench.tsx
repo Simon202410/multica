@@ -42,6 +42,8 @@ import {
 } from "@multica/ui/icons";
 import { cn } from "@multica/ui/lib/utils";
 import { Button } from "@multica/ui/components/ui/button";
+import { IconButton } from "@multica/ui/components/common/icon-button";
+import { SidebarToggleIcon } from "@multica/ui/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@multica/ui/components/ui/tooltip";
 import {
   ResizableHandle,
@@ -70,7 +72,7 @@ import { chatKeys } from "@multica/core/chat/queries";
 import { projectKeys } from "@multica/core/projects/queries";
 import { useModalStore } from "@multica/core/modals";
 import type { Project, ProjectStatus, UpdateProjectRequest } from "@multica/core/types";
-import { IssueDetail } from "../../issues/components/issue-detail";
+import { IssueDetail, type IssueDetailSidebarControls } from "../../issues/components/issue-detail";
 import { IssueDisplayControls, IssueFilterMenu } from "../../issues/components/issues-header";
 import {
   IssueSurface,
@@ -110,6 +112,10 @@ import {
 } from "./workbench-storage";
 
 export const PROJECT_WORKBENCH_LAYOUT_ID = "multica_project_workbench_layout";
+export const PROJECT_WORKBENCH_ISSUE_DETAIL_LAYOUT_ID =
+  "multica_project_workbench_issue_detail_layout";
+
+const MIN_WORKBENCH_DETAIL_SIDEBAR_WIDTH = 620;
 
 const WORKBENCH_HIDDEN_FILTER_FIELDS: readonly NegatableFilterDimension[] = ["project"];
 const WORKBENCH_ISSUE_BASELINE = baselineFromQuery({});
@@ -287,6 +293,29 @@ function TaskSurfaceReady({ onReady }: { onReady: () => void }) {
 }
 
 // Shared 48px header for Activity inside both the Chat right pane and Tasks drawer.
+function WorkbenchIssueDetailSidebarToggle({
+  controls,
+}: {
+  controls: IssueDetailSidebarControls;
+}) {
+  const { t } = useT("issues");
+  if (!controls.available) return null;
+  return (
+    <IconButton
+      label={t(($) => $.detail.sidebar_tooltip)}
+      tooltipSide="bottom"
+      aria-expanded={controls.open}
+      data-testid="project-workbench-detail-sidebar-toggle"
+      data-sidebar-open={controls.open ? "true" : "false"}
+      variant="ghost"
+      className={controls.open ? "text-foreground" : "text-muted-foreground"}
+      onClick={controls.toggle}
+    >
+      <SidebarToggleIcon side="right" open={controls.open} />
+    </IconButton>
+  );
+}
+
 function WorkbenchActivityHeader({
   onBackToOverview,
   onClose,
@@ -424,6 +453,22 @@ export function ProjectWorkbench({
     () => !initialExpanded && Boolean(requestedPanel),
   );
   const showRight = compact ? narrowRight : rightPanelOpen;
+  const [rightWidth, setRightWidth] = useState(0);
+  useLayoutEffect(() => {
+    const node = rightRef.current;
+    if (!node) return;
+    const measure = () => {
+      const width = node.getBoundingClientRect().width;
+      if (width > 0) setRightWidth(width);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [isMobile]);
+  const allowDetailSidebar =
+    !compact && (rightWidth === 0 || rightWidth >= MIN_WORKBENCH_DETAIL_SIDEBAR_WIDTH);
   const [anchor, setAnchor] = useState<ListAnchor | null>(null);
 
   const issueScope = useMemo(
@@ -1136,8 +1181,13 @@ export function ProjectWorkbench({
               <IssueDetail
                 issueId={selectedIssueId}
                 variant="peek"
-                defaultSidebarOpen={false}
+                defaultSidebarOpen={true}
+                layoutId={PROJECT_WORKBENCH_ISSUE_DETAIL_LAYOUT_ID}
+                sidebarEnabled={allowDetailSidebar}
                 onDelete={() => setPeek(null)}
+                trailingActions={(controls) => (
+                  <WorkbenchIssueDetailSidebarToggle controls={controls} />
+                )}
                 leadingAction={
                   <button
                     type="button"
@@ -1524,6 +1574,7 @@ export function ProjectWorkbench({
                             issueId={drawerPeekId}
                             variant="peek"
                             defaultSidebarOpen={false}
+                            sidebarEnabled={false}
                             onDelete={() => setDrawerPeek(null)}
                             leadingAction={
                               <button

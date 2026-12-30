@@ -42,8 +42,8 @@ const THINK_LAP_MS = 800;
 const THINK_HOLE = 15;
 
 /**
- * The Multica icon: the star from the wordmark's i on a rounded tile. Black
- * tile with a white star in light mode, inverted in dark mode.
+ * Custom brand icon matching App Icon1024.svg: white rounded tile with a
+ * subtle hairline border and a black rounded-cap 8-arm asterisk.
  */
 export function MulticaIcon({
   mode = "static",
@@ -56,8 +56,9 @@ export function MulticaIcon({
 }: MulticaIconProps) {
   const { scale, stroke } = iconStar(size, shape);
   const intro = mode === "intro";
-  const tileClass = "fill-multica-ink dark:fill-multica-paper";
-  const starClass = "fill-multica-paper dark:fill-multica-ink";
+  const tileClass = "fill-multica-paper";
+  const borderClass = "stroke-multica-ink/12";
+  const starClass = "fill-multica-ink";
   const delay = (ms: number | string): CSSProperties => ({
     animationDelay: typeof ms === "number" ? `${ms}ms` : ms,
   });
@@ -94,9 +95,17 @@ export function MulticaIcon({
       {...props}
     >
       {shape === "circle" ? (
-        <circle cx={50} cy={50} r={50} className={tileClass} />
+        <circle cx={50} cy={50} r={49} strokeWidth={2} className={cn(tileClass, borderClass)} />
       ) : (
-        <rect width={100} height={100} rx={ICON_TILE_RADIUS} className={tileClass} />
+        <rect
+          x={1}
+          y={1}
+          width={98}
+          height={98}
+          rx={ICON_TILE_RADIUS}
+          strokeWidth={2}
+          className={cn(tileClass, borderClass)}
+        />
       )}
       <g transform={iconStarTransform(scale)}>
         {mode === "static" ? arms("static") : null}

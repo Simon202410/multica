@@ -46,6 +46,7 @@
     --color-brand-foreground: var(--brand-foreground);
     --color-multica-ink: var(--multica-ink);
     --color-multica-paper: var(--multica-paper);
+    --color-multica-mark: var(--multica-mark);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-faint-foreground: var(--faint-foreground);
@@ -284,6 +285,7 @@
        accent, so there is no dark-mode override for these. */
     --multica-ink: #0b0b0c;
     --multica-paper: #ffffff;
+    --multica-mark: #ffffff;
     --success: oklch(0.485 0.15 145);
     /* Semantic foregrounds are calibrated so text clears WCAG AA (4.5:1)
        both directly on reading surfaces and composited over their *-soft fills. */

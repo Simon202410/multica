@@ -960,7 +960,7 @@ function startPrimaryInstance(): void {
     });
 
     electronApp.setAppUserModelId(
-      is.dev ? "ai.multica.desktop.dev" : "ai.multica.desktop",
+      is.dev ? "ai.letoo.desktop.dev" : "ai.letoo.desktop",
     );
 
     // macOS: replace the default Electron dock icon with the bundled logo
@@ -1292,6 +1292,7 @@ function startPrimaryInstance(): void {
       const notification = new Notification({
         title: payload.title,
         body: payload.body,
+        ...(process.platform !== "darwin" ? { icon: BUNDLED_ICON_PATH } : {}),
       });
       const notificationSessionGeneration = authSessionGeneration;
       // Not released on "close": Windows also emits it when a banner times out

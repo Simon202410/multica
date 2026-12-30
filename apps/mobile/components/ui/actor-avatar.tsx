@@ -25,6 +25,7 @@ import { useWorkspaceStore } from "@/data/workspace-store";
 import { useAgentPresence } from "@/lib/use-agent-presence";
 import { PresenceDot } from "@/components/ui/presence-dot";
 import { AgentModelBadge } from "@/components/ui/agent-model-badge";
+import { MulticaMark } from "@/components/brand/multica-logo";
 import { THEME } from "@/lib/theme";
 import { resolveAttachmentUrl } from "@/lib/attachment-url";
 
@@ -169,9 +170,9 @@ function BareAvatar({
     return withModelBadge(
       <View
         style={{ width: size, height: size, borderRadius: radius }}
-        className="items-center justify-center bg-muted"
+        className="items-center justify-center overflow-hidden"
       >
-        <Ionicons name="cog" size={Math.round(size * 0.55)} color={iconColor} />
+        <MulticaMark size={size} />
       </View>,
     );
   }

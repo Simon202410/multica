@@ -67,7 +67,7 @@ function ActorAvatar({
         // The system mark draws a round tile; filling the box with the tile
         // colour keeps it whole when a theme squares the avatar.
         showsSystemMark
-          ? "bg-multica-ink dark:bg-multica-paper"
+          ? "bg-multica-mark"
           : (!avatarUrl || emoji || imgError) && "bg-muted text-muted-foreground",
         className,
         // rounded-avatar stays last so a call-site `className` can never

@@ -14,41 +14,41 @@
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
-// ---------- star: arms on the R 50 circle, centre (50, 50) ----------
-/** Standalone stroke: lighter than the wordmark's 16, because eight arms pile ink at the centre. */
-export const STAR_STROKE = 11;
-/** Large surface graphics (bleed, rows) use a thinner stroke. */
-export const STAR_GRAPHIC_STROKE = 9;
+// ---------- star: rounded-cap 8-arm asterisk on the R 50 circle, centre (50, 50) ----------
+/** Standalone stroke matching App Icon1024.svg (4.7364 / 33.86524 ≈ 14%). */
+export const STAR_STROKE = 14;
+/** Large surface graphics (bleed, rows) use a slightly lighter rounded stroke. */
+export const STAR_GRAPHIC_STROKE = 11;
 /** Arm angles in degrees, clockwise from 12 o'clock. */
 export const STAR_ARM_ANGLES = [-90, -45, 0, 45, 90, 135, 180, 225] as const;
 
 /**
- * One arm pointing right, from `r0` out to the circle, stroke `t`. Rotate it by
- * an entry of STAR_ARM_ANGLES about (50, 50). Its bounding box starts at the
- * centre, so `transform-origin: 0% 50%` with `transform-box: fill-box` grows it
- * out of the centre.
+ * One rounded-cap arm pointing right, from `r0` out to the R 50 circle, stroke `t`.
+ * Rotate it by an entry of STAR_ARM_ANGLES about (50, 50). Its bounding box starts
+ * at the centre, so `transform-origin: 0% 50%` with `transform-box: fill-box` grows
+ * it out of the centre.
  */
 export function starArmPath(t: number, r0 = 0): string {
   const h = t / 2;
-  const x1 = 50 + Math.sqrt(50 * 50 - h * h);
-  return `M${r3(50 + r0)} ${r3(50 - h)}H${r3(x1)}A50 50 0 0 1 ${r3(x1)} ${r3(50 + h)}H${r3(50 + r0)}Z`;
+  const x1 = 100 - h;
+  return `M${r3(50 + r0)} ${r3(50 - h)}H${r3(x1)}A${r3(h)} ${r3(h)} 0 0 1 ${r3(x1)} ${r3(50 + h)}H${r3(50 + r0)}Z`;
 }
 
 /**
- * The whole star as one filled path, stroke `t` in grid units. `cx`/`cy`/`R`
- * place it elsewhere at radius R; the stroke scales with it.
+ * The whole rounded-cap 8-arm asterisk as one filled path, stroke `t` in grid units.
+ * `cx`/`cy`/`R` place it elsewhere at radius R; the stroke scales with it.
  */
 export function starPath(t = STAR_STROKE, cx = 50, cy = 50, R = 50): string {
   const k = R / 50;
   const h = (t / 2) * k;
-  const along = Math.sqrt(R * R - h * h);
+  const along = R - h;
   const pt = (a: number, x: number, y: number) => {
     const c = Math.cos((a * Math.PI) / 180);
     const s = Math.sin((a * Math.PI) / 180);
     return `${r3(cx + x * c - y * s)} ${r3(cy + x * s + y * c)}`;
   };
   return STAR_ARM_ANGLES.map(
-    (a) => `M${pt(a, 0, -h)}L${pt(a, along, -h)}A${r3(R)} ${r3(R)} 0 0 1 ${pt(a, along, h)}L${pt(a, 0, h)}Z`,
+    (a) => `M${pt(a, 0, -h)}L${pt(a, along, -h)}A${r3(h)} ${r3(h)} 0 0 1 ${pt(a, along, h)}L${pt(a, 0, h)}Z`,
   ).join("");
 }
 
@@ -67,8 +67,8 @@ export interface IconStar {
 /** The star inside a tile (`square`) or avatar disc (`circle`) at a rendered size. */
 export function iconStar(sizePx: number | undefined, shape: "square" | "circle" = "square"): IconStar {
   const small = sizePx == null || sizePx <= ICON_SMALL_MAX_PX;
-  if (shape === "circle") return small ? { scale: 0.64, stroke: 16 } : { scale: 0.56, stroke: 10 };
-  return small ? { scale: 0.7, stroke: 16 } : { scale: 0.6, stroke: 10 };
+  if (shape === "circle") return small ? { scale: 0.7, stroke: 16 } : { scale: 0.66, stroke: 14 };
+  return small ? { scale: 0.72, stroke: 16 } : { scale: 0.68, stroke: 14 };
 }
 
 /** Centres a star of the given scale on the 100×100 tile. */
