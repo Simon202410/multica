@@ -41,9 +41,6 @@ import {
 } from "./use-chat-conversation";
 import { useChatFocusRedirect } from "./use-chat-focus-redirect";
 import { useQuickActionsFailureToast } from "./use-quick-actions-failure-toast";
-import { useRetryChatTurn } from "./use-chat-retry";
-import { hideQueuedChatMessages } from "@multica/core/chat/pending";
-import { latestChatPromptSuggestion } from "../lib/chat-prompt-suggestion";
 import { pendingFocusRequest } from "./use-chat-input-focus";
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
@@ -226,7 +223,6 @@ export function ChatConversationBody({
   useQuickActionsPendingTimeout(sessionId, quickActionsPending);
   useQuickActionsFailureToast(sessionId);
   const regenerateQuickActions = useRegenerateChatQuickActions();
-  const handleRetryTask = useRetryChatTurn(sessionId);
   const retryChatWakeup = useRetryChatWakeup();
 
   const handleRetryWakeup = useCallback(
@@ -269,14 +265,6 @@ export function ChatConversationBody({
 
   const quickActionsDisabled = Boolean(pendingTaskId) || !canSend;
   const quickActionsPendingMessageId = quickActionsPending?.message_id ?? null;
-  const promptSuggestion = latestChatPromptSuggestion(
-    unmountMessagesWhenInactive && windowMessagesSource?.pages
-      ? hideQueuedChatMessages(
-          [...windowMessagesSource.pages].reverse().flatMap((page) => page.messages),
-          pendingTask ?? undefined,
-        )
-      : messages,
-  );
   const handleRegenerateQuickActions = useCallback(
     (message: ChatMessage) =>
       sessionId
@@ -477,8 +465,6 @@ export function ChatConversationBody({
             quickActionsDisabled={quickActionsDisabled}
             onRegenerateQuickActions={handleRegenerateQuickActions}
             quickActionsPendingMessageId={quickActionsPendingMessageId}
-            onRetryTask={handleRetryTask}
-            retryDisabled={quickActionsDisabled}
             annotations={annotations}
             wakeups={wakeups}
             hideWakeupCards={hideWakeupCards}
@@ -563,7 +549,6 @@ export function ChatConversationBody({
             onDraftLoaded={onComposerDraftLoaded}
             draftKeyOverride={conversation.draftKeyOverride}
             editorKeyOverride={conversation.editorKeyOverride}
-            promptSuggestion={promptSuggestion}
             chatSessionId={sessionId}
             annotations={annotations}
           />

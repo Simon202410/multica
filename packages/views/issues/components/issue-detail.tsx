@@ -1513,7 +1513,11 @@ export function IssueDetail({ issueId, onDelete, inbox, defaultSidebarOpen = tru
   // that. `isMobile` is still false in a phone's first render, where the
   // desktop default would count as open, so this reads the breakpoint itself.
   const mobileBreakpoint = useMobileBreakpoint();
-  const sidebarShown = !isPeek && (mobileBreakpoint === false ? desktopSidebarOpen : mobileSidebarOpen);
+  const sidebarShown = isPeek
+    ? sidebarEnabled && mobileBreakpoint === false && desktopSidebarOpen
+    : mobileBreakpoint === false
+      ? desktopSidebarOpen
+      : mobileSidebarOpen;
   const [sidebarLatch, setSidebarLatch] = useState({ id, opened: sidebarShown });
   if (sidebarLatch.id !== id || (sidebarShown && !sidebarLatch.opened)) {
     setSidebarLatch({ id, opened: sidebarShown });

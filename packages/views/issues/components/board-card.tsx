@@ -236,7 +236,7 @@ export const BoardCardContent = memo(function BoardCardContent({
           </span>
           <IssueBlockedMarker className="relative z-10" issue={issue} />
           <IssueParkedMarker className="relative z-10" issue={issue} />
-          <IssueDuplicateOfMarker issue={issue} insideLink className="relative z-10" />
+          <IssueDuplicateOfMarker issue={issue} className="relative z-10" />
         </div>
         <div className="flex shrink-0 items-center gap-2 empty:hidden">
           {!showMetaRow && progress}

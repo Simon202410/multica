@@ -38,6 +38,7 @@ import {
   EyeOff,
   FileText,
   Folder,
+  GitMerge,
   GripVertical,
   Inbox,
   Layers,
@@ -1201,6 +1202,7 @@ function V1WorkspaceSidebarContent({
   const onDocs = isPathWithin(pathname, p.docs());
   const onAutomation = isPathWithin(pathname, p.autopilots());
   const onChat = isPathWithin(pathname, p.chat());
+  const onMerge = isPathWithin(pathname, p.merge());
   const onDirectory = isPathWithin(pathname, p.agents()) || isPathWithin(pathname, p.squads());
   const chatUnread = useChatUnreadCount(memberWsId, onChat);
   const onRuntimes = isPathWithin(pathname, p.runtimes());
@@ -1878,6 +1880,14 @@ function V1WorkspaceSidebarContent({
               }
             />
           ) : null}
+          {wsId && !roleLoading && !guest ? (
+            <TopNavRow
+              href={p.merge()}
+              icon={GitMerge}
+              label={t(($) => $.nav.merge)}
+              active={onMerge}
+            />
+          ) : null}
           {wsId && !layoutLoading && !guest && prefs.showDocs ? (
             <TopNavRow
               href={p.docs()}
@@ -2223,6 +2233,7 @@ function V1CollapsedRailContent({
   const onDocs = isPathWithin(pathname, p.docs());
   const onAutomation = isPathWithin(pathname, p.autopilots());
   const onChat = isPathWithin(pathname, p.chat());
+  const onMerge = isPathWithin(pathname, p.merge());
   const onDirectory = isPathWithin(pathname, p.agents()) || isPathWithin(pathname, p.squads());
   const chatUnread = useChatUnreadCount(memberWsId, onChat);
 
@@ -2530,6 +2541,18 @@ function V1CollapsedRailContent({
                   </span>
                 </span>
               ) : null}
+            </AppLink>
+          </TooltipHint>
+        ) : null}
+        {wsId && !roleLoading && !guest ? (
+          <TooltipHint label={t(($) => $.nav.merge)} side="right">
+            <AppLink
+              href={p.merge()}
+              aria-label={t(($) => $.nav.merge)}
+              aria-current={onMerge ? "page" : undefined}
+              className={railItemClass(onMerge)}
+            >
+              <GitMerge aria-hidden="true" className="size-[16px]" />
             </AppLink>
           </TooltipHint>
         ) : null}

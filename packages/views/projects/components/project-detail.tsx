@@ -354,6 +354,11 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (!workbenchEnabled && isProjectTab(tabParam)) rememberTab(projectId, tabParam);
   }, [projectId, tabParam, rememberTab, workbenchEnabled]);
+  useEffect(() => {
+    if (workbenchEnabled && tabParam === "branches") {
+      router.replace(wsPaths.mergeProject(projectId));
+    }
+  }, [workbenchEnabled, tabParam, router, wsPaths, projectId]);
   const handleTabChange = useCallback(
     (next: ProjectTab) => {
       rememberTab(projectId, next);

@@ -1199,9 +1199,6 @@ const InboxRow = memo(function InboxRow({
             className={cn(
               ISSUE_ROW_LINK_CLASS,
               compact ? "gap-2" : "flex-col items-stretch gap-0",
-              // Room for the snooze button beside the archive one.
-              item.issue_id && !settled && "group-focus-within/inbox:pr-5 group-hover/inbox:pr-5",
-              snoozeOpen && "pr-5",
             )}
           >
             {compact ? (
@@ -1491,7 +1488,7 @@ function SnoozedSectionRow({
           data-issue-id={entry.issue_id}
           draggable={false}
           aria-current={active ? "page" : undefined}
-          className={cn(ISSUE_ROW_LINK_CLASS, "gap-2 group-focus-within/inbox:pr-5 group-hover/inbox:pr-5")}
+          className={cn(ISSUE_ROW_LINK_CLASS, "gap-2")}
         >
           <span className="flex min-w-0 flex-1 items-center gap-1">
             {entry.issue_identifier && (
@@ -1514,7 +1511,7 @@ function SnoozedSectionRow({
               {titleText}
             </ShimmerText>
           </span>
-          <span className="flex shrink-0 items-center gap-1.5 group-hover/inbox:invisible group-focus-within/inbox:invisible">
+          <span className="flex shrink-0 items-center gap-1.5">
             <span
               title={t(($) => $.snooze.back_at, { time: backAt })}
               className="text-caption tabular-nums text-faint-foreground"

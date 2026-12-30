@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Writes every text copy of the brand geometry from packages/ui/lib/multica-brand.ts:
-// favicons, the PWA icon source, the README wordmark SVGs, the mobile wordmark, the
-// app site's wordmark and the inline SVG on the `multica login` callback page.
+// favicons, the PWA icon source, the README wordmark SVGs, the mobile wordmark
+// and the inline SVG on the `multica login` callback page.
 //
 //   node scripts/brand/sync.mjs           rewrite the copies
 //   node scripts/brand/sync.mjs --check   exit 1 if any copy drifted (CI)
@@ -46,8 +46,7 @@ export function svgs(brand) {
   };
 }
 
-// Same block for the mobile wordmark and the app site's: both draw the same
-// centre-line paths, only the renderer (react-native-svg / <svg>) differs.
+// Mobile draws the same centre-line paths through react-native-svg.
 function wordmarkBlock({ WORDMARK, WORDMARK_STROKE }) {
   const [x, y, w, h] = WORDMARK.viewBox.split(" ").map(Number);
   const star = WORDMARK.letters.find((l) => l.star).star;
@@ -78,19 +77,15 @@ export async function targets(root) {
   const s = svgs(brand);
   const read = (rel) => readFileSync(join(root, rel), "utf8");
   const mobile = "apps/mobile/components/brand/multica-logo.tsx";
-  const site = "apps/website/components/brand/wordmark.tsx";
   const cli = "server/cmd/multica/cmd_auth.go";
   const between = new RegExp(`(${escapeRe(WORDMARK_BEGIN)})[^]*?(${escapeRe(WORDMARK_END)})`);
   return [
     ["apps/web/public/favicon.svg", s.favicon],
     ["apps/docs/app/icon.svg", s.favicon],
-    ["apps/website/app/icon.svg", s.favicon],
     ["apps/web/public/icons/icon.svg", s.pwaIcon],
-    ["apps/website/public/app-icon.svg", s.pwaIcon],
     ["docs/assets/logo-light.svg", s.wordmark(INK) + "\n"],
     ["docs/assets/logo-dark.svg", s.wordmark(PAPER) + "\n"],
     [mobile, splice(read(mobile), mobile, between, wordmarkBlock(brand))],
-    [site, splice(read(site), site, between, wordmarkBlock(brand))],
     [cli, splice(read(cli), cli, CLI_SVG, s.cliWordmark)],
   ];
 }

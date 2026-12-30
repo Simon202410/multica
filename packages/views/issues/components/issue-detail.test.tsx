@@ -1763,9 +1763,15 @@ describe("IssueDetail (shared)", () => {
       await waitFor(() => expectSidebarRequests(1));
     });
 
-    it("loads nothing for a peek, which has no sidebar", async () => {
-      renderDetail({ variant: "peek", defaultSidebarOpen: true });
+    it("loads nothing for a peek until its sidebar is enabled and expanded", async () => {
+      const { sections } = renderDetail({ variant: "peek", defaultSidebarOpen: false, sidebarEnabled: true });
       await loaded("Title of issue-1");
+      expect(sections()).toBeNull();
+      expectSidebarRequests(0);
+
+      const disabled = renderDetail({ variant: "peek", defaultSidebarOpen: true, sidebarEnabled: false });
+      await loaded("Title of issue-1");
+      expect(disabled.sections()).toBeNull();
       expectSidebarRequests(0);
     });
   });

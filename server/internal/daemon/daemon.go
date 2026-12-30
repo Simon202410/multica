@@ -13450,6 +13450,7 @@ func (d *Daemon) runIdleWatchdogWithRecovery(agentCtx context.Context, window, t
 				if recoverIdle() {
 					lastActivityAt.Store(int64(awakeNow()))
 					taskLog.Info("idle watchdog sent a recovery prompt; waiting for progress", "threshold", threshold.String())
+					reschedule(interval)
 					continue
 				}
 			}

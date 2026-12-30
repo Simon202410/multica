@@ -13,11 +13,9 @@ vi.mock("@multica/core/api", () => ({
     listChatMessagesPage: fetchMessages,
     listTaskMessages: fetchTaskMessages,
   },
-  dispatchReasonCode: () => undefined,
 }));
 vi.mock("@multica/core/chat/mutations", () => ({
   useRegenerateChatQuickActions: () => ({ mutateAsync: vi.fn() }),
-  useRetryChatTask: () => ({ mutateAsync: vi.fn() }),
 }));
 const listProps = vi.hoisted(() => ({
   current: null as null | {

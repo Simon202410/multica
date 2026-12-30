@@ -1408,7 +1408,7 @@ func taskErrorType(reason string) string {
 	switch reason {
 	case "runtime_offline", "runtime_recovery":
 		return "runtime"
-	case "timeout", "codex_semantic_inactivity", "idle_watchdog":
+	case "timeout", "codex_semantic_inactivity":
 		return "timeout"
 	case "iteration_limit", "agent_fallback_message":
 		return "agent_output"
@@ -3170,177 +3170,6 @@ func (s *TaskService) sendDirectChatMessage(
 	s.RecordHumanDelegation(ctx, attr)
 	s.releaseOwnRun(ctx, attr, out.Task)
 	// Notify only after commit. See EnqueueTaskForIssue for ordering rationale.
-	s.broadcastTaskEvent(ctx, protocol.EventTaskQueued, out.Task)
-	s.NotifyTaskEnqueued(ctx, out.Task)
-	return &out, nil
-}
-
-// ErrChatRetryTaskNotFound signals that the requested chat task does not exist
-// or does not belong to the target chat session.
-var ErrChatRetryTaskNotFound = errors.New("chat retry: task not found")
-
-// ErrChatRetryTaskNotRetryable signals that a chat task cannot be retried
-// (for example, it is still running, succeeded, or lacks an input batch).
-var ErrChatRetryTaskNotRetryable = errors.New("chat retry: task is not retryable")
-
-// ChatRetryResult carries the task created (or already pending) for a manual
-// chat retry request.
-type ChatRetryResult struct {
-	Task     db.AgentTaskQueue
-	Queued   bool
-	Replayed bool
-}
-
-func hasChatWakeupContext(raw []byte) bool {
-	if len(raw) == 0 {
-		return false
-	}
-	var ctxMap map[string]any
-	if err := json.Unmarshal(raw, &ctxMap); err != nil {
-		return false
-	}
-	v, ok := ctxMap["wakeup_id"].(string)
-	return ok && strings.TrimSpace(v) != ""
-}
-
-// RetryChatTask enqueues a human-initiated retry of a failed or cancelled chat
-// turn. It follows the same session-then-agent lock order as
-// SendDirectChatMessage, preserves the original input batch owner
-// (chat_input_task_id) so the user's message and attachments are not
-// duplicated, and automatically forces a fresh provider session only when the
-// prior failure poisoned conversation state.
-func (s *TaskService) RetryChatTask(
-	ctx context.Context,
-	session db.ChatSession,
-	agent db.Agent,
-	sourceTaskID pgtype.UUID,
-	actorUserID pgtype.UUID,
-	fresh bool,
-) (*ChatRetryResult, error) {
-	overlay, err := s.buildRuntimeMCPOverlay(ctx, actorUserID, agent)
-	if err != nil {
-		return nil, fmt.Errorf("build runtime mcp overlay: %w", err)
-	}
-	attr := attribution.DirectHumanRun(actorUserID, attribution.EvidenceChat, session.ID)
-	attr, err = s.applyAttributionFallback(ctx, attr, agent)
-	if err != nil {
-		return nil, err
-	}
-	attrSource, _, attrEvidenceKind, attrEvidenceRef := attributionCreateParams(attr)
-
-	var out ChatRetryResult
-	if err := s.runInTx(ctx, func(qtx *db.Queries) error {
-		if _, err := qtx.LockChatSessionForRuntimeBind(ctx, session.ID); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrChatSessionNotFound
-			}
-			return fmt.Errorf("lock chat session: %w", err)
-		}
-		currentSession, err := qtx.GetChatSession(ctx, session.ID)
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrChatSessionNotFound
-			}
-			return fmt.Errorf("reload chat session: %w", err)
-		}
-		if currentSession.Status != "active" {
-			return ErrChatSessionArchived
-		}
-		carrier, err := qtx.GetAgentForClaimUpdate(ctx, session.AgentID)
-		if err != nil {
-			return fmt.Errorf("reload chat agent: %w", err)
-		}
-		if carrier.ArchivedAt.Valid {
-			return ErrChatTaskAgentArchived
-		}
-		if !carrier.RuntimeID.Valid {
-			return ErrChatTaskAgentNoRuntime
-		}
-
-		src, err := qtx.GetAgentTask(ctx, sourceTaskID)
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrChatRetryTaskNotFound
-			}
-			return fmt.Errorf("load chat retry source task: %w", err)
-		}
-		if !src.ChatSessionID.Valid || src.ChatSessionID != session.ID {
-			return ErrChatRetryTaskNotFound
-		}
-		if (src.Status != "failed" && src.Status != "cancelled") || src.RegenerateQuickActionsFor.Valid {
-			return ErrChatRetryTaskNotRetryable
-		}
-		if !src.ChatInputTaskID.Valid && !hasChatWakeupContext(src.Context) {
-			return ErrChatRetryTaskNotRetryable
-		}
-
-		if existing, err := qtx.GetActiveManualChatRetryForSource(ctx, db.GetActiveManualChatRetryForSourceParams{
-			ChatSessionID: session.ID,
-			RerunOfTaskID: src.ID,
-		}); err == nil {
-			out = ChatRetryResult{
-				Task:     existing,
-				Queued:   existing.Status == "queued",
-				Replayed: true,
-			}
-			return nil
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("check active manual chat retry: %w", err)
-		}
-
-		position, err := qtx.GetChatSendPosition(ctx, session.ID)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("check chat queue position: %w", err)
-		}
-		queued := position.ID.Valid
-		forceFresh := fresh || ResumeUnsafeFailure(src.FailureReason.String, src.Error.String)
-		child, err := qtx.CreateManualChatRetryTask(ctx, db.CreateManualChatRetryTaskParams{
-			ForceFreshSession:    forceFresh,
-			InitiatorUserID:      actorUserID,
-			OriginatorUserID:     attr.UserID,
-			AccountableUserID:    attr.AccountableUserID,
-			OriginatorSource:     attrSource,
-			TriggerEvidenceKind:  attrEvidenceKind,
-			TriggerEvidenceRefID: attrEvidenceRef,
-			RuntimeMcpOverlay:    overlay.Overlay,
-			RuntimeConnectedApps: overlay.ConnectedApps,
-			NewTaskID:            dbid.NewV7(),
-			SourceTaskID:         src.ID,
-			ChatSessionID:        session.ID,
-		})
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrChatRetryTaskNotRetryable
-			}
-			return fmt.Errorf("create manual chat retry task: %w", err)
-		}
-		if err := qtx.CopyChannelTaskDelivery(ctx, db.CopyChannelTaskDeliveryParams{
-			ChildTaskID:  child.ID,
-			ParentTaskID: src.ID,
-		}); err != nil {
-			return fmt.Errorf("copy manual chat retry channel delivery: %w", err)
-		}
-		if err := qtx.TouchChatSession(ctx, session.ID); err != nil {
-			return fmt.Errorf("touch chat session: %w", err)
-		}
-		out = ChatRetryResult{
-			Task:   child,
-			Queued: queued,
-		}
-		return nil
-	}); err != nil {
-		return nil, err
-	}
-
-	if out.Replayed {
-		return &out, nil
-	}
-	slog.Info("manual chat retry enqueued",
-		"task_id", util.UUIDToString(out.Task.ID),
-		"source_task_id", util.UUIDToString(sourceTaskID),
-		"chat_session_id", util.UUIDToString(session.ID),
-		"agent_id", util.UUIDToString(session.AgentID))
-	s.RecordHumanDelegation(ctx, attr)
 	s.broadcastTaskEvent(ctx, protocol.EventTaskQueued, out.Task)
 	s.NotifyTaskEnqueued(ctx, out.Task)
 	return &out, nil
@@ -6601,7 +6430,10 @@ func (s *TaskService) failTaskWithTransition(ctx context.Context, taskID pgtype.
 					return fmt.Errorf("transfer pending source context to retry: %w", transferErr)
 				} else {
 					if note := BuildFailureRecoveryContext(t); note != "" {
-						if _, nerr := qtx.AppendQueuedTaskHandoffNote(ctx, db.AppendQueuedTaskHandoffNoteParams{ID: child.ID, Note: note}); nerr != nil {
+						// Verified: true preserves any two_factor_release the retry child
+						// inherited from its parent — a server-generated diagnostic note is
+						// not an unverified human app-decision.
+						if _, nerr := qtx.AppendQueuedTaskHandoffNote(ctx, db.AppendQueuedTaskHandoffNoteParams{ID: child.ID, Note: note, Verified: true}); nerr != nil {
 							return fmt.Errorf("append retry recovery context: %w", nerr)
 						}
 					}
@@ -6835,7 +6667,6 @@ var retryableReasons = map[string]bool{
 	string(taskfailure.ReasonRuntimeRecovery):        true,
 	string(taskfailure.ReasonTimeout):                true,
 	"codex_semantic_inactivity":                      true,
-	"idle_watchdog":                                  true,
 	string(taskfailure.ReasonAgentProviderNetwork):   true,
 	string(taskfailure.ReasonSkillBundleUnavailable): true,
 }
@@ -6903,11 +6734,11 @@ func resumeUnsafeFailureReason(reason string) bool {
 	// Keep in sync with the GetLastTaskSession / GetLastChatTaskSession resume
 	// blacklists. (CreateRetryTask's fresh-session CASE WHEN only needs the
 	// subset of these that is also auto-retryable, currently
-	// codex_semantic_inactivity and idle_watchdog.)
+	// codex_semantic_inactivity.)
 	// codex_resume_oversized is the strongest member of this set: a codex
 	// rollout only ever grows, so a thread whose resume response already
 	// overflowed the reader will overflow on every future attempt too.
-	case "iteration_limit", "agent_fallback_message", "api_invalid_request", "codex_semantic_inactivity", "idle_watchdog", "agent_error.context_overflow", "codex_resume_oversized", "opencode_clock_skew":
+	case "iteration_limit", "agent_fallback_message", "api_invalid_request", "codex_semantic_inactivity", "agent_error.context_overflow", "codex_resume_oversized", "opencode_clock_skew":
 		return true
 	default:
 		return false
@@ -7196,7 +7027,10 @@ func (s *TaskService) MaybeRetryFailedTask(ctx context.Context, parent db.AgentT
 		return nil, err
 	}
 	if note := BuildFailureRecoveryContext(parent); note != "" {
-		if _, err := qtx.AppendQueuedTaskHandoffNote(ctx, db.AppendQueuedTaskHandoffNoteParams{ID: child.ID, Note: note}); err != nil {
+		// Verified: true preserves any two_factor_release the retry child inherited
+		// from its parent — a server-generated diagnostic note is not an unverified
+		// human app-decision.
+		if _, err := qtx.AppendQueuedTaskHandoffNote(ctx, db.AppendQueuedTaskHandoffNoteParams{ID: child.ID, Note: note, Verified: true}); err != nil {
 			return nil, fmt.Errorf("task auto-retry: append recovery context: %w", err)
 		}
 	}

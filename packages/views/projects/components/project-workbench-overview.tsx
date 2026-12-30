@@ -21,6 +21,7 @@ import {
   PROJECT_STATUS_CONFIG,
   PROJECT_STATUS_ORDER,
 } from "@multica/core/projects/config";
+import { useWorkspacePaths } from "@multica/core/paths";
 import { useActorName } from "@multica/core/workspace/hooks";
 import type {
   Project,
@@ -33,6 +34,7 @@ import { ContentEditor, type ContentEditorRef } from "../../editor";
 import { PriorityIcon } from "../../issues/components/priority-icon";
 import { ProjectWorkflowControl } from "../../workflows/project-workflow-row";
 import { useT } from "../../i18n";
+import { useNavigation } from "../../navigation";
 import {
   useFormatRelativeDate,
   useProjectPriorityLabels,
@@ -80,6 +82,8 @@ export function ProjectWorkbenchOverview({
 }: ProjectWorkbenchOverviewProps) {
   const { t } = useT("projects");
   const { t: tIssues } = useT("issues");
+  const paths = useWorkspacePaths();
+  const { push } = useNavigation();
   const draft = useStore(overview.draft);
   const { getActorName } = useActorName();
   const statusLabels = useProjectStatusLabels();
@@ -382,6 +386,7 @@ export function ProjectWorkbenchOverview({
         <div className="border-t border-border/60 pt-5">
           <ProjectResourcesSection
             projectId={project.id}
+            onShowBranches={() => push(paths.mergeProject(project.id))}
             readOnly={isArchived}
             defaultOpen={false}
           />

@@ -304,7 +304,10 @@ export default function ProjectDetail() {
   const showChatView = canChat && viewMode === "chat";
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["bottom"]}>
+    <SafeAreaView
+      className="flex-1 bg-background"
+      edges={showChatView ? [] : ["bottom"]}
+    >
       <Stack.Screen
         options={{
           title: project?.title || t("navigation:routes.project"),

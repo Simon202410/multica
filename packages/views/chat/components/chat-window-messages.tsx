@@ -11,7 +11,6 @@ import { hideQueuedChatMessages } from "@multica/core/chat/pending";
 import { ChatMessageList, ChatMessageSkeleton } from "./chat-message-list";
 import type { TaskStatusPillStageOverrides } from "./chat-stage";
 import { useChatWakeups } from "./chat-wakeups";
-import { useRetryChatTurn } from "./use-chat-retry";
 import type { ChatAnnotationPagesSource } from "./use-chat-annotations";
 import {
   isProjectKickoffTurn,
@@ -105,7 +104,6 @@ export function ChatWindowMessages({
   }
   const fetchedWakeups = useChatWakeups(wakeupsProp ? null : sessionId);
   const wakeups = wakeupsProp ?? fetchedWakeups;
-  const handleRetryTask = useRetryChatTurn(sessionId);
   const {
     data,
     isLoading,
@@ -215,8 +213,6 @@ export function ChatWindowMessages({
           quickActionsDisabled={quickActionsDisabled}
           onRegenerateQuickActions={onRegenerateQuickActions}
           quickActionsPendingMessageId={quickActionsPendingMessageId}
-          onRetryTask={handleRetryTask}
-          retryDisabled={quickActionsDisabled}
           annotations={annotations}
           wakeups={wakeups}
           hideWakeupCards={hideWakeupCards}

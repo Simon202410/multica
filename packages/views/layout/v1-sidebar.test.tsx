@@ -158,6 +158,7 @@ vi.mock("@multica/core/paths", () => ({
   useWorkspacePaths: () => ({
     inbox: () => "/acme/inbox",
     chat: () => "/acme/chat",
+    merge: () => "/acme/merge",
     agents: () => "/acme/agents",
     newAgent: () => "/acme/agents/new",
     agentDetail: (id: string) => `/acme/agents/${id}`,
@@ -779,11 +780,11 @@ describe("V1Sidebar (Plan 1: dynamic/static separation + independent Issues sect
     expect(screen.getByText("All views").closest("a")?.textContent?.trim()).toBe("All views");
     expect(container.querySelector('[data-slot="v1-working-count"]')).toBeNull();
 
-    // Top global utility block: Inbox -> Docs -> Automation at the top of nav
+    // Top global utility block: Inbox -> Chat -> Merge -> Docs -> Automation at the top of nav
     const topNavLinks = Array.from(
       container.querySelectorAll('[data-slot="v1-top-global-nav"] a'),
     ).map((el) => el.textContent?.trim());
-    expect(topNavLinks).toEqual(["Inbox", "Chat", "Docs", "Automation"]);
+    expect(topNavLinks).toEqual(["Inbox", "Chat", "Merge", "Docs", "Automation"]);
 
     // Sections inside scroll nav: Agents, Projects, Issues — NO Workbench section anywhere
     const scrollSections = Array.from(container.querySelectorAll("nav section")).map((el) =>
@@ -897,7 +898,7 @@ describe("V1Sidebar (Plan 1: dynamic/static separation + independent Issues sect
         Array.from(container.querySelectorAll('[data-slot="v1-top-global-nav"] a')).map((el) =>
           el.textContent?.trim(),
         ),
-      ).toEqual(["Inbox", "Chat"]),
+      ).toEqual(["Inbox", "Chat", "Merge"]),
     );
 
     // Hide Issues section via switch
@@ -942,7 +943,7 @@ describe("V1Sidebar (Plan 1: dynamic/static separation + independent Issues sect
         Array.from(container.querySelectorAll('[data-slot="v1-top-global-nav"] a')).map((el) =>
           el.textContent?.trim(),
         ),
-      ).toEqual(["Inbox", "Chat", "Docs", "Automation"]),
+      ).toEqual(["Inbox", "Chat", "Merge", "Docs", "Automation"]),
     );
     expect(
       Array.from(container.querySelectorAll("nav section")).map((el) =>
@@ -967,6 +968,7 @@ describe("V1Sidebar (Plan 1: dynamic/static separation + independent Issues sect
     );
     const rail = collapsed.container.querySelector('[data-slot="v1-sidebar-rail"]')!;
     expect(rail.querySelector('a[aria-label="Inbox"]')).not.toBeNull();
+    expect(rail.querySelector('a[aria-label="Merge"]')).not.toBeNull();
     expect(rail.querySelector('a[aria-label="Docs"]')).toBeNull();
     expect(rail.querySelector('a[aria-label="Automation"]')).not.toBeNull();
     expect(rail.querySelector('[data-slot="v1-rail-section-agents"]')).toBeNull();
@@ -1005,6 +1007,7 @@ describe("V1Sidebar (Plan 1: dynamic/static separation + independent Issues sect
     expect(topLinks).toEqual([
       ["Inbox", "/acme/inbox"],
       ["Chat", "/acme/chat"],
+      ["Merge", "/acme/merge"],
       ["Docs", "/acme/docs"],
       ["Automation", "/acme/autopilots"],
     ]);

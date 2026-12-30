@@ -9,8 +9,14 @@
  * main Chat tab while isolating per-project drafts and filtering system-owned
  * wakeup/check-in/kickoff queue entries.
  */
-import { useCallback, useEffect, useMemo } from "react";
-import { Alert, KeyboardAvoidingView, Platform, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Alert,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useIsFocused } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -60,6 +66,10 @@ import { Button } from "@/components/ui/button";
 import { ActorAvatar } from "@/components/ui/actor-avatar";
 import { ChatMessageList } from "@/components/chat/chat-message-list";
 import { ChatComposer } from "@/components/chat/chat-composer";
+import {
+  COMPOSER_FADE_HEIGHT,
+  ComposerFade,
+} from "@/components/composer/composer-fade";
 import { OfflineBanner } from "@/components/chat/offline-banner";
 import { RuntimeRequiredBanner } from "@/components/chat/runtime-required-banner";
 
@@ -68,11 +78,33 @@ interface Props {
   sessionId: string;
 }
 
-const IOS_NAV_HEADER_HEIGHT = 44;
-
 export function ProjectChatView({ project, sessionId }: Props) {
   const qc = useQueryClient();
   const insets = useSafeAreaInsets();
+  const [composerHeight, setComposerHeight] = useState(0);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const containerRef = useRef<View>(null);
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
+  const measureKeyboardOffset = useCallback(() => {
+    requestAnimationFrame(() => {
+      containerRef.current?.measureInWindow((_x, y) => {
+        const next = Math.max(0, Math.round(y));
+        setKeyboardOffset((prev) => (prev === next ? prev : next));
+      });
+    });
+  }, []);
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardWillShow", () =>
+      setKeyboardVisible(true),
+    );
+    const hide = Keyboard.addListener("keyboardWillHide", () =>
+      setKeyboardVisible(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const { t: tProjects } = useT("projects");
   const { t: tChat } = useT("chat");
   const wsId = useWorkspaceStore((s) => s.currentWorkspaceId);
@@ -322,51 +354,74 @@ export function ProjectChatView({ project, sessionId }: Props) {
   );
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={
-        Platform.OS === "ios" ? insets.top + IOS_NAV_HEADER_HEIGHT : 0
-      }
-      className="flex-1"
+    <View
+      ref={containerRef}
+      onLayout={measureKeyboardOffset}
+      className="flex-1 bg-background"
     >
-      <ChatMessageList
-        messages={visibleMessages}
-        loading={messagesLoading}
-        hasSessions
-        agent={leadAgent}
-        onPickPrompt={(text) => setDraft(draftKey, text)}
-        onQuickAction={(action) =>
-          handleSend(action.prompt, [], { clearDraft: false })
-        }
-        quickActionsDisabled={sending || disabled}
-        pendingTask={pendingTask}
-        liveTaskMessages={liveTaskMessages}
-        queuedMessages={queuedMessages}
-        availability={presenceAvailability}
-        emptyState={emptyState}
-      />
-      {!isArchived && runtimeBound ? (
-        <OfflineBanner
-          agentName={leadAgent?.name}
-          availability={presenceAvailability}
-        />
-      ) : !isArchived && leadAgent ? (
-        <RuntimeRequiredBanner agentName={leadAgent.name} />
-      ) : null}
-      <ChatComposer
-        sessionId={sessionId}
-        value={draft}
-        onChangeText={(next) => setDraft(draftKey, next)}
-        onSend={handleSend}
-        onStop={handleStop}
-        sending={sending}
-        allowStop={pendingTask?.status !== "queued"}
-        allowSendWhileSending={pendingTask?.supports_queue === true}
-        canSteerWhileSending={pendingTask?.can_supplement}
-        defaultReplyMode={runningAgentReply}
-        disabled={disabled}
-        disabledReason={disabledReason}
-      />
-    </KeyboardAvoidingView>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={Platform.OS === "ios" ? keyboardOffset : 0}
+        className="flex-1"
+      >
+        <View className="flex-1">
+          <ChatMessageList
+            messages={visibleMessages}
+            loading={messagesLoading}
+            hasSessions
+            agent={leadAgent}
+            onPickPrompt={(text) => setDraft(draftKey, text)}
+            onQuickAction={(action) =>
+              handleSend(action.prompt, [], { clearDraft: false })
+            }
+            quickActionsDisabled={sending || disabled}
+            pendingTask={pendingTask}
+            liveTaskMessages={liveTaskMessages}
+            queuedMessages={queuedMessages}
+            availability={presenceAvailability}
+            emptyState={emptyState}
+            bottomInset={composerHeight + COMPOSER_FADE_HEIGHT}
+          />
+          <View
+            pointerEvents="none"
+            className="absolute inset-x-0 bottom-0"
+            style={{ height: composerHeight + COMPOSER_FADE_HEIGHT }}
+          >
+            <ComposerFade />
+          </View>
+          <View
+            className="absolute inset-x-0 bottom-0"
+            style={{ paddingBottom: keyboardVisible ? 0 : insets.bottom }}
+            onLayout={(event) => {
+              const next = Math.round(event.nativeEvent.layout.height);
+              if (next !== composerHeight) setComposerHeight(next);
+            }}
+          >
+            {!isArchived && runtimeBound ? (
+              <OfflineBanner
+                agentName={leadAgent?.name}
+                availability={presenceAvailability}
+              />
+            ) : !isArchived && leadAgent ? (
+              <RuntimeRequiredBanner agentName={leadAgent.name} />
+            ) : null}
+            <ChatComposer
+              sessionId={sessionId}
+              value={draft}
+              onChangeText={(next) => setDraft(draftKey, next)}
+              onSend={handleSend}
+              onStop={handleStop}
+              sending={sending}
+              allowStop={pendingTask?.status !== "queued"}
+              allowSendWhileSending={pendingTask?.supports_queue === true}
+              canSteerWhileSending={pendingTask?.can_supplement}
+              defaultReplyMode={runningAgentReply}
+              disabled={disabled}
+              disabledReason={disabledReason}
+            />
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </View>
   );
 }

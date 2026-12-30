@@ -444,20 +444,6 @@ it("disables both `/` and `$` pickers when the caller passes no skills (Agent Bu
   expect(editorProps.last?.disableSkills).toBe(true);
 });
 
-describe("ChatInput prompt suggestion", () => {
-  it("shows the ghost prompt and fills it with Tab", () => {
-    const suggestion = "请继续检查这个任务的风险";
-    renderInput({ promptSuggestion: suggestion });
-
-    expect(document.querySelector('[data-slot="chat-prompt-suggestion"]')).toHaveTextContent(suggestion);
-    expect(editorProps.last?.placeholder).toBe("");
-
-    expect(fireEvent.keyDown(screen.getByTestId("editor"), { key: "Tab" })).toBe(false);
-    expect(editorState.adopted).toEqual([suggestion]);
-    expect(document.querySelector('[data-slot="chat-prompt-suggestion"]')).toBeNull();
-  });
-});
-
 describe("ChatInput annotations", () => {
   const key = "chat:session-1" as const;
   const annotation = {

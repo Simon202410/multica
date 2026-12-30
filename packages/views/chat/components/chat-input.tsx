@@ -267,8 +267,6 @@ interface ChatInputProps {
   hidden?: boolean;
   /** Saved quotes from this session's replies, sent ahead of the typed text. */
   annotations?: Pick<ChatAnnotations, "draftKey" | "composer" | "editAnnotation">;
-  /** The latest assistant follow-up prompt, shown as a non-editable hint. */
-  promptSuggestion?: string | null;
   /**
    * Clear the editor at 0ms when submitting (before the server acks) so the
    * user can keep typing without draft concatenation, with non-clobbering
@@ -328,7 +326,6 @@ export function ChatInput({
   chatSessionId,
   hidden = false,
   annotations: annotationSlot,
-  promptSuggestion = null,
   optimisticClear = false,
   promptHistory,
   onPageScroll,
@@ -397,12 +394,6 @@ export function ChatInput({
   const canQuote = Boolean(use(ChatQuoteContext)?.onQuote);
   const draftQuote = useChatStore((s) => (canQuote ? s.inputDraftQuotes[draftKey] : undefined));
   const [isEmpty, setIsEmpty] = useState(!inputDraft.trim());
-  const [dismissedPromptSuggestion, setDismissedPromptSuggestion] = useState<string | null>(null);
-  useEffect(() => {
-    if (dismissedPromptSuggestion && dismissedPromptSuggestion !== promptSuggestion) {
-      setDismissedPromptSuggestion(null);
-    }
-  }, [dismissedPromptSuggestion, promptSuggestion]);
   // `isEmpty` tracks the LIVE editor, which the persisted draft lags by a
   // debounce, so the send affordance cannot be derived from `inputDraft` alone.
   // But `isEmpty` is never re-derived when the composer switches draft slots
@@ -839,7 +830,6 @@ export function ChatInput({
       const forcedMode = submitModeOverrideRef.current;
       submitModeOverrideRef.current = null;
       editorScrubbedRef.current = false;
-      if (promptSuggestion) setDismissedPromptSuggestion(promptSuggestion);
       // Same tick as `normalize`, so this is exactly what `content` quotes.
       const annotationKeyAtSend = annotationDraftKey;
       const sentAnnotationsSnapshot = annotationKeyAtSend
@@ -1281,21 +1271,6 @@ export function ChatInput({
     setIsEmpty(!content.trim());
     editorRef.current?.focus("end");
   }, [commitDraft, disabled, draftKey, noAgent, tEditor]);
-  const showPromptSuggestion = !!promptSuggestion &&
-    promptSuggestion !== dismissedPromptSuggestion &&
-    isEmpty &&
-    !inputDraft.trim() &&
-    draftAttachments.length === 0 &&
-    annotations.length === 0 &&
-    !submitting &&
-    !gate.uploading &&
-    !disabled &&
-    !noAgent;
-  const acceptPromptSuggestion = useCallback(() => {
-    if (!showPromptSuggestion || !promptSuggestion) return;
-    setDismissedPromptSuggestion(promptSuggestion);
-    insertPrompt(promptSuggestion);
-  }, [insertPrompt, promptSuggestion, showPromptSuggestion]);
   if (sendMenuOpen && !canOfferAlternate) setSendMenuOpen(false);
   const voice = useComposerVoice({
     insert: (text) => editorRef.current?.insertText(text) ?? false,
@@ -1445,18 +1420,11 @@ export function ChatInput({
 
           // Tab is the editor's when it wants it (list indent, the @ and $
           // pickers): those handle the key first and prevent its default.
+          // Only an unclaimed Tab typed in the editor toggles the page.
           if (
             event.key !== "Tab" || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey ||
-            event.defaultPrevented || event.nativeEvent.isComposing ||
-            !inEditor || (!pageContext && !showPromptSuggestion)
+            !pageContext || !inEditor
           ) return;
-          if (showPromptSuggestion) {
-            event.preventDefault();
-            acceptPromptSuggestion();
-            return;
-          }
-          // Only an unclaimed Tab typed in the editor toggles the page.
-          if (!pageContext) return;
           event.preventDefault();
           togglePageContext();
         }}
@@ -1529,24 +1497,14 @@ export function ChatInput({
             )}
           </div>
         )}
-        <div ref={editorAreaRef} data-mc="chat-input-editor" className="relative flex-1 min-h-0 overflow-y-auto px-3 py-3">
-          {showPromptSuggestion && (
-            <div
-              data-slot="chat-prompt-suggestion"
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex min-w-0 items-center gap-2 text-muted-foreground/70"
-            >
-              <span className="min-w-0 truncate">{promptSuggestion}</span>
-              <kbd className="shrink-0 rounded border border-surface-border px-1.5 py-0.5 text-micro text-muted-foreground">Tab</kbd>
-            </div>
-          )}
+        <div ref={editorAreaRef} data-mc="chat-input-editor" className="flex-1 min-h-0 overflow-y-auto px-3 py-3">
           <ContentEditor
             // See the editorKey / draftKey split note above — editor identity
             // intentionally tracks neither the session nor the agent.
             key={editorKey}
             ref={editorRef}
             value={inputDraft}
-            placeholder={showPromptSuggestion ? "" : placeholder}
+            placeholder={placeholder}
             onUpdate={(md) => {
               // Explicit user typing immediately lifts the post-stop click guard.
               stopGuardUntilRef.current = 0;

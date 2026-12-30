@@ -184,10 +184,6 @@ interface ChatMessageListProps {
    * that reply until chat:quick_actions resolves it.
    */
   quickActionsPendingMessageId?: string | null;
-  /** Retry a failed or cancelled assistant turn by its task id. */
-  onRetryTask?: (taskId: string) => void | Promise<unknown>;
-  /** Disable retry controls when a turn is already running or session is read-only. */
-  retryDisabled?: boolean;
   /** Lets the reader annotate settled assistant replies into the next message. */
   annotations?: Pick<ChatAnnotations, "cardRef" | "captureProps" | "popup" | "revealSourceRef"> &
     Partial<Pick<ChatAnnotations, "isQuoting">>;
@@ -292,8 +288,6 @@ export function ChatMessageList({
   quickActionsDisabled = false,
   onRegenerateQuickActions,
   quickActionsPendingMessageId = null,
-  onRetryTask,
-  retryDisabled = false,
   annotations,
   wakeups,
   hideWakeupCards,
@@ -829,8 +823,6 @@ export function ChatMessageList({
                   latestFollowUpMessageId={latestFollowUpMessageId}
                   quickActionsPendingMessageId={quickActionsPendingMessageId}
                   starterCardsMessageId={starterCardsMessageId}
-                  onRetryTask={onRetryTask}
-                  retryDisabled={retryDisabled}
                   annotatable={!!annotations}
                   wakeup={item.kind === "message" && item.message.wakeup_id
                     ? wakeupById.get(item.message.wakeup_id)
@@ -964,8 +956,6 @@ const MessageBubble = memo(function MessageBubble({
   latestFollowUpMessageId,
   quickActionsPendingMessageId,
   starterCardsMessageId,
-  onRetryTask,
-  retryDisabled,
   annotatable,
   wakeup,
   createdWakeups,
@@ -998,8 +988,6 @@ const MessageBubble = memo(function MessageBubble({
   latestFollowUpMessageId: string | null;
   quickActionsPendingMessageId: string | null;
   starterCardsMessageId: string | null;
-  onRetryTask?: (taskId: string) => void | Promise<unknown>;
-  retryDisabled: boolean;
   annotatable: boolean;
   /** The wakeup behind a wakeup turn's input row. */
   wakeup?: ChatWakeup;
@@ -1104,19 +1092,6 @@ const MessageBubble = memo(function MessageBubble({
         run: () => onRetryProjectCheckin(),
       };
     }
-  }
-  if (
-    !failureRetryAction &&
-    !quickActionsDisabled &&
-    !retryDisabled &&
-    onRetryTask &&
-    message.task_id &&
-    isTaskMessageTaskId(message.task_id)
-  ) {
-    failureRetryAction = {
-      kind: "task",
-      run: () => onRetryTask(message.task_id!),
-    };
   }
 
   return (
@@ -2035,7 +2010,7 @@ type FailureRetryTarget =
   | { kind: "project_checkin" };
 
 interface FailureRetryAction {
-  kind: "user" | "wakeup" | "project_checkin" | "task";
+  kind: "user" | "wakeup" | "project_checkin";
   run: () => void | Promise<unknown>;
 }
 
