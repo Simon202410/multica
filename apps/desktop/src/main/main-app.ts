@@ -960,7 +960,7 @@ function startPrimaryInstance(): void {
     });
 
     electronApp.setAppUserModelId(
-      is.dev ? "ai.letoo.desktop.dev" : "ai.letoo.desktop",
+      is.dev ? "ai.multica.desktop.dev" : "ai.multica.desktop",
     );
 
     // macOS: replace the default Electron dock icon with the bundled logo

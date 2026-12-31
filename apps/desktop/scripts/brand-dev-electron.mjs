@@ -26,8 +26,8 @@ const DESIRED_NAME = process.env.DESKTOP_APP_SUFFIX
   ? `Multica Canary ${process.env.DESKTOP_APP_SUFFIX}`
   : "Multica Canary";
 const DESIRED_BUNDLE_ID = process.env.DESKTOP_APP_SUFFIX
-  ? `ai.letoo.desktop.dev.${process.env.DESKTOP_APP_SUFFIX.replace(/[^a-zA-Z0-9-]/g, "-")}`
-  : "ai.letoo.desktop.dev";
+  ? `ai.multica.desktop.dev.${process.env.DESKTOP_APP_SUFFIX.replace(/[^a-zA-Z0-9-]/g, "-")}`
+  : "ai.multica.desktop.dev";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const customIcnsPath = resolve(here, "../build/icon.icns");
